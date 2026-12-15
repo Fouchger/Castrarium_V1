@@ -3,12 +3,12 @@
 // Originally licensed under MIT. Ported/modified on 2026-12-15.
 // See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 //
-// Modifications: only the calls Plex SSO login (#26) and admin-managed account import (#29) need
-// are ported (GetUser, CheckUserAccess, GetUsersWithServerAccess -- the latter two share one
-// GET /api/users response, parsed once); watchlist-related methods in the same upstream file (a
-// different base URL, unrelated to auth) are out of scope. TypeScript class + axios client -> a
-// Go struct using net/http, encoding/json for the JSON endpoint and encoding/xml for the XML one
-// (Plex's /api/* endpoints return XML, confirmed by reading the upstream file -- not guessed).
+// Modifications: only the calls Plex SSO login (#26), admin-managed account import (#29), and
+// watchlist sync (#48, see plex_watchlist.go) need are ported (GetUser, CheckUserAccess,
+// GetUsersWithServerAccess -- the latter two share one GET /api/users response, parsed once).
+// TypeScript class + axios client -> a Go struct using net/http, encoding/json for the JSON
+// endpoints and encoding/xml for the XML one (Plex's /api/* endpoints return XML, confirmed by
+// reading the upstream file -- not guessed).
 package auth
 
 import (
@@ -22,6 +22,10 @@ import (
 
 // DefaultPlexBaseURL is Plex.tv's real API host, used in production.
 const DefaultPlexBaseURL = "https://plex.tv"
+
+// DefaultPlexDiscoverBaseURL is the separate host Plex's watchlist endpoints live on (#48) --
+// confirmed by reading plextv.ts, not guessed; plex.tv itself doesn't serve these.
+const DefaultPlexDiscoverBaseURL = "https://discover.provider.plex.tv"
 
 // PlexUser is the account Plex.tv returns for a given auth token.
 type PlexUser struct {
@@ -38,9 +42,10 @@ type PlexUser struct {
 // per-token PlexTvAPI instances (one for the logging-in user's token, a separate one for the
 // admin's own token when checking server access).
 type PlexClient struct {
-	baseURL    string
-	token      string
-	httpClient *http.Client
+	baseURL         string
+	discoverBaseURL string
+	token           string
+	httpClient      *http.Client
 }
 
 // NewPlexClient builds a PlexClient against the real Plex.tv.
@@ -49,9 +54,18 @@ func NewPlexClient(token string) *PlexClient {
 }
 
 // NewPlexClientWithBaseURL builds a PlexClient against baseURL -- exported so other packages'
-// tests can point it at a fake Plex.tv (httptest.Server) without needing a real one.
+// tests can point it at a fake Plex.tv (httptest.Server) without needing a real one. Its
+// discover (watchlist) host still defaults to the real DefaultPlexDiscoverBaseURL; use
+// NewPlexClientWithBaseURLs to override both for a watchlist test.
 func NewPlexClientWithBaseURL(baseURL, token string) *PlexClient {
-	return &PlexClient{baseURL: baseURL, token: token, httpClient: http.DefaultClient}
+	return NewPlexClientWithBaseURLs(baseURL, DefaultPlexDiscoverBaseURL, token)
+}
+
+// NewPlexClientWithBaseURLs builds a PlexClient against baseURL and discoverBaseURL
+// independently -- for tests that need to fake both Plex.tv itself and its separate discover
+// (watchlist) host.
+func NewPlexClientWithBaseURLs(baseURL, discoverBaseURL, token string) *PlexClient {
+	return &PlexClient{baseURL: baseURL, discoverBaseURL: discoverBaseURL, token: token, httpClient: http.DefaultClient}
 }
 
 type plexAccountResponse struct {
