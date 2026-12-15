@@ -52,5 +52,22 @@ project's code, trademarks, or branding can be reused beyond what those files de
 
 ## Development
 
-Not yet set up — this repository is at the folder-structure/licensing stage. Build and run
-instructions will land here once `cmd/castrarium` and `deploy/docker/` exist.
+Prerequisites: Go 1.27+, Docker with Compose.
+
+```
+# 1. Start Postgres + Redis for local development (non-default ports -- see the comment in
+#    deploy/docker/docker-compose.dev.yml for why).
+docker compose -f deploy/docker/docker-compose.dev.yml up -d
+
+# 2. Build and run the server. It loads config from env vars (see internal/config), connecting
+#    to the compose stack above by default, and runs migrations automatically on startup.
+go build -o bin/castrarium ./cmd/castrarium
+./bin/castrarium
+
+# 3. Confirm it's actually up and talking to both dependencies:
+curl http://localhost:8080/healthz
+```
+
+There is no domain functionality yet (see [Project 8](https://github.com/users/Fouchger/projects/8)
+for what's planned) — this is just the platform plumbing (`internal/config`, `internal/db`,
+`internal/cache`, `internal/server`) every domain builds on.

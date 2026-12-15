@@ -1,0 +1,46 @@
+name: castrarium-platform-dev
+
+# Local development only: Postgres + Redis for `go run ./cmd/castrarium` against. Castrarium
+# itself isn't containerized here yet -- that, plus the Gluetun/qBittorrent integration, lands
+# with the Downloaders milestone. See docs/project-board.md.
+#
+# NOTE: this project name and these container names are deliberately namespaced
+# ("castrarium-platform-dev-*") and must never be shortened back to "castrarium-dev" -- that name
+# collides with an unrelated, separately-running Castrarium project on this machine and will
+# recreate (replace) its containers out from under it. Always run `docker compose -p
+# castrarium-platform-dev ...` or rely on the `name:` field above; never rename the services to
+# match the other project's container names.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: castrarium-platform-dev-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: castrarium
+      POSTGRES_DB: castrarium
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - castrarium-platform-dev-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: castrarium-platform-dev-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  castrarium-platform-dev-postgres:

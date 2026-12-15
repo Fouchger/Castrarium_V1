@@ -1,0 +1,77 @@
+// Package app wires config, the database, the cache, and the HTTP server together. Called from
+// cmd/castrarium; no business logic lives here.
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/Fouchger/Castrarium/internal/api"
+	"github.com/Fouchger/Castrarium/internal/cache"
+	"github.com/Fouchger/Castrarium/internal/config"
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/server"
+)
+
+// App holds every long-lived dependency Castrarium needs, so Close can release them cleanly.
+type App struct {
+	Config config.Config
+	DB     *pgxpool.Pool
+	Redis  *redis.Client
+	Server *http.Server
+	logger *slog.Logger
+}
+
+// New loads config, connects to Postgres and Redis, runs migrations, and builds the HTTP server.
+// It does not start listening — call Server.ListenAndServe (or app.ListenAndServe) for that.
+func New(ctx context.Context, logger *slog.Logger) (*App, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, fmt.Errorf("loading config: %w", err)
+	}
+
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to postgres: %w", err)
+	}
+
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("running migrations: %w", err)
+	}
+
+	redisClient, err := cache.Connect(ctx, cfg.RedisAddr, cfg.RedisDB)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connecting to redis: %w", err)
+	}
+
+	mux := http.NewServeMux()
+	health := &api.HealthChecker{DB: pool, Redis: redisClient}
+	mux.Handle("GET /healthz", health)
+
+	srv := server.New(cfg.HTTPAddr, mux, logger)
+
+	return &App{
+		Config: cfg,
+		DB:     pool,
+		Redis:  redisClient,
+		Server: srv,
+		logger: logger,
+	}, nil
+}
+
+// Close releases the database and cache connections. The HTTP server is shut down separately
+// (see server.Shutdown) so callers can drain in-flight requests first.
+func (a *App) Close() {
+	a.DB.Close()
+	if err := a.Redis.Close(); err != nil {
+		a.logger.Error("closing redis client", "error", err)
+	}
+}
