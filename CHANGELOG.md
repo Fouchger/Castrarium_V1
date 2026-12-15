@@ -5,6 +5,31 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
+## [Unreleased]
+
+Everything below is merged to `dev` but not yet cut as a release; collected here now so the next
+release's changelog entry doesn't have to reconstruct it from commit history.
+
+### Added
+
+- **Local admin bootstrap**: the very first account can now be created directly with just an
+  email and password, no Plex or Jellyfin required — a Castrarium-specific addition (real Seerr
+  has no local-only bootstrap path; verified directly against its source). `GET
+  /auth/setup-status` reports whether an admin exists yet; the login page shows a dedicated setup
+  screen (Plex, Jellyfin, or local) until one does, then the normal sign-in page for everyone
+  after. Accepts the same "first to reach it wins" tradeoff Plex/Jellyfin bootstrap already has.
+
+### Fixed
+
+- Plex sign-in crashed with `crypto.randomUUID is not a function` on any deployment reached over
+  plain HTTP via a LAN IP or hostname (not HTTPS or `localhost`) — `crypto.randomUUID()` only
+  exists in a browser "secure context". Replaced with `crypto.getRandomValues()` + manual UUID
+  formatting, which works everywhere.
+- The login page's error banner is shared across the Local/Jellyfin tabs but never cleared on tab
+  switch, so a Plex error could appear to be a Jellyfin error too. Now clears on switch.
+- Default HTTP port changed from 8080 to 6949 (every reference: backend config, Docker image,
+  compose profile, install script, frontend dev proxy, docs).
+
 ## [0.1.2] - 2026-12-16
 
 Patch release: `install.sh`'s y/N prompts silently never read input when run as documented

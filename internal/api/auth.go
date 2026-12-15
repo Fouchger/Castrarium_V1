@@ -30,6 +30,11 @@ type loginRequest struct {
 	Password string `json:"password"`
 }
 
+type registerRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
 type plexLoginRequest struct {
 	AuthToken string `json:"authToken"`
 }
@@ -64,6 +69,49 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	setSessionCookie(w, r, sessionID)
 	writeJSON(w, http.StatusOK, user)
+}
+
+// Register handles POST /auth/register -- creates Castrarium's very first (admin) account
+// directly from an email/password. Only ever succeeds once: after that, every call returns 409,
+// same as it would if a human reached this moment late. See auth.Service.RegisterFirstAdmin's own
+// doc comment for why this exists and the tradeoff it accepts.
+func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var req registerRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Email == "" || req.Password == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	user, sessionID, err := h.Auth.RegisterFirstAdmin(r.Context(), req.Email, req.Password)
+	switch {
+	case errors.Is(err, auth.ErrAdminAlreadyExists):
+		writeJSONError(w, http.StatusConflict, "an admin account already exists")
+		return
+	case errors.Is(err, auth.ErrPasswordTooShort):
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	case errors.Is(err, auth.ErrUserAlreadyExists):
+		writeJSONError(w, http.StatusConflict, "a user already exists with that email")
+		return
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	setSessionCookie(w, r, sessionID)
+	writeJSON(w, http.StatusOK, user)
+}
+
+// SetupStatus handles GET /auth/setup-status -- public and unauthenticated (there is no session
+// to check yet before the first account exists), so the frontend knows whether to show the
+// first-run registration form instead of the normal login page.
+func (h *AuthHandler) SetupStatus(w http.ResponseWriter, r *http.Request) {
+	needsSetup, err := h.Auth.NeedsSetup(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"needsSetup": needsSetup})
 }
 
 // LoginPlex handles POST /auth/plex.
