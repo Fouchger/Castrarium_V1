@@ -16,11 +16,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Fouchger/Castrarium/internal/cache"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
 // BcryptCost is the minimum cost AGENTS.md/issue #17 require for password hashing.
@@ -42,9 +44,15 @@ type Service struct {
 	// plexBaseURL overrides DefaultPlexBaseURL when set -- empty in production, set by
 	// WithPlexBaseURL in tests that fake Plex.tv with an httptest.Server.
 	plexBaseURL string
+	// emailSender sends password-reset emails (#28). Defaults to a no-op if never set via
+	// WithEmailSender -- see password_reset.go for what that implies.
+	emailSender notifications.EmailSender
+	// appURL, if set, is used to build a clickable password-reset link; otherwise the email
+	// contains the raw token instead of a link (still functional, just less convenient).
+	appURL string
 }
 
-// Option configures a Service at construction. See WithPlexBaseURL.
+// Option configures a Service at construction. See WithPlexBaseURL, WithEmailSender, WithAppURL.
 type Option func(*Service)
 
 // WithPlexBaseURL overrides the Plex.tv base URL a Service's Plex clients use -- for tests only;
@@ -53,11 +61,25 @@ func WithPlexBaseURL(url string) Option {
 	return func(s *Service) { s.plexBaseURL = url }
 }
 
-// NewService builds an auth Service.
+// WithEmailSender sets the sender password-reset emails go through.
+func WithEmailSender(sender notifications.EmailSender) Option {
+	return func(s *Service) { s.emailSender = sender }
+}
+
+// WithAppURL sets the base URL used to build password-reset links.
+func WithAppURL(url string) Option {
+	return func(s *Service) { s.appURL = url }
+}
+
+// NewService builds an auth Service. Without WithEmailSender, password-reset emails are logged
+// rather than sent -- functional for local development, not for production.
 func NewService(users *db.UserRepository, sessions *cache.SessionStore, opts ...Option) *Service {
 	s := &Service{users: users, sessions: sessions}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if s.emailSender == nil {
+		s.emailSender = notifications.NewLogEmailSender(slog.Default())
 	}
 	return s
 }

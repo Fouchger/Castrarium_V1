@@ -22,6 +22,15 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.DefaultSSOPermissions != 0 {
 		t.Errorf("DefaultSSOPermissions default = %d, want 0", cfg.DefaultSSOPermissions)
 	}
+	if cfg.AppURL != "" {
+		t.Errorf("AppURL default = %q, want empty", cfg.AppURL)
+	}
+	if cfg.SMTPHost != "" {
+		t.Errorf("SMTPHost default = %q, want empty", cfg.SMTPHost)
+	}
+	if cfg.SMTPPort != 587 {
+		t.Errorf("SMTPPort default = %d, want 587", cfg.SMTPPort)
+	}
 }
 
 func TestLoad_EnvOverrides(t *testing.T) {
@@ -32,6 +41,12 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_PLEX_MACHINE_ID", "abc123")
 	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "true")
 	t.Setenv("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", "4")
+	t.Setenv("CASTRARIUM_APP_URL", "https://castrarium.example")
+	t.Setenv("CASTRARIUM_SMTP_HOST", "smtp.example.com")
+	t.Setenv("CASTRARIUM_SMTP_PORT", "2525")
+	t.Setenv("CASTRARIUM_SMTP_USERNAME", "smtpuser")
+	t.Setenv("CASTRARIUM_SMTP_PASSWORD", "smtppass")
+	t.Setenv("CASTRARIUM_SMTP_FROM", "noreply@castrarium.example")
 
 	cfg, err := Load()
 	if err != nil {
@@ -57,6 +72,24 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if cfg.DefaultSSOPermissions != 4 {
 		t.Errorf("DefaultSSOPermissions = %d, want 4", cfg.DefaultSSOPermissions)
+	}
+	if cfg.AppURL != "https://castrarium.example" {
+		t.Errorf("AppURL = %q, want https://castrarium.example", cfg.AppURL)
+	}
+	if cfg.SMTPHost != "smtp.example.com" {
+		t.Errorf("SMTPHost = %q, want smtp.example.com", cfg.SMTPHost)
+	}
+	if cfg.SMTPPort != 2525 {
+		t.Errorf("SMTPPort = %d, want 2525", cfg.SMTPPort)
+	}
+	if cfg.SMTPUsername != "smtpuser" {
+		t.Errorf("SMTPUsername = %q, want smtpuser", cfg.SMTPUsername)
+	}
+	if cfg.SMTPPassword != "smtppass" {
+		t.Errorf("SMTPPassword = %q, want smtppass", cfg.SMTPPassword)
+	}
+	if cfg.SMTPFrom != "noreply@castrarium.example" {
+		t.Errorf("SMTPFrom = %q, want noreply@castrarium.example", cfg.SMTPFrom)
 	}
 }
 

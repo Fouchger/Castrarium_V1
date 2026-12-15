@@ -26,6 +26,17 @@ type Config struct {
 	SSOAutoCreateAccounts bool
 	// DefaultSSOPermissions is the permission bitmask granted to an account auto-created via SSO.
 	DefaultSSOPermissions int64
+
+	// AppURL, if set, is used to build a clickable password-reset link. Empty means the reset
+	// email contains the raw token instead of a link -- still functional, just less convenient.
+	AppURL string
+	// SMTP* configure outbound email (currently used only for password reset, #28). Empty
+	// SMTPHost means email is logged instead of sent -- fine for local dev, not for production.
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
 }
 
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
@@ -40,6 +51,12 @@ func Load() (Config, error) {
 		RedisAddr:   getEnv("CASTRARIUM_REDIS_ADDR", "localhost:6380"),
 
 		PlexMachineID: getEnv("CASTRARIUM_PLEX_MACHINE_ID", ""),
+
+		AppURL:       getEnv("CASTRARIUM_APP_URL", ""),
+		SMTPHost:     getEnv("CASTRARIUM_SMTP_HOST", ""),
+		SMTPUsername: getEnv("CASTRARIUM_SMTP_USERNAME", ""),
+		SMTPPassword: getEnv("CASTRARIUM_SMTP_PASSWORD", ""),
+		SMTPFrom:     getEnv("CASTRARIUM_SMTP_FROM", "castrarium@localhost"),
 	}
 
 	redisDB, err := getEnvInt("CASTRARIUM_REDIS_DB", 0)
@@ -47,6 +64,12 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.RedisDB = redisDB
+
+	smtpPort, err := getEnvInt("CASTRARIUM_SMTP_PORT", 587)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.SMTPPort = smtpPort
 
 	autoCreate, err := getEnvBool("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", false)
 	if err != nil {
