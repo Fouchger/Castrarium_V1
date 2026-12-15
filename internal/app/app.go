@@ -26,6 +26,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
 	"github.com/Fouchger/Castrarium/internal/watchlist"
+	"github.com/Fouchger/Castrarium/internal/webui"
 )
 
 // App holds every long-lived dependency Castrarium needs, so Close can release them cleanly.
@@ -201,6 +202,17 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("POST /blocklist", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.Create, auth.PermissionManageBlocklist)))
 	mux.HandleFunc("GET /blocklist", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.List, auth.PermissionManageBlocklist, auth.PermissionViewBlocklist)))
 	mux.HandleFunc("DELETE /blocklist/{tmdbId}", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.Delete, auth.PermissionManageBlocklist)))
+
+	// Registered last and without a method restriction beyond GET, so every more specific route
+	// above (GET /search, POST /auth/local, etc.) takes precedence -- Go's http.ServeMux routes
+	// to the most specific matching pattern, not registration order.
+	webHandler, err := webui.Handler()
+	if err != nil {
+		pool.Close()
+		redisClient.Close()
+		return nil, fmt.Errorf("building frontend handler: %w", err)
+	}
+	mux.Handle("GET /", webHandler)
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 

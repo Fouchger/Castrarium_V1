@@ -1,0 +1,28 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+# dist/ is normally a build artifact (npm run build output), not checked in -- except
+# index.html, kept as a placeholder so `go build ./...` (web/embed.go's go:embed) always
+# compiles even before anyone has run the real frontend build. See docs/adr/0001.
+dist/*
+!dist/index.html
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
