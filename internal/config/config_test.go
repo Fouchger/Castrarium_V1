@@ -13,6 +13,15 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.RedisDB != 0 {
 		t.Errorf("RedisDB default = %d, want 0", cfg.RedisDB)
 	}
+	if cfg.PlexMachineID != "" {
+		t.Errorf("PlexMachineID default = %q, want empty", cfg.PlexMachineID)
+	}
+	if cfg.SSOAutoCreateAccounts {
+		t.Error("SSOAutoCreateAccounts default = true, want false")
+	}
+	if cfg.DefaultSSOPermissions != 0 {
+		t.Errorf("DefaultSSOPermissions default = %d, want 0", cfg.DefaultSSOPermissions)
+	}
 }
 
 func TestLoad_EnvOverrides(t *testing.T) {
@@ -20,6 +29,9 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_DATABASE_URL", "postgres://example/db")
 	t.Setenv("CASTRARIUM_REDIS_ADDR", "redis.example:6379")
 	t.Setenv("CASTRARIUM_REDIS_DB", "3")
+	t.Setenv("CASTRARIUM_PLEX_MACHINE_ID", "abc123")
+	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "true")
+	t.Setenv("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", "4")
 
 	cfg, err := Load()
 	if err != nil {
@@ -37,6 +49,15 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	if cfg.RedisDB != 3 {
 		t.Errorf("RedisDB = %d, want 3", cfg.RedisDB)
 	}
+	if cfg.PlexMachineID != "abc123" {
+		t.Errorf("PlexMachineID = %q, want abc123", cfg.PlexMachineID)
+	}
+	if !cfg.SSOAutoCreateAccounts {
+		t.Error("SSOAutoCreateAccounts = false, want true")
+	}
+	if cfg.DefaultSSOPermissions != 4 {
+		t.Errorf("DefaultSSOPermissions = %d, want 4", cfg.DefaultSSOPermissions)
+	}
 }
 
 func TestLoad_InvalidRedisDB(t *testing.T) {
@@ -44,5 +65,21 @@ func TestLoad_InvalidRedisDB(t *testing.T) {
 
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() with invalid CASTRARIUM_REDIS_DB: expected error, got nil")
+	}
+}
+
+func TestLoad_InvalidSSOAutoCreateAccounts(t *testing.T) {
+	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "not-a-bool")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() with invalid CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS: expected error, got nil")
+	}
+}
+
+func TestLoad_InvalidDefaultSSOPermissions(t *testing.T) {
+	t.Setenv("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", "not-a-number")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() with invalid CASTRARIUM_DEFAULT_SSO_PERMISSIONS: expected error, got nil")
 	}
 }

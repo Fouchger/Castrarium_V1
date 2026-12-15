@@ -1,0 +1,170 @@
+// Ported from seerr-team/seerr (https://github.com/seerr-team/seerr),
+// file server/api/plextv.ts, commit a60e1da63d94d28c417141ce49eeb25faaaf4b5a.
+// Originally licensed under MIT. Ported/modified on 2026-12-15.
+// See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// Modifications: only the two calls Plex SSO login needs are ported (GetUser, CheckUserAccess);
+// watchlist-related methods in the same upstream file (a different base URL, unrelated to auth)
+// are out of scope. TypeScript class + axios client -> a Go struct using net/http, encoding/json
+// for the JSON endpoint and encoding/xml for the XML one (Plex's /api/* endpoints return XML,
+// confirmed by reading the upstream file -- not guessed).
+package auth
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"net/http"
+	"strconv"
+)
+
+// DefaultPlexBaseURL is Plex.tv's real API host, used in production.
+const DefaultPlexBaseURL = "https://plex.tv"
+
+// PlexUser is the account Plex.tv returns for a given auth token.
+type PlexUser struct {
+	ID        int
+	UUID      string
+	Email     string
+	Username  string
+	Title     string
+	Thumb     string
+	AuthToken string
+}
+
+// PlexClient talks to Plex.tv on behalf of a single Plex auth token -- mirroring upstream's
+// per-token PlexTvAPI instances (one for the logging-in user's token, a separate one for the
+// admin's own token when checking server access).
+type PlexClient struct {
+	baseURL    string
+	token      string
+	httpClient *http.Client
+}
+
+// NewPlexClient builds a PlexClient against the real Plex.tv.
+func NewPlexClient(token string) *PlexClient {
+	return NewPlexClientWithBaseURL(DefaultPlexBaseURL, token)
+}
+
+// NewPlexClientWithBaseURL builds a PlexClient against baseURL -- exported so other packages'
+// tests can point it at a fake Plex.tv (httptest.Server) without needing a real one.
+func NewPlexClientWithBaseURL(baseURL, token string) *PlexClient {
+	return &PlexClient{baseURL: baseURL, token: token, httpClient: http.DefaultClient}
+}
+
+type plexAccountResponse struct {
+	User struct {
+		ID       int    `json:"id"`
+		UUID     string `json:"uuid"`
+		Email    string `json:"email"`
+		Username string `json:"username"`
+		Title    string `json:"title"`
+		Thumb    string `json:"thumb"`
+	} `json:"user"`
+}
+
+// GetUser exchanges the client's token for the Plex account it belongs to.
+// GET /users/account.json -- JSON.
+func (c *PlexClient) GetUser(ctx context.Context) (*PlexUser, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, "/users/account.json", "application/json")
+	if err != nil {
+		return nil, err
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("invalid auth token: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("invalid auth token: plex.tv returned status %d", resp.StatusCode)
+	}
+
+	var body plexAccountResponse
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return nil, fmt.Errorf("invalid auth token: decoding response: %w", err)
+	}
+
+	return &PlexUser{
+		ID:        body.User.ID,
+		UUID:      body.User.UUID,
+		Email:     body.User.Email,
+		Username:  body.User.Username,
+		Title:     body.User.Title,
+		Thumb:     body.User.Thumb,
+		AuthToken: c.token,
+	}, nil
+}
+
+type plexUsersXML struct {
+	XMLName xml.Name      `xml:"MediaContainer"`
+	Users   []plexUserXML `xml:"User"`
+}
+
+type plexUserXML struct {
+	ID      string          `xml:"id,attr"`
+	Servers []plexServerXML `xml:"Server"`
+}
+
+type plexServerXML struct {
+	MachineIdentifier string `xml:"machineIdentifier,attr"`
+}
+
+// CheckUserAccess reports whether the Plex account userID has sharing access to the server
+// identified by machineID, using the admin's own token (the client this method is called on).
+// Matches upstream exactly in one respect worth preserving: every failure (network error, bad
+// XML, no match) reports false, never an error -- "no access" is the fail-closed default.
+// GET /api/users -- XML, not JSON (verified by reading the upstream client, not assumed).
+func (c *PlexClient) CheckUserAccess(ctx context.Context, userID int, machineID string) bool {
+	if machineID == "" {
+		return false
+	}
+
+	req, err := c.newRequest(ctx, http.MethodGet, "/api/users", "")
+	if err != nil {
+		return false
+	}
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+
+	var body plexUsersXML
+	if err := xml.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return false
+	}
+
+	want := strconv.Itoa(userID)
+	for _, u := range body.Users {
+		if u.ID != want {
+			continue
+		}
+		for _, s := range u.Servers {
+			if s.MachineIdentifier == machineID {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func (c *PlexClient) newRequest(ctx context.Context, method, path, accept string) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("building plex.tv request: %w", err)
+	}
+	req.Header.Set("X-Plex-Token", c.token)
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	return req, nil
+}

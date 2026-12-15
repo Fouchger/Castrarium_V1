@@ -17,14 +17,20 @@ const sessionCookieName = "castrarium_session"
 // this package reaching into cache's constant.
 const sessionCookieMaxAge = 7 * 24 * time.Hour
 
-// AuthHandler exposes local-auth login/me/logout over HTTP.
+// AuthHandler exposes login/me/logout over HTTP, across every auth method (local, Plex, and --
+// once #27 lands -- Jellyfin).
 type AuthHandler struct {
-	Auth *auth.Service
+	Auth      *auth.Service
+	PlexLogin auth.PlexLoginConfig
 }
 
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+type plexLoginRequest struct {
+	AuthToken string `json:"authToken"`
 }
 
 type errorResponse struct {
@@ -46,6 +52,28 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	setSessionCookie(w, r, sessionID)
+	writeJSON(w, http.StatusOK, user)
+}
+
+// LoginPlex handles POST /auth/plex.
+func (h *AuthHandler) LoginPlex(w http.ResponseWriter, r *http.Request) {
+	var req plexLoginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.AuthToken == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	user, sessionID, err := h.Auth.LoginWithPlex(r.Context(), req.AuthToken, h.PlexLogin)
+	if errors.Is(err, auth.ErrPlexAccessDenied) {
+		writeJSONError(w, http.StatusForbidden, "plex account does not have access to this server")
+		return
+	}
+	if err != nil {
+		writeJSONError(w, http.StatusUnauthorized, "invalid plex token")
 		return
 	}
 

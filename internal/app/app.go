@@ -56,12 +56,20 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	users := db.NewUserRepository(pool)
 	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
 	authService := auth.NewService(users, sessions)
-	authHandler := &api.AuthHandler{Auth: authService}
+	authHandler := &api.AuthHandler{
+		Auth: authService,
+		PlexLogin: auth.PlexLoginConfig{
+			MachineID:          cfg.PlexMachineID,
+			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
+			DefaultPermissions: cfg.DefaultSSOPermissions,
+		},
+	}
 
 	mux := http.NewServeMux()
 	health := &api.HealthChecker{DB: pool, Redis: redisClient}
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("GET /auth/me", api.RequireAuth(authService, authHandler.Me))
 	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
 

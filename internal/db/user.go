@@ -110,6 +110,58 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (*User, error) {
 	return scanUser(row)
 }
 
+// GetByPlexID looks up a user by Plex account id. Returns ErrUserNotFound if none matches.
+func (r *UserRepository) GetByPlexID(ctx context.Context, plexID string) (*User, error) {
+	const stmt = `
+		SELECT id, email, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       created_at, updated_at
+		FROM users
+		WHERE plex_id = $1`
+
+	row := r.pool.QueryRow(ctx, stmt, plexID)
+	return scanUser(row)
+}
+
+// Count returns the total number of users. Used to detect the bootstrap case (no users yet) for
+// SSO login flows, matching upstream's `!(await userRepository.count())` check.
+func (r *UserRepository) Count(ctx context.Context) (int64, error) {
+	var n int64
+	if err := r.pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting users: %w", err)
+	}
+	return n, nil
+}
+
+// CreatePlexUser inserts a new Plex-auth user (no password). email is case-folded before storage.
+func (r *UserRepository) CreatePlexUser(ctx context.Context, email, plexID, plexToken string, permissions int64) (*User, error) {
+	email = normalizeEmail(email)
+
+	const stmt = `
+		INSERT INTO users (email, user_type, permissions, plex_id, plex_token)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, email, password_hash, user_type, permissions,
+		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		          created_at, updated_at`
+
+	row := r.pool.QueryRow(ctx, stmt, email, UserTypePlex, permissions, plexID, plexToken)
+	return scanUser(row)
+}
+
+// UpdatePlexToken refreshes a user's stored Plex id/token (its auth token can change between
+// logins) and bumps updated_at. Matches upstream's "if matched, update its Plex fields" behavior.
+func (r *UserRepository) UpdatePlexToken(ctx context.Context, id int64, plexID, plexToken string) error {
+	const stmt = `UPDATE users SET plex_id = $2, plex_token = $3, updated_at = now() WHERE id = $1`
+	tag, err := r.pool.Exec(ctx, stmt, id, plexID, plexToken)
+	if err != nil {
+		return fmt.Errorf("updating plex token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
 	err := row.Scan(

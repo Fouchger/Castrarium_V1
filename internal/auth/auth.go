@@ -3,12 +3,13 @@
 // Originally licensed under MIT. Ported/modified on 2026-12-15.
 // See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 //
-// Modifications: only the local email/password login path is ported here -- Plex and
-// Jellyfin/Emby SSO (upstream's other two login paths) are explicitly out of scope, tracked as
-// their own future issues, not silently dropped. Session issuance uses Castrarium's own
-// Redis-backed internal/cache.SessionStore (see #16) instead of upstream's cookie-session
-// middleware. User registration/bootstrap is also out of scope for this package -- see this
-// package's doc comment on Service.Login for what that implies about how a first account exists.
+// Modifications: local email/password login (#17) and Plex SSO login (#26, see plex.go) are
+// ported here; Jellyfin/Emby SSO + Quick Connect (#27) and password reset (#28) are tracked as
+// their own issues, not silently dropped. Session issuance uses Castrarium's own Redis-backed
+// internal/cache.SessionStore (see #16) instead of upstream's cookie-session middleware. Local
+// account *creation* is out of scope for this package (see #29, Admin milestone) -- see this
+// package's doc comment on Service.Login for what that implies about how a first local account
+// exists; Plex/Jellyfin SSO have their own bootstrap path (see LoginWithPlex) that doesn't need one.
 package auth
 
 import (
@@ -30,18 +31,42 @@ const BcryptCost = 12
 // Deliberately the same error in every case -- callers must not tell an attacker which one it was.
 var ErrInvalidCredentials = errors.New("invalid email or password")
 
-// Service is Castrarium's local-auth login/session logic. It does not create accounts -- that's
-// a separate concern (admin user management / Admin milestone), not yet built. Until it is, test
-// fixtures and any manual setup create users directly via db.UserRepository.CreateLocalUser,
-// using HashPassword for the password.
+// Service is Castrarium's login/session logic (local, and now Plex SSO). It does not create
+// *local* accounts -- that's a separate concern (admin user management, #29, Admin milestone),
+// not yet built. Until it is, test fixtures and any manual setup create local users directly via
+// db.UserRepository.CreateLocalUser, using HashPassword for the password. Plex accounts, in
+// contrast, bootstrap themselves -- see LoginWithPlex.
 type Service struct {
 	users    *db.UserRepository
 	sessions *cache.SessionStore
+	// plexBaseURL overrides DefaultPlexBaseURL when set -- empty in production, set by
+	// WithPlexBaseURL in tests that fake Plex.tv with an httptest.Server.
+	plexBaseURL string
+}
+
+// Option configures a Service at construction. See WithPlexBaseURL.
+type Option func(*Service)
+
+// WithPlexBaseURL overrides the Plex.tv base URL a Service's Plex clients use -- for tests only;
+// production code should never call this.
+func WithPlexBaseURL(url string) Option {
+	return func(s *Service) { s.plexBaseURL = url }
 }
 
 // NewService builds an auth Service.
-func NewService(users *db.UserRepository, sessions *cache.SessionStore) *Service {
-	return &Service{users: users, sessions: sessions}
+func NewService(users *db.UserRepository, sessions *cache.SessionStore, opts ...Option) *Service {
+	s := &Service{users: users, sessions: sessions}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+func (s *Service) newPlexClient(token string) *PlexClient {
+	if s.plexBaseURL != "" {
+		return NewPlexClientWithBaseURL(s.plexBaseURL, token)
+	}
+	return NewPlexClient(token)
 }
 
 // HashPassword bcrypt-hashes password at BcryptCost, for use by whatever eventually creates local
