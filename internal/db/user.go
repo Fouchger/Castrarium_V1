@@ -1,0 +1,131 @@
+// Ported from seerr-team/seerr (https://github.com/seerr-team/seerr),
+// file server/entity/User.ts, commit a60e1da63d94d28c417141ce49eeb25faaaf4b5a.
+// Originally licensed under MIT. Ported/modified on 2026-12-15.
+// See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// Modifications: TypeORM entity translated to a Go struct + pgx repository; adapted to
+// Castrarium's own stack -- sessions live in Redis (internal/cache), not as a column here;
+// locale/avatar/quota fields belonging to the later request-approval workflow are left out; the
+// field-level JSON exclusion below is Castrarium's own equivalent of upstream's User.filteredFields.
+package db
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// UserType identifies how a user authenticates. Only UserTypeLocal is in active use until the
+// Plex/Jellyfin SSO issues land.
+type UserType string
+
+const (
+	UserTypeLocal    UserType = "local"
+	UserTypePlex     UserType = "plex"
+	UserTypeJellyfin UserType = "jellyfin"
+)
+
+// User is Castrarium's account record. PasswordHash, PlexToken, and JellyfinAuthToken are
+// excluded from JSON by construction (json:"-"), so no HTTP handler can accidentally leak them
+// by marshaling a User directly -- the same guarantee upstream's User.filteredFields gives, done
+// here at compile time instead of as a runtime allowlist.
+type User struct {
+	ID                int64     `json:"id"`
+	Email             string    `json:"email"`
+	PasswordHash      *string   `json:"-"`
+	UserType          UserType  `json:"userType"`
+	Permissions       int64     `json:"permissions"`
+	PlexID            *string   `json:"plexId,omitempty"`
+	PlexToken         *string   `json:"-"`
+	JellyfinUserID    *string   `json:"jellyfinUserId,omitempty"`
+	JellyfinDeviceID  *string   `json:"jellyfinDeviceId,omitempty"`
+	JellyfinAuthToken *string   `json:"-"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+// ErrUserNotFound is returned by UserRepository's lookups when no row matches. Callers (e.g. the
+// local-auth login handler) should treat this the same as a wrong password -- not reveal which
+// case occurred.
+var ErrUserNotFound = errors.New("user not found")
+
+// UserRepository is Castrarium's only access path to the users table -- no other package issues
+// raw SQL against it.
+type UserRepository struct {
+	pool *pgxpool.Pool
+}
+
+// NewUserRepository builds a UserRepository backed by pool.
+func NewUserRepository(pool *pgxpool.Pool) *UserRepository {
+	return &UserRepository{pool: pool}
+}
+
+// CreateLocalUser inserts a new local-auth user. email is case-folded (lower-cased) before
+// storage, matching upstream's case-insensitive email handling -- callers must not bypass this
+// by writing to the table directly.
+func (r *UserRepository) CreateLocalUser(ctx context.Context, email, passwordHash string) (*User, error) {
+	email = normalizeEmail(email)
+
+	const stmt = `
+		INSERT INTO users (email, password_hash, user_type, permissions)
+		VALUES ($1, $2, $3, 0)
+		RETURNING id, email, password_hash, user_type, permissions,
+		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		          created_at, updated_at`
+
+	row := r.pool.QueryRow(ctx, stmt, email, passwordHash, UserTypeLocal)
+	return scanUser(row)
+}
+
+// GetByEmail looks up a user by email (case-folded). Returns ErrUserNotFound if none matches.
+func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*User, error) {
+	email = normalizeEmail(email)
+
+	const stmt = `
+		SELECT id, email, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       created_at, updated_at
+		FROM users
+		WHERE email = $1`
+
+	row := r.pool.QueryRow(ctx, stmt, email)
+	return scanUser(row)
+}
+
+// GetByID looks up a user by id. Returns ErrUserNotFound if none matches.
+func (r *UserRepository) GetByID(ctx context.Context, id int64) (*User, error) {
+	const stmt = `
+		SELECT id, email, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       created_at, updated_at
+		FROM users
+		WHERE id = $1`
+
+	row := r.pool.QueryRow(ctx, stmt, id)
+	return scanUser(row)
+}
+
+func scanUser(row pgx.Row) (*User, error) {
+	var u User
+	err := row.Scan(
+		&u.ID, &u.Email, &u.PasswordHash, &u.UserType, &u.Permissions,
+		&u.PlexID, &u.PlexToken, &u.JellyfinUserID, &u.JellyfinDeviceID, &u.JellyfinAuthToken,
+		&u.CreatedAt, &u.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scanning user row: %w", err)
+	}
+	return &u, nil
+}
+
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
