@@ -113,7 +113,7 @@ func TestAuthHandler_HTTPFlow(t *testing.T) {
 	handler := &api.AuthHandler{Auth: svc}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/local", handler.Login)
-	mux.HandleFunc("GET /auth/me", handler.Me)
+	mux.HandleFunc("GET /auth/me", api.RequireAuth(svc, handler.Me))
 	mux.HandleFunc("POST /auth/logout", handler.Logout)
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

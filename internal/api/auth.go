@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
-	"github.com/Fouchger/Castrarium/internal/db"
 )
 
 // sessionCookieName is the cookie carrying the session id. No other data is stored client-side.
@@ -54,10 +53,11 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, user)
 }
 
-// Me handles GET /auth/me.
+// Me handles GET /auth/me. Register it wrapped in RequireAuth(authService, handler.Me) -- it
+// reads the user RequireAuth already resolved rather than re-checking the session itself.
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
-	user, err := h.authenticate(r)
-	if err != nil {
+	user, ok := UserFromContext(r.Context())
+	if !ok {
 		writeJSONError(w, http.StatusUnauthorized, "not authenticated")
 		return
 	}
@@ -71,14 +71,6 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 	clearSessionCookie(w, r)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *AuthHandler) authenticate(r *http.Request) (*db.User, error) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil {
-		return nil, auth.ErrInvalidCredentials
-	}
-	return h.Auth.Authenticate(r.Context(), cookie.Value)
 }
 
 func setSessionCookie(w http.ResponseWriter, r *http.Request, sessionID string) {
