@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/metadata"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/requests"
 )
 
@@ -40,13 +42,14 @@ func splitTestServerURL(t *testing.T, rawURL string) (string, int) {
 }
 
 type requestTestDeps struct {
-	users           *db.UserRepository
-	media           *db.MediaRepository
-	reqs            *db.RequestRepository
-	servers         *db.MediaServerRepository
-	generalSettings *db.GeneralSettingsRepository
-	radarrGotAdd    bool
-	sonarrGotAdd    bool
+	users               *db.UserRepository
+	media               *db.MediaRepository
+	reqs                *db.RequestRepository
+	servers             *db.MediaServerRepository
+	generalSettings     *db.GeneralSettingsRepository
+	notificationAgents  *db.NotificationAgentRepository
+	radarrGotAdd        bool
+	sonarrGotAdd        bool
 }
 
 func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
@@ -71,16 +74,17 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 	// package, and every other test file creates its own fresh data regardless of what's
 	// already in these tables, matching the same reasoning already used for the Plex/Jellyfin
 	// bootstrap tests' "TRUNCATE TABLE users" (see plex_login_test.go).
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers RESTART IDENTITY CASCADE"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers, notification_agents RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating request-workflow tables: %v", err)
 	}
 
 	deps := &requestTestDeps{
-		users:           db.NewUserRepository(pool),
-		media:           db.NewMediaRepository(pool),
-		reqs:            db.NewRequestRepository(pool),
-		servers:         db.NewMediaServerRepository(pool),
-		generalSettings: db.NewGeneralSettingsRepository(pool),
+		users:              db.NewUserRepository(pool),
+		media:              db.NewMediaRepository(pool),
+		reqs:               db.NewRequestRepository(pool),
+		servers:            db.NewMediaServerRepository(pool),
+		generalSettings:    db.NewGeneralSettingsRepository(pool),
+		notificationAgents: db.NewNotificationAgentRepository(pool),
 	}
 
 	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +150,8 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		t.Fatalf("CreateSonarrServer() returned error: %v", err)
 	}
 
-	svc := requests.NewService(deps.media, deps.reqs, deps.servers, tmdbClient, quota, deps.generalSettings)
+	notifier := notifications.NewManager(deps.notificationAgents, nil)
+	svc := requests.NewService(deps.media, deps.reqs, deps.servers, tmdbClient, quota, deps.generalSettings, notifier)
 	return svc, deps, radarr, sonarr
 }
 
@@ -398,5 +403,44 @@ func TestApproveRequest_AlreadyDecidedRejected(t *testing.T) {
 
 	if _, err := svc.ApproveRequest(context.Background(), admin.ID, req.ID); !errors.Is(err, requests.ErrAlreadyDecided) {
 		t.Fatalf("ApproveRequest() on an already-declined request = %v, want ErrAlreadyDecided", err)
+	}
+}
+
+// TestCreateMovieRequest_NotifiesConfiguredWebhook is #50's end-to-end proof that an admin-
+// configured, enabled agent actually receives a notification -- not just that settings persist
+// (#49 already proved that pattern for GeneralSettings; this is the same proof for
+// NotificationAgentConfig).
+func TestCreateMovieRequest_NotifiesConfiguredWebhook(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+
+	var gotNotification bool
+	var gotBody map[string]any
+	webhookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotNotification = true
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer webhookServer.Close()
+
+	ctx := context.Background()
+	if _, err := deps.notificationAgents.Upsert(ctx, db.NotificationAgentConfig{
+		Type: db.NotificationAgentWebhook, Enabled: true, Options: map[string]string{"url": webhookServer.URL},
+	}); err != nil {
+		t.Fatalf("Upsert() returned error: %v", err)
+	}
+
+	requester := newRequestTestUser(t, deps, "movie-notify-auto-approve", int64(auth.PermissionRequestMovie|auth.PermissionAutoApproveMovie))
+	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+
+	if !gotNotification {
+		t.Fatal("the configured webhook never received a notification")
+	}
+	if gotBody["subject"] != "Test Movie" {
+		t.Errorf("notification subject = %v, want %q", gotBody["subject"], "Test Movie")
+	}
+	if gotBody["notificationType"] != string(notifications.EventMediaAutoApproved) {
+		t.Errorf("notificationType = %v, want %q", gotBody["notificationType"], notifications.EventMediaAutoApproved)
 	}
 }

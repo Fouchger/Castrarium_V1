@@ -9,6 +9,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
 // CreateMovieRequestInput configures Service.CreateMovieRequest.
@@ -81,9 +82,22 @@ func (s *Service) CreateMovieRequest(ctx context.Context, requester *db.User, in
 		if err := s.sendMovieToRadarr(ctx, media, req, movie.Title, movie.ReleaseDate); err != nil {
 			return nil, err
 		}
+		s.notify(ctx, notifications.EventMediaAutoApproved, movie.Title)
+	} else {
+		s.notify(ctx, notifications.EventMediaPending, movie.Title)
 	}
 
 	return req, nil
+}
+
+// notify fans event out to every configured notification agent, if any (s.notifications may be
+// nil -- most tests don't configure one). Failures are logged by the Manager itself and never
+// bubble up here -- notification delivery must never fail the request/approval it's reporting.
+func (s *Service) notify(ctx context.Context, event notifications.Event, subject string) {
+	if s.notifications == nil {
+		return
+	}
+	s.notifications.Send(ctx, notifications.Notification{Event: event, Subject: subject})
 }
 
 // resolveMovieTarget picks the server/profile/root folder a movie request targets: the

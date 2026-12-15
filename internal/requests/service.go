@@ -24,6 +24,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
 	"github.com/Fouchger/Castrarium/internal/metadata"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
 // ErrPermissionDenied is returned when the requester lacks the permission for the request type
@@ -61,19 +62,21 @@ type QuotaConfig struct {
 
 // Service implements #44's request workflow: create (movie/TV), approve, decline, list.
 type Service struct {
-	media    *db.MediaRepository
-	reqs     *db.RequestRepository
-	servers  *db.MediaServerRepository
-	tmdb     *metadata.TMDBClient
-	quota    QuotaConfig
-	settings *db.GeneralSettingsRepository
+	media         *db.MediaRepository
+	reqs          *db.RequestRepository
+	servers       *db.MediaServerRepository
+	tmdb          *metadata.TMDBClient
+	quota         QuotaConfig
+	settings      *db.GeneralSettingsRepository
+	notifications *notifications.Manager
 }
 
 // NewService builds a Service. settings' EnableSpecialEpisodes is read fresh on every "request
 // all seasons" call (#49) -- a changed setting takes effect immediately, no restart or
-// re-construction needed.
-func NewService(media *db.MediaRepository, reqs *db.RequestRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig, settings *db.GeneralSettingsRepository) *Service {
-	return &Service{media: media, reqs: reqs, servers: servers, tmdb: tmdb, quota: quota, settings: settings}
+// re-construction needed. notifier may be nil (no notifications sent) -- most unit/integration
+// tests don't need one.
+func NewService(media *db.MediaRepository, reqs *db.RequestRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig, settings *db.GeneralSettingsRepository, notifier *notifications.Manager) *Service {
+	return &Service{media: media, reqs: reqs, servers: servers, tmdb: tmdb, quota: quota, settings: settings, notifications: notifier}
 }
 
 func canRequestMovie(permissions int64, is4k bool) bool {
