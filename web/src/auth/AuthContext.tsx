@@ -28,8 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await apiPost<User>('/auth/plex', { authToken }))
   }, [])
 
-  const loginJellyfin = useCallback(async (username: string, password: string) => {
-    setUser(await apiPost<User>('/auth/jellyfin', { username, password }))
+  const loginJellyfin = useCallback(async (username: string, password: string, email?: string) => {
+    setUser(await apiPost<User>('/auth/jellyfin', { username, password, email }))
   }, [])
 
   const logout = useCallback(async () => {

@@ -13,6 +13,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [jellyfinUsername, setJellyfinUsername] = useState('')
   const [jellyfinPassword, setJellyfinPassword] = useState('')
+  const [jellyfinEmail, setJellyfinEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [plexPending, setPlexPending] = useState(false)
@@ -42,7 +43,7 @@ export function LoginPage() {
     setError(null)
     setSubmitting(true)
     try {
-      await loginJellyfin(jellyfinUsername, jellyfinPassword)
+      await loginJellyfin(jellyfinUsername, jellyfinPassword, jellyfinEmail || undefined)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'something went wrong signing in')
     } finally {
@@ -123,6 +124,14 @@ export function LoginPage() {
             value={jellyfinPassword}
             onChange={(e) => setJellyfinPassword(e.target.value)}
             required
+          />
+          <input
+            className="text-input"
+            type="email"
+            placeholder="Email (only needed the very first time, to create the admin account)"
+            autoComplete="email"
+            value={jellyfinEmail}
+            onChange={(e) => setJellyfinEmail(e.target.value)}
           />
           <button className="btn btn-primary" type="submit" disabled={submitting}>
             {submitting ? 'Signing in…' : 'Sign in'}

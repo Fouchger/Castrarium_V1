@@ -8,7 +8,7 @@ export interface AuthState {
   loading: boolean
   loginLocal: (email: string, password: string) => Promise<void>
   loginPlex: (authToken: string) => Promise<void>
-  loginJellyfin: (username: string, password: string) => Promise<void>
+  loginJellyfin: (username: string, password: string, email?: string) => Promise<void>
   logout: () => Promise<void>
 }
 
