@@ -17,11 +17,12 @@ const sessionCookieName = "castrarium_session"
 // this package reaching into cache's constant.
 const sessionCookieMaxAge = 7 * 24 * time.Hour
 
-// AuthHandler exposes login/me/logout over HTTP, across every auth method (local, Plex, and --
-// once #27 lands -- Jellyfin).
+// AuthHandler exposes login/me/logout over HTTP, across every auth method (local, Plex, Jellyfin).
 type AuthHandler struct {
-	Auth      *auth.Service
-	PlexLogin auth.PlexLoginConfig
+	Auth           *auth.Service
+	PlexLogin      auth.PlexLoginConfig
+	JellyfinServer auth.JellyfinServerConfig
+	JellyfinLogin  auth.JellyfinLoginConfig
 }
 
 type loginRequest struct {
