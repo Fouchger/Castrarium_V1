@@ -62,7 +62,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	health := &api.HealthChecker{DB: pool, Redis: redisClient}
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
-	mux.HandleFunc("GET /auth/me", authHandler.Me)
+	mux.HandleFunc("GET /auth/me", api.RequireAuth(authService, authHandler.Me))
 	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
