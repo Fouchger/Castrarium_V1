@@ -81,5 +81,31 @@ main --cut hotfix--> hotfix/1.2.1 --PR--> main (tag v1.2.1)
   additional collaborators or automated tokens get write access, revisit this file and tighten
   the ruleset (e.g. required approving reviewers, a `CODEOWNERS` entry, or restricting which
   actors may bypass the rules) rather than relying on "there's only one of us."
-- Required status checks will be added once CI exists — there is none yet. See `AGENTS.md`'s
-  "do not invent commands" rule; don't claim a check is required/passing before it's real.
+- Required status checks: the CI workflow (`.github/workflows/ci.yml`, added with #41) runs on
+  every pull request into `dev`, and is wired as a required check via branch protection.
+
+## Versioning and image tagging (#41)
+
+Castrarium follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`), decided
+once a `release/x.y` branch is cut (see "Branch model" above) — `dev` itself is never tagged or
+versioned.
+
+- Cutting `release/x.y` is the commitment to a specific `x.y` line; it does not yet produce a
+  tag or an image on its own.
+- Merging `release/x.y` into `main` and tagging that merge commit `vx.y.0` is what actually cuts
+  the release. CI builds and publishes `ghcr.io/fouchger/castrarium:x.y.0` (immutable, never
+  overwritten) from that tag, and moves the floating `ghcr.io/fouchger/castrarium:latest` tag to
+  point at it.
+- A `hotfix/x.y.z` merged into `main` gets tagged `vx.y.z` the same way — a new immutable image
+  tag, `latest` moved to it too (assuming `x.y.z` is still the newest released line; an older
+  line's hotfix does not move `latest`).
+- Every merge into `dev` also publishes `ghcr.io/fouchger/castrarium:dev` (floating, overwritten
+  on every merge) — useful for testing the next release's state ahead of a `release/x.y` cut, not
+  meant for production use (no stability guarantee, unlike a numbered tag).
+- A built image's `THIRD_PARTY_LICENSES/` and `NOTICE.md` (baked in per `AGENTS.md` §7) always
+  reflect exactly what's in the source tree at the tag/commit the image was built from — there is
+  no separate versioning for those beyond the image's own tag.
+
+This scheme, the CI workflow that implements the actual build/publish steps, and the SBOM/
+license-review tooling that should run alongside it are all tracked as this repository matures;
+see #41 and its follow-up issues for what's actually wired up versus still planned.
