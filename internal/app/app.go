@@ -174,12 +174,18 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /settings/general", manageSettings(generalSettingsHandler.Get))
 	mux.HandleFunc("PUT /settings/general", manageSettings(generalSettingsHandler.Update))
 
+	notificationAgents := db.NewNotificationAgentRepository(pool)
+	notificationManager := notifications.NewManager(notificationAgents, logger)
+	notificationAgentHandler := &api.NotificationAgentHandler{Agents: notificationAgents}
+	mux.HandleFunc("GET /settings/notifications/{type}", manageSettings(notificationAgentHandler.Get))
+	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
+
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
 	requestService := requests.NewService(mediaRepo, requestRepo, mediaServers, tmdbClient, requests.QuotaConfig{
 		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
 		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
-	}, generalSettings)
+	}, generalSettings, notificationManager)
 	requestHandler := &api.RequestHandler{Requests: requestService}
 	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
 	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))

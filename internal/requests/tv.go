@@ -8,6 +8,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
 // CreateTVRequestInput configures Service.CreateTVRequest. Exactly one of Seasons or AllSeasons
@@ -117,6 +118,9 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 		if err := s.sendSeriesToSonarr(ctx, media, req, finalSeasons, detail.TVDBID); err != nil {
 			return nil, err
 		}
+		s.notify(ctx, notifications.EventMediaAutoApproved, detail.Name)
+	} else {
+		s.notify(ctx, notifications.EventMediaPending, detail.Name)
 	}
 
 	return req, nil
