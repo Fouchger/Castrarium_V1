@@ -40,7 +40,7 @@ no separate static-file host to configure or keep in sync with the backend's own
 **Dev-mode workflow** (kept genuinely separate from production, since embedding doesn't help
 hot-reload): `npm run dev` runs Vite's own dev server with React Fast Refresh; `vite.config.ts`
 proxies every real backend API path prefix (see its own `apiPaths` list) to the Go backend
-(`go run ./cmd/castrarium`, default `:8080`), so the browser only ever talks to one origin and
+(`go run ./cmd/castrarium`, default `:6949`), so the browser only ever talks to one origin and
 the session cookie behaves normally. A placeholder `web/dist/index.html` is committed so
 `go build ./...` always compiles even before anyone has run `npm run build` -- the real build
 simply overwrites it.

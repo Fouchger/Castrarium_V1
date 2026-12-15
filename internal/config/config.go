@@ -70,7 +70,7 @@ type Config struct {
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
 func Load() (Config, error) {
 	cfg := Config{
-		HTTPAddr: getEnv("CASTRARIUM_HTTP_ADDR", ":8080"),
+		HTTPAddr: getEnv("CASTRARIUM_HTTP_ADDR", ":6949"),
 		// Ports 5433/6380, not the Postgres/Redis defaults: this machine may run other
 		// Castrarium-family projects' own Postgres/Redis on the standard ports (see
 		// deploy/docker/docker-compose.dev.yml) -- never change these back to 5432/6379
