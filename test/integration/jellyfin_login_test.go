@@ -22,7 +22,7 @@ import (
 type fakeJellyfinServer struct {
 	*httptest.Server
 	users              map[string]fakeJellyfinAccount // "username:password" -> account
-	quickConnectResult *fakeJellyfinAccount            // non-nil once "authenticated"
+	quickConnectResult *fakeJellyfinAccount           // non-nil once "authenticated"
 }
 
 type fakeJellyfinAccount struct {
@@ -109,7 +109,7 @@ func newJellyfinTestDeps(t *testing.T) (*db.UserRepository, *auth.Service, *fake
 
 	// Jellyfin's admin-bootstrap, like Plex's, depends on a genuinely empty users table -- see
 	// the same reasoning in plex_login_test.go's newPlexTestDeps.
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating users table: %v", err)
 	}
 
