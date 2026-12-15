@@ -1,0 +1,222 @@
+// Original Castrarium work -- not a port. #43's own minimal settings store for configured
+// external Radarr/Sonarr instances; see migration 0005's own comment for why this isn't folded
+// into a general settings framework yet (#49).
+package db
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// RadarrServer is one configured external Radarr instance.
+type RadarrServer struct {
+	ID                  int64     `json:"id"`
+	Name                string    `json:"name"`
+	Hostname            string    `json:"hostname"`
+	Port                int       `json:"port"`
+	UseSSL              bool      `json:"useSsl"`
+	URLBase             *string   `json:"urlBase,omitempty"`
+	APIKey              string    `json:"-"`
+	Is4K                bool      `json:"is4k"`
+	IsDefault           bool      `json:"isDefault"`
+	QualityProfileID    int64     `json:"qualityProfileId"`
+	RootFolder          string    `json:"rootFolder"`
+	MinimumAvailability string    `json:"minimumAvailability"`
+	Tags                []int64   `json:"tags,omitempty"`
+	CreatedAt           time.Time `json:"createdAt"`
+	UpdatedAt           time.Time `json:"updatedAt"`
+}
+
+// SonarrServer is one configured external Sonarr instance.
+type SonarrServer struct {
+	ID                int64     `json:"id"`
+	Name              string    `json:"name"`
+	Hostname          string    `json:"hostname"`
+	Port              int       `json:"port"`
+	UseSSL            bool      `json:"useSsl"`
+	URLBase           *string   `json:"urlBase,omitempty"`
+	APIKey            string    `json:"-"`
+	Is4K              bool      `json:"is4k"`
+	IsDefault         bool      `json:"isDefault"`
+	QualityProfileID  int64     `json:"qualityProfileId"`
+	LanguageProfileID *int64    `json:"languageProfileId,omitempty"`
+	RootFolder        string    `json:"rootFolder"`
+	SeriesType        string    `json:"seriesType"`
+	SeasonFolder      bool      `json:"seasonFolder"`
+	Tags              []int64   `json:"tags,omitempty"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+// ErrMediaServerNotFound is returned by MediaServerRepository's lookups when no row matches.
+var ErrMediaServerNotFound = errors.New("media server not found")
+
+// MediaServerRepository is Castrarium's only access path to the radarr_servers and
+// sonarr_servers tables.
+type MediaServerRepository struct {
+	pool *pgxpool.Pool
+}
+
+// NewMediaServerRepository builds a MediaServerRepository backed by pool.
+func NewMediaServerRepository(pool *pgxpool.Pool) *MediaServerRepository {
+	return &MediaServerRepository{pool: pool}
+}
+
+const radarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
+	          quality_profile_id, root_folder, minimum_availability, tags, created_at, updated_at`
+
+// CreateRadarrServer inserts a new configured Radarr instance.
+func (r *MediaServerRepository) CreateRadarrServer(ctx context.Context, s RadarrServer) (*RadarrServer, error) {
+	stmt := `INSERT INTO radarr_servers
+		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
+		 quality_profile_id, root_folder, minimum_availability, tags)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		RETURNING ` + radarrServerColumns
+
+	row := r.pool.QueryRow(ctx, stmt,
+		s.Name, s.Hostname, s.Port, s.UseSSL, s.URLBase, s.APIKey, s.Is4K, s.IsDefault,
+		s.QualityProfileID, s.RootFolder, s.MinimumAvailability, s.Tags,
+	)
+	return scanRadarrServer(row)
+}
+
+// ListRadarrServers lists every configured Radarr instance, ordered by id.
+func (r *MediaServerRepository) ListRadarrServers(ctx context.Context) ([]*RadarrServer, error) {
+	stmt := `SELECT ` + radarrServerColumns + ` FROM radarr_servers ORDER BY id`
+	rows, err := r.pool.Query(ctx, stmt)
+	if err != nil {
+		return nil, fmt.Errorf("querying radarr servers: %w", err)
+	}
+	defer rows.Close()
+
+	var servers []*RadarrServer
+	for rows.Next() {
+		s, err := scanRadarrServer(rows)
+		if err != nil {
+			return nil, err
+		}
+		servers = append(servers, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading radarr servers: %w", err)
+	}
+	return servers, nil
+}
+
+// GetRadarrServerByID looks up a configured Radarr instance by id. Returns
+// ErrMediaServerNotFound if none matches.
+func (r *MediaServerRepository) GetRadarrServerByID(ctx context.Context, id int64) (*RadarrServer, error) {
+	stmt := `SELECT ` + radarrServerColumns + ` FROM radarr_servers WHERE id = $1`
+	row := r.pool.QueryRow(ctx, stmt, id)
+	return scanRadarrServer(row)
+}
+
+// DeleteRadarrServer removes id's row. Returns ErrMediaServerNotFound if no row matched.
+func (r *MediaServerRepository) DeleteRadarrServer(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM radarr_servers WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("deleting radarr server: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrMediaServerNotFound
+	}
+	return nil
+}
+
+const sonarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
+	          quality_profile_id, language_profile_id, root_folder, series_type, season_folder,
+	          tags, created_at, updated_at`
+
+// CreateSonarrServer inserts a new configured Sonarr instance.
+func (r *MediaServerRepository) CreateSonarrServer(ctx context.Context, s SonarrServer) (*SonarrServer, error) {
+	stmt := `INSERT INTO sonarr_servers
+		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
+		 quality_profile_id, language_profile_id, root_folder, series_type, season_folder, tags)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		RETURNING ` + sonarrServerColumns
+
+	row := r.pool.QueryRow(ctx, stmt,
+		s.Name, s.Hostname, s.Port, s.UseSSL, s.URLBase, s.APIKey, s.Is4K, s.IsDefault,
+		s.QualityProfileID, s.LanguageProfileID, s.RootFolder, s.SeriesType, s.SeasonFolder, s.Tags,
+	)
+	return scanSonarrServer(row)
+}
+
+// ListSonarrServers lists every configured Sonarr instance, ordered by id.
+func (r *MediaServerRepository) ListSonarrServers(ctx context.Context) ([]*SonarrServer, error) {
+	stmt := `SELECT ` + sonarrServerColumns + ` FROM sonarr_servers ORDER BY id`
+	rows, err := r.pool.Query(ctx, stmt)
+	if err != nil {
+		return nil, fmt.Errorf("querying sonarr servers: %w", err)
+	}
+	defer rows.Close()
+
+	var servers []*SonarrServer
+	for rows.Next() {
+		s, err := scanSonarrServer(rows)
+		if err != nil {
+			return nil, err
+		}
+		servers = append(servers, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading sonarr servers: %w", err)
+	}
+	return servers, nil
+}
+
+// GetSonarrServerByID looks up a configured Sonarr instance by id. Returns
+// ErrMediaServerNotFound if none matches.
+func (r *MediaServerRepository) GetSonarrServerByID(ctx context.Context, id int64) (*SonarrServer, error) {
+	stmt := `SELECT ` + sonarrServerColumns + ` FROM sonarr_servers WHERE id = $1`
+	row := r.pool.QueryRow(ctx, stmt, id)
+	return scanSonarrServer(row)
+}
+
+// DeleteSonarrServer removes id's row. Returns ErrMediaServerNotFound if no row matched.
+func (r *MediaServerRepository) DeleteSonarrServer(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM sonarr_servers WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("deleting sonarr server: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrMediaServerNotFound
+	}
+	return nil
+}
+
+func scanRadarrServer(row pgx.Row) (*RadarrServer, error) {
+	var s RadarrServer
+	err := row.Scan(
+		&s.ID, &s.Name, &s.Hostname, &s.Port, &s.UseSSL, &s.URLBase, &s.APIKey, &s.Is4K, &s.IsDefault,
+		&s.QualityProfileID, &s.RootFolder, &s.MinimumAvailability, &s.Tags, &s.CreatedAt, &s.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrMediaServerNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scanning radarr server row: %w", err)
+	}
+	return &s, nil
+}
+
+func scanSonarrServer(row pgx.Row) (*SonarrServer, error) {
+	var s SonarrServer
+	err := row.Scan(
+		&s.ID, &s.Name, &s.Hostname, &s.Port, &s.UseSSL, &s.URLBase, &s.APIKey, &s.Is4K, &s.IsDefault,
+		&s.QualityProfileID, &s.LanguageProfileID, &s.RootFolder, &s.SeriesType, &s.SeasonFolder,
+		&s.Tags, &s.CreatedAt, &s.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrMediaServerNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scanning sonarr server row: %w", err)
+	}
+	return &s, nil
+}
