@@ -116,6 +116,15 @@ func (r *MediaServerRepository) GetRadarrServerByID(ctx context.Context, id int6
 	return scanRadarrServer(row)
 }
 
+// GetDefaultRadarrServer returns the configured Radarr instance flagged as default for is4k.
+// Returns ErrMediaServerNotFound if none is configured -- #44 (Request workflow) falls back to
+// this when a requester didn't pick a specific server (or lacks RequestAdvanced).
+func (r *MediaServerRepository) GetDefaultRadarrServer(ctx context.Context, is4k bool) (*RadarrServer, error) {
+	stmt := `SELECT ` + radarrServerColumns + ` FROM radarr_servers WHERE is_default = true AND is_4k = $1 LIMIT 1`
+	row := r.pool.QueryRow(ctx, stmt, is4k)
+	return scanRadarrServer(row)
+}
+
 // DeleteRadarrServer removes id's row. Returns ErrMediaServerNotFound if no row matched.
 func (r *MediaServerRepository) DeleteRadarrServer(ctx context.Context, id int64) error {
 	tag, err := r.pool.Exec(ctx, `DELETE FROM radarr_servers WHERE id = $1`, id)
@@ -175,6 +184,14 @@ func (r *MediaServerRepository) ListSonarrServers(ctx context.Context) ([]*Sonar
 func (r *MediaServerRepository) GetSonarrServerByID(ctx context.Context, id int64) (*SonarrServer, error) {
 	stmt := `SELECT ` + sonarrServerColumns + ` FROM sonarr_servers WHERE id = $1`
 	row := r.pool.QueryRow(ctx, stmt, id)
+	return scanSonarrServer(row)
+}
+
+// GetDefaultSonarrServer returns the configured Sonarr instance flagged as default for is4k.
+// Returns ErrMediaServerNotFound if none is configured.
+func (r *MediaServerRepository) GetDefaultSonarrServer(ctx context.Context, is4k bool) (*SonarrServer, error) {
+	stmt := `SELECT ` + sonarrServerColumns + ` FROM sonarr_servers WHERE is_default = true AND is_4k = $1 LIMIT 1`
+	row := r.pool.QueryRow(ctx, stmt, is4k)
 	return scanSonarrServer(row)
 }
 

@@ -19,6 +19,22 @@ const (
 	PermissionManageSettings
 	PermissionManageUsers
 	PermissionRequest
+	// The following were added for #44 (Request workflow) -- same independent-bit-assignment
+	// posture as the doc comment above already states, continuing the sequence.
+	PermissionManageRequests
+	PermissionRequestMovie
+	PermissionRequestTV
+	PermissionRequest4K
+	PermissionRequest4KMovie
+	PermissionRequest4KTV
+	PermissionRequestAdvanced
+	PermissionRequestView
+	PermissionAutoApprove
+	PermissionAutoApproveMovie
+	PermissionAutoApproveTV
+	PermissionAutoApprove4K
+	PermissionAutoApprove4KMovie
+	PermissionAutoApprove4KTV
 )
 
 // HasAny reports whether granted includes PermissionAdmin, or at least one of required.

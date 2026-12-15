@@ -128,6 +128,20 @@ func (r *RequestRepository) ListMediaRequestsByUserID(ctx context.Context, userI
 	return queryMediaRequests(ctx, r.pool, stmt, userID)
 }
 
+// CountRecentRequestsByUser counts userID's requests of mediaType created at or after since,
+// excluding declined ones -- #44's request-quota check. A declined request doesn't count
+// against the user's quota, matching the intent of a quota (it limits how much a user has
+// actually requested, not how many attempts they made).
+func (r *RequestRepository) CountRecentRequestsByUser(ctx context.Context, userID int64, mediaType MediaType, since time.Time) (int, error) {
+	const stmt = `SELECT count(*) FROM media_requests
+		WHERE requested_by_id = $1 AND media_type = $2 AND status != $3 AND created_at >= $4`
+	var n int
+	if err := r.pool.QueryRow(ctx, stmt, userID, mediaType, MediaRequestStatusDeclined, since).Scan(&n); err != nil {
+		return 0, fmt.Errorf("counting recent requests: %w", err)
+	}
+	return n, nil
+}
+
 // UpdateMediaRequestStatus sets status (and, if non-nil, modifiedByID -- the admin who
 // approved/declined it) and returns the updated row. Returns ErrMediaRequestNotFound if id
 // doesn't exist.

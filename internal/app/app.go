@@ -19,6 +19,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
+	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
 )
 
@@ -132,6 +133,21 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("POST /settings/sonarr", manageSettings(mediaServerHandler.CreateSonarrServer))
 	mux.HandleFunc("DELETE /settings/sonarr/{id}", manageSettings(mediaServerHandler.DeleteSonarrServer))
 	mux.HandleFunc("POST /settings/sonarr/test", manageSettings(mediaServerHandler.TestSonarrConnection))
+
+	mediaRepo := db.NewMediaRepository(pool)
+	requestRepo := db.NewRequestRepository(pool)
+	requestService := requests.NewService(mediaRepo, requestRepo, mediaServers, tmdbClient, requests.QuotaConfig{
+		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
+		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
+	})
+	requestHandler := &api.RequestHandler{Requests: requestService}
+	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
+	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))
+	manageRequests := func(next http.HandlerFunc) http.HandlerFunc {
+		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageRequests))
+	}
+	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
+	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 
