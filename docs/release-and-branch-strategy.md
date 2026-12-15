@@ -7,9 +7,11 @@
   `release/x.y` branch, or, for urgent fixes, a `hotfix/x.y.z` branch.
 - **`dev`** — the consolidated development branch. All finished work lands here first, via pull
   request. This is the default branch for day-to-day work and the default target for new PRs.
-- **`feature/<slug>`, `fix/<slug>`, `chore/<slug>`** — one branch per piece of work, branched from
-  `dev`, worked by a single developer (or agent) at a time. Nobody commits directly to `dev` or
-  `main`.
+- **`feature/<issue#>-<slug>`, `fix/<issue#>-<slug>`, `chore/<issue#>-<slug>`** — one branch per
+  piece of work, branched from `dev`, worked by a single developer (or agent) at a time. Nobody
+  commits directly to `dev` or `main`. The issue number ties the branch back to its tracked issue
+  on the [project board](https://github.com/users/Fouchger/projects/8) — see
+  [`docs/project-board.md`](project-board.md); there is no untracked branch.
 - **`release/x.y`** — cut from `dev` when freezing for a release. Only stabilization fixes land
   here (small, reviewed PRs); `dev` stays open for everyone else's next-cycle work. Once the
   release branch is clean, it is promoted into `main` and tagged `vX.Y.Z`, then merged back into
@@ -62,9 +64,9 @@ main --cut hotfix--> hotfix/1.2.1 --PR--> main (tag v1.2.1)
 
 | Prefix | For |
 |---|---|
-| `feature/<slug>` | new functionality |
-| `fix/<slug>` | non-urgent bug fix |
-| `chore/<slug>` | tooling, docs, dependency bumps, governance |
+| `feature/<issue#>-<slug>` | new functionality |
+| `fix/<issue#>-<slug>` | non-urgent bug fix |
+| `chore/<issue#>-<slug>` | tooling, docs, dependency bumps, governance |
 | `release/<x.y>` | stabilization branch for a release |
 | `hotfix/<x.y.z>` | urgent production fix |
 
