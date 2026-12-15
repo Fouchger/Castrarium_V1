@@ -41,15 +41,25 @@ You don't need a full clone of this repository to run Castrarium.
 
 ```bash
 mkdir castrarium && cd castrarium
-curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh | bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh)"
 ```
 
-`install.sh` checks for Docker + Compose, offers to install them (needs root for that step only —
-re-run with `sudo` if it says so), fetches `docker-compose.yml` and `.env.example` if they aren't
-already present, creates `.env` from the example on first run, and stops there so you can fill in
-real values before anything starts. Re-run it after editing `.env` (or just run
-`docker compose up -d` yourself) to actually start the stack. Safe to re-run any time — every step
-only acts on what's actually missing.
+Run it exactly like that — `sudo bash -c "$(curl ...)"`, not `curl ... | bash` — because the
+script asks a couple of yes/no questions, and piping into `bash` hands its stdin to the download
+itself instead of your terminal, so it can never actually read your answer. `bash -c "$(...)"`
+avoids that: the whole script becomes a single argument, stdin stays yours. (The script also
+reads its prompts from `/dev/tty` directly as a second line of defense, so even `curl ... | bash`
+works — but the form above is the one to actually use and document.)
+
+If you'd rather not run the whole thing as root: install Docker yourself first
+(https://docs.docker.com/engine/install/), then drop `sudo` — the script only asks for root when
+it actually needs to install something.
+
+`install.sh` checks for Docker + Compose, offers to install them if missing, fetches
+`docker-compose.yml` and `.env.example` if they aren't already present, creates `.env` from the
+example on first run, and stops there so you can fill in real values before anything starts.
+Re-run it after editing `.env` (or just run `docker compose up -d` yourself) to actually start
+the stack. Safe to re-run any time — every step only acts on what's actually missing.
 
 ### Windows (PowerShell, with Docker Desktop already installed)
 

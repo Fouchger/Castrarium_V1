@@ -5,7 +5,11 @@
 # re-run: every step is idempotent.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh | bash
+#   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh)"
+# (use this form, not `curl ... | bash` -- piping hands this script's stdin to the download
+# itself, so its y/n prompts below can never read your answer; `bash -c "$(...)"` keeps stdin
+# as your real terminal. The prompts also read from /dev/tty directly as a second line of
+# defense, so the piped form still technically works -- it's just not what to document/use.)
 # or, from a checkout:
 #   bash deploy/docker/install.sh
 set -euo pipefail
@@ -15,6 +19,28 @@ INSTALL_DIR="${CASTRARIUM_INSTALL_DIR:-$PWD}"
 
 log() { printf '==> %s\n' "$1"; }
 err() { printf 'error: %s\n' "$1" >&2; }
+
+# Reads a y/N-style confirmation. When this script runs as `curl ... | bash`, stdin is the piped
+# download itself, not the terminal -- a plain `read` would get an immediate EOF and, under
+# `set -e`, silently exit the whole script right here. Read from /dev/tty instead, which is the
+# real terminal whenever one is attached (true for everyone actually typing at a prompt, piped or
+# not). With no tty at all (fully non-interactive, e.g. CI), fall back to $default rather than
+# hanging or failing.
+confirm() {
+  local prompt="$1"
+  local default="$2" # "y" or "n"
+  local reply=""
+  if [ -r /dev/tty ]; then
+    read -r -p "$prompt" reply </dev/tty || reply=""
+  fi
+  if [ -z "$reply" ]; then
+    reply="$default"
+  fi
+  case "$reply" in
+    [yY] | [yY][eE][sS]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 check_platform() {
   case "$(uname -s)" in
@@ -51,15 +77,11 @@ ensure_docker() {
     exit 1
   fi
 
-  read -r -p "Install Docker now via Docker's official convenience script (get.docker.com)? [y/N] " reply
-  case "$reply" in
-    [yY] | [yY][eE][sS]) ;;
-    *)
-      err "Docker is required. Install it yourself (https://docs.docker.com/engine/install/) and"
-      err "re-run this script."
-      exit 1
-      ;;
-  esac
+  if ! confirm "Install Docker now via Docker's official convenience script (get.docker.com)? [y/N] " "n"; then
+    err "Docker is required. Install it yourself (https://docs.docker.com/engine/install/) and"
+    err "re-run this script."
+    exit 1
+  fi
 
   log "Installing Docker via https://get.docker.com ..."
   curl -fsSL https://get.docker.com | sh
@@ -109,13 +131,10 @@ main() {
     exit 0
   fi
 
-  read -r -p "Start Castrarium now with 'docker compose up -d'? [Y/n] " reply
-  case "$reply" in
-    [nN] | [nN][oO])
-      log "Not starting. Run 'docker compose up -d' in $INSTALL_DIR when you're ready."
-      exit 0
-      ;;
-  esac
+  if ! confirm "Start Castrarium now with 'docker compose up -d'? [Y/n] " "y"; then
+    log "Not starting. Run 'docker compose up -d' in $INSTALL_DIR when you're ready."
+    exit 0
+  fi
 
   docker compose up -d
   log "Castrarium is starting. Check 'docker compose ps', and once healthy, open"
