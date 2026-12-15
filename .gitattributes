@@ -1,0 +1,6 @@
+# Shell scripts must stay LF -- CRLF breaks them at runtime (e.g. `set -euo pipefail\r` is read
+# as an invalid option, not a cosmetic diff), unlike most other text files where autocrlf churn on
+# Windows checkouts (core.autocrlf=true, see AGENTS.md's Go-conventions note) is merely noisy.
+# Found the hard way: deploy/docker/install.sh silently got CRLF via a Windows edit and failed at
+# runtime before this was added.
+*.sh text eol=lf
