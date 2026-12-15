@@ -17,6 +17,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/discover"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/requests"
@@ -99,6 +100,16 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	health := &api.HealthChecker{DB: pool, Redis: redisClient}
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("GET /search", api.RequireAuth(authService, searchHandler.Search))
+
+	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool))
+	discoverHandler := &api.DiscoverHandler{Discover: discoverService}
+	mux.HandleFunc("GET /discover/movies", api.RequireAuth(authService, discoverHandler.Movies))
+	mux.HandleFunc("GET /discover/tv", api.RequireAuth(authService, discoverHandler.TV))
+	mux.HandleFunc("GET /discover/trending", api.RequireAuth(authService, discoverHandler.Trending))
+	mux.HandleFunc("GET /discover/movies/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingMovies))
+	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
+	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
+	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
