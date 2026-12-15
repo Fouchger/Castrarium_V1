@@ -19,7 +19,10 @@ vendor/
 
 # Node (web/)
 web/node_modules/
-web/dist/
+# web/dist/ itself is not blanket-ignored here -- web/.gitignore handles it with a narrower
+# rule (everything except index.html, a committed placeholder; see docs/adr/0001). Git can't
+# apply a `!` re-include to a file whose parent directory an earlier .gitignore already
+# excluded, so this file must not re-exclude the whole directory.
 web/.next/
 web/coverage/
 
