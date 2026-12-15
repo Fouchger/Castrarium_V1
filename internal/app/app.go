@@ -119,6 +119,20 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
 	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
 
+	mediaServers := db.NewMediaServerRepository(pool)
+	mediaServerHandler := &api.MediaServerHandler{Servers: mediaServers}
+	manageSettings := func(next http.HandlerFunc) http.HandlerFunc {
+		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageSettings))
+	}
+	mux.HandleFunc("GET /settings/radarr", manageSettings(mediaServerHandler.ListRadarrServers))
+	mux.HandleFunc("POST /settings/radarr", manageSettings(mediaServerHandler.CreateRadarrServer))
+	mux.HandleFunc("DELETE /settings/radarr/{id}", manageSettings(mediaServerHandler.DeleteRadarrServer))
+	mux.HandleFunc("POST /settings/radarr/test", manageSettings(mediaServerHandler.TestRadarrConnection))
+	mux.HandleFunc("GET /settings/sonarr", manageSettings(mediaServerHandler.ListSonarrServers))
+	mux.HandleFunc("POST /settings/sonarr", manageSettings(mediaServerHandler.CreateSonarrServer))
+	mux.HandleFunc("DELETE /settings/sonarr/{id}", manageSettings(mediaServerHandler.DeleteSonarrServer))
+	mux.HandleFunc("POST /settings/sonarr/test", manageSettings(mediaServerHandler.TestSonarrConnection))
+
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 
 	return &App{
