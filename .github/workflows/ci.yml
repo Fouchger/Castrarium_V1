@@ -142,6 +142,13 @@ jobs:
           file: deploy/docker/Dockerfile
           push: true
           tags: ${{ steps.tags.outputs.tags }}
+          # Buildx's default provenance attestation (on since docker/build-push-action v5) adds
+          # an extra OCI referrer manifest alongside the image -- GHCR's handling of that for a
+          # package's first-ever push can itself return "denied: permission_denied: read_package"
+          # (a known upstream rough edge, not specific to this repo). The SBOM step above already
+          # covers the "what's in this image" need this would otherwise serve, so turn it off
+          # rather than chase registry-side attestation permissions further.
+          provenance: false
 
       - uses: actions/upload-artifact@v4
         with:
