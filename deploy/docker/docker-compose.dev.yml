@@ -10,6 +10,9 @@ name: castrarium-platform-dev
 # recreate (replace) its containers out from under it. Always run `docker compose -p
 # castrarium-platform-dev ...` or rely on the `name:` field above; never rename the services to
 # match the other project's container names.
+#
+# Data lives under ../../appdata/ (bind mounts, not named Docker volumes) specifically so it's
+# easy to back up -- it's just a folder on the host. /appdata is gitignored; never commit it.
 
 services:
   postgres:
@@ -20,10 +23,14 @@ services:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: castrarium
       POSTGRES_DB: castrarium
+      # Bind-mounting straight onto /var/lib/postgresql/data makes initdb see a non-empty
+      # directory (a hidden mount marker) and refuse to start -- point PGDATA at a subdirectory
+      # of the mount instead, the standard workaround for this exact gotcha.
+      PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - castrarium-platform-dev-postgres:/var/lib/postgresql/data
+      - ../../appdata/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
       interval: 5s
@@ -36,11 +43,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:6380:6379"
+    volumes:
+      - ../../appdata/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
-
-volumes:
-  castrarium-platform-dev-postgres:

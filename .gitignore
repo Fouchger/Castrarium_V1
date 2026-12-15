@@ -32,3 +32,12 @@ Thumbs.db
 # Local data / compose overrides
 /data/
 docker-compose.override.yml
+
+# Docker container data (Postgres/Redis/etc. bind mounts for deploy/docker/) -- see appdata/README.md.
+# Runtime data, never committed. Keep each subfolder's .gitkeep so the directory structure itself
+# still exists in a fresh checkout.
+/appdata/*
+!/appdata/README.md
+!/appdata/*/
+/appdata/*/*
+!/appdata/*/.gitkeep

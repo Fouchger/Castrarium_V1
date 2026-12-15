@@ -164,6 +164,53 @@ func (r *UserRepository) UpdatePlexToken(ctx context.Context, id int64, plexID, 
 	return nil
 }
 
+// GetByJellyfinUserID looks up a user by Jellyfin/Emby account id. Returns ErrUserNotFound if
+// none matches.
+func (r *UserRepository) GetByJellyfinUserID(ctx context.Context, jellyfinUserID string) (*User, error) {
+	const stmt = `
+		SELECT id, email, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		FROM users
+		WHERE jellyfin_user_id = $1`
+
+	row := r.pool.QueryRow(ctx, stmt, jellyfinUserID)
+	return scanUser(row)
+}
+
+// CreateJellyfinUser inserts a new Jellyfin/Emby-auth user. email is case-folded before storage.
+// passwordHash is optional (nil for a pure-SSO account) -- matching upstream's support for
+// setting a local fallback password at Jellyfin-account creation time.
+func (r *UserRepository) CreateJellyfinUser(ctx context.Context, email, jellyfinUserID, jellyfinDeviceID, jellyfinAuthToken string, passwordHash *string, permissions int64) (*User, error) {
+	email = normalizeEmail(email)
+
+	const stmt = `
+		INSERT INTO users (email, password_hash, user_type, permissions,
+		                    jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id, email, password_hash, user_type, permissions,
+		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		          reset_password_token, reset_password_expires_at, created_at, updated_at`
+
+	row := r.pool.QueryRow(ctx, stmt, email, passwordHash, UserTypeJellyfin, permissions,
+		jellyfinUserID, jellyfinDeviceID, jellyfinAuthToken)
+	return scanUser(row)
+}
+
+// UpdateJellyfinToken refreshes a user's stored Jellyfin device id/auth token and bumps
+// updated_at. Matches upstream's "if matched, update its cached fields" behavior.
+func (r *UserRepository) UpdateJellyfinToken(ctx context.Context, id int64, jellyfinDeviceID, jellyfinAuthToken string) error {
+	const stmt = `UPDATE users SET jellyfin_device_id = $2, jellyfin_auth_token = $3, updated_at = now() WHERE id = $1`
+	tag, err := r.pool.Exec(ctx, stmt, id, jellyfinDeviceID, jellyfinAuthToken)
+	if err != nil {
+		return fmt.Errorf("updating jellyfin token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 // SetPasswordResetToken stores a password reset token for id, expiring at expiresAt. Overwrites
 // any existing token (requesting a new reset invalidates a previous one).
 func (r *UserRepository) SetPasswordResetToken(ctx context.Context, id int64, token string, expiresAt time.Time) error {

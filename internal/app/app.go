@@ -69,6 +69,17 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
 			DefaultPermissions: cfg.DefaultSSOPermissions,
 		},
+		JellyfinServer: auth.JellyfinServerConfig{
+			Hostname: cfg.JellyfinHostname,
+			Port:     cfg.JellyfinPort,
+			URLBase:  cfg.JellyfinURLBase,
+			UseSSL:   cfg.JellyfinUseSSL,
+			IsEmby:   cfg.JellyfinIsEmby,
+		},
+		JellyfinLogin: auth.JellyfinLoginConfig{
+			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
+			DefaultPermissions: cfg.DefaultSSOPermissions,
+		},
 	}
 
 	mux := http.NewServeMux()
@@ -76,6 +87,10 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
+	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
+	mux.HandleFunc("POST /auth/jellyfin/quickconnect/initiate", authHandler.QuickConnectInitiate)
+	mux.HandleFunc("GET /auth/jellyfin/quickconnect/check", authHandler.QuickConnectCheck)
+	mux.HandleFunc("POST /auth/jellyfin/quickconnect/authenticate", authHandler.QuickConnectAuthenticate)
 	mux.HandleFunc("GET /auth/me", api.RequireAuth(authService, authHandler.Me))
 	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
 	mux.HandleFunc("POST /auth/reset-password", authHandler.RequestPasswordReset)

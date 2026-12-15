@@ -27,6 +27,19 @@ type Config struct {
 	// DefaultSSOPermissions is the permission bitmask granted to an account auto-created via SSO.
 	DefaultSSOPermissions int64
 
+	// Jellyfin/Emby server connection, configured here rather than accepted per-login-request
+	// (which is what upstream does) -- a deliberate simplification: this machine's single
+	// configured server comes from Castrarium's own config, the same stopgap as PlexMachineID,
+	// rather than trusting a login request to say which host to contact. Revisit once a real
+	// settings feature exists for an admin to configure this through the UI instead.
+	JellyfinHostname string
+	JellyfinPort     int
+	JellyfinURLBase  string
+	JellyfinUseSSL   bool
+	// JellyfinIsEmby selects Emby's known quirks (a hardcoded auth-header Version string) --
+	// equivalent to upstream's settings.main.mediaServerType check.
+	JellyfinIsEmby bool
+
 	// AppURL, if set, is used to build a clickable password-reset link. Empty means the reset
 	// email contains the raw token instead of a link -- still functional, just less convenient.
 	AppURL string
@@ -52,6 +65,9 @@ func Load() (Config, error) {
 
 		PlexMachineID: getEnv("CASTRARIUM_PLEX_MACHINE_ID", ""),
 
+		JellyfinHostname: getEnv("CASTRARIUM_JELLYFIN_HOSTNAME", ""),
+		JellyfinURLBase:  getEnv("CASTRARIUM_JELLYFIN_URL_BASE", ""),
+
 		AppURL:       getEnv("CASTRARIUM_APP_URL", ""),
 		SMTPHost:     getEnv("CASTRARIUM_SMTP_HOST", ""),
 		SMTPUsername: getEnv("CASTRARIUM_SMTP_USERNAME", ""),
@@ -64,6 +80,24 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.RedisDB = redisDB
+
+	jellyfinPort, err := getEnvInt("CASTRARIUM_JELLYFIN_PORT", 8096)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.JellyfinPort = jellyfinPort
+
+	jellyfinUseSSL, err := getEnvBool("CASTRARIUM_JELLYFIN_USE_SSL", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.JellyfinUseSSL = jellyfinUseSSL
+
+	jellyfinIsEmby, err := getEnvBool("CASTRARIUM_JELLYFIN_IS_EMBY", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.JellyfinIsEmby = jellyfinIsEmby
 
 	smtpPort, err := getEnvInt("CASTRARIUM_SMTP_PORT", 587)
 	if err != nil {

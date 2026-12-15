@@ -22,6 +22,18 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.DefaultSSOPermissions != 0 {
 		t.Errorf("DefaultSSOPermissions default = %d, want 0", cfg.DefaultSSOPermissions)
 	}
+	if cfg.JellyfinHostname != "" {
+		t.Errorf("JellyfinHostname default = %q, want empty", cfg.JellyfinHostname)
+	}
+	if cfg.JellyfinPort != 8096 {
+		t.Errorf("JellyfinPort default = %d, want 8096", cfg.JellyfinPort)
+	}
+	if cfg.JellyfinUseSSL {
+		t.Error("JellyfinUseSSL default = true, want false")
+	}
+	if cfg.JellyfinIsEmby {
+		t.Error("JellyfinIsEmby default = true, want false")
+	}
 	if cfg.AppURL != "" {
 		t.Errorf("AppURL default = %q, want empty", cfg.AppURL)
 	}
@@ -41,6 +53,11 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_PLEX_MACHINE_ID", "abc123")
 	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "true")
 	t.Setenv("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", "4")
+	t.Setenv("CASTRARIUM_JELLYFIN_HOSTNAME", "jellyfin.example")
+	t.Setenv("CASTRARIUM_JELLYFIN_PORT", "9999")
+	t.Setenv("CASTRARIUM_JELLYFIN_URL_BASE", "/jf")
+	t.Setenv("CASTRARIUM_JELLYFIN_USE_SSL", "true")
+	t.Setenv("CASTRARIUM_JELLYFIN_IS_EMBY", "true")
 	t.Setenv("CASTRARIUM_APP_URL", "https://castrarium.example")
 	t.Setenv("CASTRARIUM_SMTP_HOST", "smtp.example.com")
 	t.Setenv("CASTRARIUM_SMTP_PORT", "2525")
@@ -72,6 +89,21 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if cfg.DefaultSSOPermissions != 4 {
 		t.Errorf("DefaultSSOPermissions = %d, want 4", cfg.DefaultSSOPermissions)
+	}
+	if cfg.JellyfinHostname != "jellyfin.example" {
+		t.Errorf("JellyfinHostname = %q, want jellyfin.example", cfg.JellyfinHostname)
+	}
+	if cfg.JellyfinPort != 9999 {
+		t.Errorf("JellyfinPort = %d, want 9999", cfg.JellyfinPort)
+	}
+	if cfg.JellyfinURLBase != "/jf" {
+		t.Errorf("JellyfinURLBase = %q, want /jf", cfg.JellyfinURLBase)
+	}
+	if !cfg.JellyfinUseSSL {
+		t.Error("JellyfinUseSSL = false, want true")
+	}
+	if !cfg.JellyfinIsEmby {
+		t.Error("JellyfinIsEmby = false, want true")
 	}
 	if cfg.AppURL != "https://castrarium.example" {
 		t.Errorf("AppURL = %q, want https://castrarium.example", cfg.AppURL)
