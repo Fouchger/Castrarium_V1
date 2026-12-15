@@ -325,3 +325,26 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
 - Use descriptive commit messages and PR descriptions: link the issue, explain the user-visible
   behavior and affected areas, list what was tested and the evidence for it, and call out any
   remaining decision or known limitation. Don't claim something is verified unless it actually was.
+
+## Keeping the wiki current
+
+Castrarium's GitHub wiki is the **end-user guide** — how to install, configure, and use
+Castrarium — for someone running the finished app who has never heard of Radarr, Sonarr, or any
+other upstream project. This is a different audience from everything in `docs/`, which is for
+contributors and agents working on the code itself.
+
+- Any user-visible change — a new screen, a new setting, a newly supported indexer or download
+  client, a changed workflow — updates the relevant wiki page in the **same PR**, not as
+  follow-up documentation debt.
+- A milestone's epic (see [`docs/project-board.md`](docs/project-board.md)) is not `Done` while
+  the user-facing behavior it delivered has no wiki page describing it.
+- Write wiki content in Castrarium's own voice, describing Castrarium's own behavior. The
+  "`<X>`-equivalent domain" framing used in `AGENTS.md`/`NOTICE.md` is for contributors
+  understanding provenance — a user guide doesn't need Castrarium's internal lineage, and
+  shouldn't assume the reader knows what Radarr or Overseerr are.
+- Don't copy an upstream project's wiki text, screenshots, or docs wording, even loosely — write
+  Castrarium's own, same reasoning as the code-porting rules above: it avoids attribution and
+  license complications neither the user nor the wiki needs to carry.
+- The wiki is its own git repository (`<repo>.wiki.git`), outside the `dev`/`main` branch
+  protection covering the code — that doesn't make it exempt from care. Keep it accurate to what's
+  actually shipped, not to what's planned or in progress.
