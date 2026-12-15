@@ -18,6 +18,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
+	"github.com/Fouchger/Castrarium/internal/issues"
 	"github.com/Fouchger/Castrarium/internal/media"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
@@ -117,6 +118,16 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
 	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))
 	mux.HandleFunc("GET /media/{id}", api.RequireAuth(authService, mediaDetailHandler.Media))
+
+	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool))
+	issueHandler := &api.IssueHandler{Issues: issueService}
+	mux.HandleFunc("POST /issue", api.RequireAuth(authService, issueHandler.Create))
+	mux.HandleFunc("GET /issue", api.RequireAuth(authService, issueHandler.List))
+	mux.HandleFunc("GET /issue/{id}", api.RequireAuth(authService, issueHandler.Get))
+	mux.HandleFunc("PUT /issue/{id}/resolve", api.RequireAuth(authService, issueHandler.Resolve))
+	mux.HandleFunc("PUT /issue/{id}/reopen", api.RequireAuth(authService, issueHandler.Reopen))
+	mux.HandleFunc("POST /issue/{id}/comment", api.RequireAuth(authService, issueHandler.AddComment))
+	mux.HandleFunc("GET /issue/{id}/comment", api.RequireAuth(authService, issueHandler.ListComments))
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
