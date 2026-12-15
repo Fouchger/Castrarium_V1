@@ -24,6 +24,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
+	"github.com/Fouchger/Castrarium/internal/watchlist"
 )
 
 // App holds every long-lived dependency Castrarium needs, so Close can release them cleanly.
@@ -128,6 +129,10 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("PUT /issue/{id}/reopen", api.RequireAuth(authService, issueHandler.Reopen))
 	mux.HandleFunc("POST /issue/{id}/comment", api.RequireAuth(authService, issueHandler.AddComment))
 	mux.HandleFunc("GET /issue/{id}/comment", api.RequireAuth(authService, issueHandler.ListComments))
+
+	watchlistService := watchlist.NewService(db.NewMediaRepository(pool))
+	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService}
+	mux.HandleFunc("GET /watchlist", api.RequireAuth(authService, watchlistHandler.Get))
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
