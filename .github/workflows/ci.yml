@@ -91,7 +91,7 @@ jobs:
       - uses: docker/setup-buildx-action@v3
 
       - name: log in to GHCR
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && vars.GHCR_PUBLISH_ENABLED == 'true'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -134,8 +134,19 @@ jobs:
           format: spdx-json
           output-file: castrarium-sbom.spdx.json
 
+      # Gated behind the GHCR_PUBLISH_ENABLED repository variable (unset/false by default) --
+      # pushing to ghcr.io/fouchger/castrarium currently fails with "denied:
+      # permission_denied: read_package" regardless of this workflow's own permissions or the
+      # repository's default workflow-permission setting (both already tried; see PRs #65/#66).
+      # That error shape (denied *reading* a package that shouldn't exist yet) points at the
+      # package itself needing a one-time manual fix in GitHub's own package settings (e.g.
+      # https://github.com/users/fouchger/packages/container/castrarium/settings --
+      # "Manage Actions access", or deleting any already-created-but-unlinked package so a fresh
+      # push creates it correctly linked to this repository) -- not something fixable from
+      # within the workflow. Once that's done, set the repository variable to "true"
+      # (Settings > Secrets and variables > Actions > Variables) to turn this back on.
       - name: push
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && vars.GHCR_PUBLISH_ENABLED == 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -143,11 +154,9 @@ jobs:
           push: true
           tags: ${{ steps.tags.outputs.tags }}
           # Buildx's default provenance attestation (on since docker/build-push-action v5) adds
-          # an extra OCI referrer manifest alongside the image -- GHCR's handling of that for a
-          # package's first-ever push can itself return "denied: permission_denied: read_package"
-          # (a known upstream rough edge, not specific to this repo). The SBOM step above already
-          # covers the "what's in this image" need this would otherwise serve, so turn it off
-          # rather than chase registry-side attestation permissions further.
+          # an extra OCI referrer manifest alongside the image. Left disabled even though it
+          # turned out not to be the actual cause of the read_package denial above -- the SBOM
+          # step already covers the "what's in this image" need it would otherwise serve.
           provenance: false
 
       - uses: actions/upload-artifact@v4
