@@ -43,9 +43,25 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 	if in.AllSeasons {
 		wantSeasons = nil
 		for _, season := range detail.Seasons {
-			if season.SeasonNumber != 0 && season.EpisodeCount > 0 {
+			if season.EpisodeCount > 0 {
 				wantSeasons = append(wantSeasons, season.SeasonNumber)
 			}
+		}
+
+		// #49: EnableSpecialEpisodes (default false, matching upstream) excludes season 0
+		// ("Specials") from "all seasons" unless explicitly turned on.
+		generalSettings, err := s.settings.GetGeneralSettings(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("reading general settings: %w", err)
+		}
+		if !generalSettings.EnableSpecialEpisodes {
+			filtered := wantSeasons[:0]
+			for _, sn := range wantSeasons {
+				if sn != 0 {
+					filtered = append(filtered, sn)
+				}
+			}
+			wantSeasons = filtered
 		}
 	}
 
