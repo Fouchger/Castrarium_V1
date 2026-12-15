@@ -12,24 +12,54 @@ from theirs.
 
 ## Running the production profile
 
+You don't need a full clone of this repository to run Castrarium — just this directory's two
+files. Pick one:
+
 ```powershell
-cd deploy/docker
-copy .env.example .env   # then edit .env with your real values
+# Option A: clone (if you want the rest of the repo too)
+git clone https://github.com/Fouchger/Castrarium.git
+cd Castrarium/deploy/docker
+
+# Option B: just the two files you actually need, no clone
+mkdir castrarium; cd castrarium
+curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
+curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
+```
+
+Then, either way:
+
+```powershell
+copy .env.example .env   # then edit .env with your real values — see the comments in that file
 docker compose up -d
 ```
 
-Castrarium runs its own Postgres migrations at startup — nothing extra to do for that. The
-`castrarium` service's health check hits its own `/healthz`, which itself checks Postgres and
-Redis connectivity.
+This pulls the published image (`ghcr.io/fouchger/castrarium`, see the `image:` line in
+`docker-compose.yml`) rather than building anything locally. Castrarium runs its own Postgres
+migrations at startup — nothing extra to do for that. The `castrarium` service's health check
+hits its own `/healthz`, which itself checks Postgres and Redis connectivity.
 
-To build the image on its own (e.g. to inspect it, or push it somewhere):
+### First run: creating the admin account
+
+There is no sign-up form. The very first sign-in bootstraps that account as the admin —
+sign in with **Plex** (recommended — this is also how real Overseerr/Seerr-style setups work),
+or with a **Jellyfin account that is an administrator on its own server** (the login form also
+asks for an email the first time, since Castrarium needs one to create the account). After that
+first sign-in, the admin can create local email/password accounts for everyone else from the
+settings area.
+
+### Building the image yourself instead
+
+Only needed if you're testing an unreleased change, not for a normal install:
 
 ```powershell
+git clone https://github.com/Fouchger/Castrarium.git
+cd Castrarium
 docker build -f deploy/docker/Dockerfile -t castrarium:local .
 ```
 
 (run from the repository root — the Dockerfile's build context is the whole repo, since it needs
-both `web/` and the Go source).
+both `web/` and the Go source.) Then point `docker-compose.yml`'s `castrarium` service at
+`build:` instead of `image:` as shown in that file's own comment.
 
 ## Naming hazard, read before touching `docker-compose.dev.yml`
 

@@ -4,22 +4,43 @@ Castrarium is a single, unified media acquisition and management service — one
 one PostgreSQL database, one Redis cache, replacing the need to run a separate Radarr, Sonarr,
 Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance.
 
-> **Status:** early planning/scaffolding stage. Core domains are stubbed out; nothing is
-> functional yet. See [`AGENTS.md`](AGENTS.md) for the repository layout and contribution
-> conventions, and [`NOTICE.md`](NOTICE.md) for the full attribution story.
+> **Status:** v0.1.0 — an early, testing-focused release. The request-portal domain (sign in,
+> search, request, issue reporting, watchlist sync, external Radarr/Sonarr integration) is
+> functional end-to-end; several domains are still planned (see the table below and
+> [`CHANGELOG.md`](CHANGELOG.md) for exactly what shipped). See [`AGENTS.md`](AGENTS.md) for the
+> repository layout and contribution conventions, and [`NOTICE.md`](NOTICE.md) for the full
+> attribution story.
+
+## Try it
+
+```powershell
+mkdir castrarium; cd castrarium
+curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
+curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
+copy .env.example .env   # fill in your real values
+docker compose up -d
+```
+
+Then open `http://localhost:8080` and sign in with Plex (or a Jellyfin admin account) to
+bootstrap the first (admin) account — see [`deploy/docker/README.md`](deploy/docker/README.md)
+for the full walkthrough, required env vars, and first-run details.
 
 ## What it does (target feature set)
 
 | Domain | Replaces | Status |
 |---|---|---|
-| Indexer management (Torznab/Newznab) | Prowlarr | planned |
-| Movie library management | Radarr | planned |
-| TV series library management | Sonarr | planned |
-| Music library management | Lidarr | planned |
-| Subtitle management | Bazarr | planned |
-| Media request portal | Overseerr / Jellyseerr / Seerr | planned |
-| Download orchestration | — | planned (integrates with qBittorrent) |
-| VPN-routed downloading | — | planned (integrates with Gluetun) |
+| Media request portal | Overseerr / Jellyseerr / Seerr | **shipped (v0.1.0)** |
+| External Radarr/Sonarr integration | — (talks to your own instances) | **shipped (v0.1.0)** |
+| Indexer management (Torznab/Newznab) | Prowlarr | planned, deferred past v1 |
+| Movie library management | Radarr | planned, deferred past v1 |
+| TV series library management | Sonarr | planned, deferred past v1 |
+| Music library management | Lidarr | planned, deferred past v1 |
+| Subtitle management | Bazarr | planned, deferred past v1 |
+| Download orchestration | — | planned, deferred past v1 (integrates with qBittorrent) |
+| VPN-routed downloading | — | planned, deferred past v1 (integrates with Gluetun) |
+
+See [`docs/project-board.md`](docs/project-board.md)'s "V1 scope" section for why the request
+portal shipped first and the rest is deferred.
 
 ## Architecture at a glance
 
@@ -68,6 +89,8 @@ go build -o bin/castrarium ./cmd/castrarium
 curl http://localhost:8080/healthz
 ```
 
-There is no domain functionality yet (see [Project 8](https://github.com/users/Fouchger/projects/8)
-for what's planned) — this is just the platform plumbing (`internal/config`, `internal/db`,
-`internal/cache`, `internal/server`) every domain builds on.
+The web UI (`web/`) needs a separate build step (`npm install && npm run build` inside `web/`)
+before `go build` embeds real assets instead of the committed placeholder — see
+[`web/README.md`](web/README.md). See [Project 8](https://github.com/users/Fouchger/projects/8)
+for what's planned beyond this release, and [`CHANGELOG.md`](CHANGELOG.md) for what's already
+shipped.
