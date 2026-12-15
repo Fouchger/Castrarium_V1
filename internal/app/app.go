@@ -18,6 +18,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
+	"github.com/Fouchger/Castrarium/internal/media"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/requests"
@@ -110,6 +111,12 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
 	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
 	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
+
+	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool))
+	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}
+	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
+	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))
+	mux.HandleFunc("GET /media/{id}", api.RequireAuth(authService, mediaDetailHandler.Media))
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
