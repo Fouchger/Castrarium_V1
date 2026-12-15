@@ -24,8 +24,10 @@ sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium
 ```
 
 This checks for Docker + Compose (offering to install them via Docker's own official script if
-missing), fetches `docker-compose.yml` and `.env.example`, and stops to tell you what to fill in
-before starting. (Run with `sudo` up front, not piped into `bash` — that way the script's own
+missing), fetches `docker-compose.yml`, and walks you through a few guided screens to build `.env`
+(auto-generates the database password, prompts for your TMDB API key, and lets you pick your VPN
+provider from a menu) rather than leaving you to hand-edit it. (Run with `sudo` up front, not
+piped into `bash` — that way the script's own
 install/start prompts can actually read your answer; see `deploy/docker/README.md` if you'd rather
 not use `sudo`.) See
 [`deploy/docker/README.md`](deploy/docker/README.md) for what each `.env` value does, the Windows

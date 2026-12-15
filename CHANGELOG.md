@@ -5,6 +5,42 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
+## [0.1.2] - 2026-12-16
+
+Patch release: `install.sh`'s y/N prompts silently never read input when run as documented
+(`curl ... | bash` consumes the script's own stdin), and it left `.env` for you to hand-edit.
+
+### Fixed
+
+- `install.sh` prompts now read from `/dev/tty` directly, and the documented quick-start command
+  changed to `sudo bash -c "$(curl -fsSL ...)"` (never touches stdin at all) — both independently
+  fix the prompts not receiving input.
+- A Windows edit had reintroduced CRLF line endings into `install.sh`, which broke it at runtime
+  (`set -euo pipefail\r` read as an invalid option). Added `.gitattributes` pinning `*.sh` to LF.
+
+### Added
+
+- `install.sh` now builds `.env` through guided `whiptail` screens instead of leaving it to be
+  hand-edited: `POSTGRES_PASSWORD` is generated automatically, `CASTRARIUM_TMDB_API_KEY` is
+  prompted for with a link to create one, and `VPN_SERVICE_PROVIDER` is chosen from a menu of
+  every provider Gluetun actually supports (verified against Gluetun's own source, not guessed),
+  followed by the matching OpenVPN or WireGuard credential prompt.
+
+## [0.1.1] - 2026-12-15
+
+Patch release: v0.1.0's "Try it" quick-start used Windows PowerShell syntax (`copy`) on what's
+really a Linux-first deployment target, with no guidance on installing Docker itself — found
+immediately by a user testing v0.1.0.
+
+### Added
+
+- `deploy/docker/install.sh`: checks for Docker + the Compose plugin, offers to install them,
+  fetches `docker-compose.yml` + `.env.example` if missing, creates `.env`, and stops before
+  anything starts rather than running with placeholder values.
+- `deploy/docker/README.md` "Requirements" section (supported systems / prerequisites /
+  limitations); Linux via `install.sh` documented as the primary path, Windows PowerShell kept
+  as its own separate block instead of being the default.
+
 ## [0.1.0] - 2026-12-16
 
 First public release — a request portal you can actually download, run, and use end-to-end
@@ -44,4 +80,6 @@ against your own Radarr/Sonarr instances. This is an early, testing-focused rele
 - The production image's GHCR publishing pipeline is newly fixed as of this release; treat the
   `:dev` and `:0.1.0`/`:latest` tags as early and report any pull/run issues.
 
+[0.1.2]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.2
+[0.1.1]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.0
