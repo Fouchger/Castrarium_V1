@@ -39,6 +39,9 @@ const (
 	PermissionManageIssues
 	PermissionViewIssues
 	PermissionCreateIssues
+	// The following were added for #51 (Blocklist).
+	PermissionManageBlocklist
+	PermissionViewBlocklist
 )
 
 // HasAny reports whether granted includes PermissionAdmin, or at least one of required.

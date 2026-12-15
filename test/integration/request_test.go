@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/blocklist"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/metadata"
@@ -42,14 +43,15 @@ func splitTestServerURL(t *testing.T, rawURL string) (string, int) {
 }
 
 type requestTestDeps struct {
-	users               *db.UserRepository
-	media               *db.MediaRepository
-	reqs                *db.RequestRepository
-	servers             *db.MediaServerRepository
-	generalSettings     *db.GeneralSettingsRepository
-	notificationAgents  *db.NotificationAgentRepository
-	radarrGotAdd        bool
-	sonarrGotAdd        bool
+	users              *db.UserRepository
+	media              *db.MediaRepository
+	reqs               *db.RequestRepository
+	servers            *db.MediaServerRepository
+	generalSettings    *db.GeneralSettingsRepository
+	notificationAgents *db.NotificationAgentRepository
+	blocklist          *db.BlocklistRepository
+	radarrGotAdd       bool
+	sonarrGotAdd       bool
 }
 
 func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
@@ -74,7 +76,7 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 	// package, and every other test file creates its own fresh data regardless of what's
 	// already in these tables, matching the same reasoning already used for the Plex/Jellyfin
 	// bootstrap tests' "TRUNCATE TABLE users" (see plex_login_test.go).
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers, notification_agents RESTART IDENTITY CASCADE"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers, notification_agents, blocklist RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating request-workflow tables: %v", err)
 	}
 
@@ -85,6 +87,7 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		servers:            db.NewMediaServerRepository(pool),
 		generalSettings:    db.NewGeneralSettingsRepository(pool),
 		notificationAgents: db.NewNotificationAgentRepository(pool),
+		blocklist:          db.NewBlocklistRepository(pool),
 	}
 
 	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -442,5 +445,33 @@ func TestCreateMovieRequest_NotifiesConfiguredWebhook(t *testing.T) {
 	}
 	if gotBody["notificationType"] != string(notifications.EventMediaAutoApproved) {
 		t.Errorf("notificationType = %v, want %q", gotBody["notificationType"], notifications.EventMediaAutoApproved)
+	}
+}
+
+// TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock is #51's own
+// verification criterion: block a title, confirm a request attempt is rejected, unblock,
+// confirm it's requestable again.
+func TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	blocklistSvc := blocklist.NewService(deps.blocklist, deps.media)
+	ctx := context.Background()
+
+	admin := newRequestTestUser(t, deps, "blocklist-admin", int64(auth.PermissionManageBlocklist))
+	requester := newRequestTestUser(t, deps, "blocklist-requester", int64(auth.PermissionRequestMovie))
+
+	if _, err := blocklistSvc.Block(ctx, admin, 42, db.MediaTypeMovie, nil); err != nil {
+		t.Fatalf("Block() returned error: %v", err)
+	}
+
+	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); !errors.Is(err, requests.ErrMediaBlocklisted) {
+		t.Fatalf("CreateMovieRequest() on a blocklisted title = %v, want ErrMediaBlocklisted", err)
+	}
+
+	if err := blocklistSvc.Unblock(ctx, admin, 42, db.MediaTypeMovie); err != nil {
+		t.Fatalf("Unblock() returned error: %v", err)
+	}
+
+	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("CreateMovieRequest() after unblock returned error: %v, want success", err)
 	}
 }

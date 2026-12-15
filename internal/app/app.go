@@ -13,6 +13,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/blocklist"
 	"github.com/Fouchger/Castrarium/internal/cache"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -194,6 +195,12 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	}
 	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
 	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
+
+	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
+	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}
+	mux.HandleFunc("POST /blocklist", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.Create, auth.PermissionManageBlocklist)))
+	mux.HandleFunc("GET /blocklist", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.List, auth.PermissionManageBlocklist, auth.PermissionViewBlocklist)))
+	mux.HandleFunc("DELETE /blocklist/{tmdbId}", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.Delete, auth.PermissionManageBlocklist)))
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 
