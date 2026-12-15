@@ -1,0 +1,78 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/db/migrations"
+)
+
+func newGeneralSettingsTestDeps(t *testing.T) *db.GeneralSettingsRepository {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	if err != nil {
+		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		t.Fatalf("Migrate() returned error: %v", err)
+	}
+
+	return db.NewGeneralSettingsRepository(pool)
+}
+
+func TestGeneralSettingsRepository_DefaultsExist(t *testing.T) {
+	settings := newGeneralSettingsTestDeps(t)
+
+	got, err := settings.GetGeneralSettings(context.Background())
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	if got.ApplicationTitle != "Castrarium" {
+		t.Errorf("ApplicationTitle default = %q, want Castrarium", got.ApplicationTitle)
+	}
+	if got.Locale != "en" {
+		t.Errorf("Locale default = %q, want en", got.Locale)
+	}
+	if got.EnableSpecialEpisodes {
+		t.Error("EnableSpecialEpisodes default = true, want false")
+	}
+}
+
+func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
+	settings := newGeneralSettingsTestDeps(t)
+	ctx := context.Background()
+
+	updated, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{
+		ApplicationTitle: "My Castrarium", DiscoverRegion: "US", OriginalLanguage: "en",
+		Locale: "en", HideAvailable: true, HideRequested: true, EnableSpecialEpisodes: true,
+	})
+	if err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	if updated.ApplicationTitle != "My Castrarium" || !updated.EnableSpecialEpisodes {
+		t.Errorf("UpdateGeneralSettings() = %+v", updated)
+	}
+
+	// Persisted across a fresh read, not just returned in-memory.
+	reread, err := settings.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() after update returned error: %v", err)
+	}
+	if reread.ApplicationTitle != "My Castrarium" || !reread.HideAvailable || !reread.HideRequested || !reread.EnableSpecialEpisodes {
+		t.Errorf("GetGeneralSettings() after update = %+v", reread)
+	}
+
+	// Restore defaults so other tests in this suite aren't affected by this one's changes --
+	// this table is a true singleton shared across the whole package.
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en"}); err != nil {
+		t.Fatalf("restoring default settings returned error: %v", err)
+	}
+}

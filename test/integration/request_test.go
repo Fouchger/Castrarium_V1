@@ -1,0 +1,477 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/blocklist"
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/metadata"
+	"github.com/Fouchger/Castrarium/internal/notifications"
+	"github.com/Fouchger/Castrarium/internal/requests"
+)
+
+// splitTestServerURL splits an httptest.Server's URL ("http://127.0.0.1:54321") into the
+// hostname/port db.RadarrServer/db.SonarrServer expect separately.
+func splitTestServerURL(t *testing.T, rawURL string) (string, int) {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatalf("parsing test server URL: %v", err)
+	}
+	host, portStr, err := net.SplitHostPort(u.Host)
+	if err != nil {
+		t.Fatalf("splitting host/port: %v", err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatalf("parsing port: %v", err)
+	}
+	return host, port
+}
+
+type requestTestDeps struct {
+	users              *db.UserRepository
+	media              *db.MediaRepository
+	reqs               *db.RequestRepository
+	servers            *db.MediaServerRepository
+	generalSettings    *db.GeneralSettingsRepository
+	notificationAgents *db.NotificationAgentRepository
+	blocklist          *db.BlocklistRepository
+	radarrGotAdd       bool
+	sonarrGotAdd       bool
+}
+
+func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	if err != nil {
+		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		t.Fatalf("Migrate() returned error: %v", err)
+	}
+
+	// Every request-workflow test needs a clean slate for media/requests/configured servers --
+	// unlike most integration tests here, which tolerate leftover rows via uniqueEmail(),
+	// GetDefaultRadarrServer/GetDefaultSonarrServer has no ORDER BY, so a prior test's
+	// "is_default=true" row (pointing at that test's now-closed fake server) could otherwise be
+	// picked non-deterministically. Safe to truncate: these tests run sequentially within this
+	// package, and every other test file creates its own fresh data regardless of what's
+	// already in these tables, matching the same reasoning already used for the Plex/Jellyfin
+	// bootstrap tests' "TRUNCATE TABLE users" (see plex_login_test.go).
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers, notification_agents, blocklist RESTART IDENTITY CASCADE"); err != nil {
+		t.Fatalf("truncating request-workflow tables: %v", err)
+	}
+
+	deps := &requestTestDeps{
+		users:              db.NewUserRepository(pool),
+		media:              db.NewMediaRepository(pool),
+		reqs:               db.NewRequestRepository(pool),
+		servers:            db.NewMediaServerRepository(pool),
+		generalSettings:    db.NewGeneralSettingsRepository(pool),
+		notificationAgents: db.NewNotificationAgentRepository(pool),
+		blocklist:          db.NewBlocklistRepository(pool),
+	}
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/movie/42":
+			_, _ = w.Write([]byte(`{"id":42,"title":"Test Movie","release_date":"2020-05-01"}`))
+		case "/movie/43":
+			_, _ = w.Write([]byte(`{"id":43,"title":"Another Movie","release_date":"2021-06-01"}`))
+		case "/tv/100":
+			_, _ = w.Write([]byte(`{"id":100,"external_ids":{"tvdb_id":9999},"seasons":[
+				{"season_number":0,"episode_count":3},
+				{"season_number":1,"episode_count":10},
+				{"season_number":2,"episode_count":8}
+			]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(tmdb.Close)
+	tmdbClient := metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key")
+
+	radarr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/v3/movie/lookup":
+			_, _ = w.Write([]byte(`[{"id":0,"title":"Test Movie","tmdbId":42}]`))
+		case r.URL.Path == "/api/v3/movie" && r.Method == http.MethodPost:
+			deps.radarrGotAdd = true
+			_, _ = w.Write([]byte(`{"id":500,"title":"Test Movie","tmdbId":42,"titleSlug":"test-movie-500"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(radarr.Close)
+
+	sonarr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/v3/series/lookup":
+			_, _ = w.Write([]byte(`[{"id":0,"title":"Test Show","tvdbId":9999}]`))
+		case r.URL.Path == "/api/v3/series" && r.Method == http.MethodPost:
+			deps.sonarrGotAdd = true
+			_, _ = w.Write([]byte(`{"id":600,"title":"Test Show","tvdbId":9999,"titleSlug":"test-show-600"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(sonarr.Close)
+
+	radarrHost, radarrPort := splitTestServerURL(t, radarr.URL)
+	if _, err := deps.servers.CreateRadarrServer(ctx, db.RadarrServer{
+		Name: "Default Radarr", Hostname: radarrHost, Port: radarrPort,
+		APIKey: "k", IsDefault: true, QualityProfileID: 1, RootFolder: "/movies", MinimumAvailability: "released",
+	}); err != nil {
+		t.Fatalf("CreateRadarrServer() returned error: %v", err)
+	}
+	sonarrHost, sonarrPort := splitTestServerURL(t, sonarr.URL)
+	if _, err := deps.servers.CreateSonarrServer(ctx, db.SonarrServer{
+		Name: "Default Sonarr", Hostname: sonarrHost, Port: sonarrPort,
+		APIKey: "k", IsDefault: true, QualityProfileID: 1, RootFolder: "/tv", SeriesType: "standard", SeasonFolder: true,
+	}); err != nil {
+		t.Fatalf("CreateSonarrServer() returned error: %v", err)
+	}
+
+	notifier := notifications.NewManager(deps.notificationAgents, nil)
+	svc := requests.NewService(deps.media, deps.reqs, deps.servers, tmdbClient, quota, deps.generalSettings, notifier)
+	return svc, deps, radarr, sonarr
+}
+
+func newRequestTestUser(t *testing.T, deps *requestTestDeps, label string, permissions int64) *db.User {
+	t.Helper()
+	hash, err := auth.HashPassword("whatever-password-1")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	user, err := deps.users.CreateLocalUser(context.Background(), uniqueEmail(label), hash)
+	if err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+	if permissions != 0 {
+		if user, err = deps.users.UpdateUser(context.Background(), user.ID, nil, permissions); err != nil {
+			t.Fatalf("UpdateUser() seeding permissions returned error: %v", err)
+		}
+	}
+	return user
+}
+
+func TestCreateMovieRequest_AutoApprovedSendsToRadarr(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "movie-auto-approve", int64(auth.PermissionRequestMovie|auth.PermissionAutoApproveMovie))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if req.Status != db.MediaRequestStatusApproved {
+		t.Errorf("Status = %v, want approved", req.Status)
+	}
+	if !deps.radarrGotAdd {
+		t.Error("radarr never received the add-movie call")
+	}
+
+	media, err := deps.media.GetMediaByID(context.Background(), req.MediaID)
+	if err != nil {
+		t.Fatalf("GetMediaByID() returned error: %v", err)
+	}
+	if media.Status != db.MediaStatusProcessing {
+		t.Errorf("media Status = %v, want processing", media.Status)
+	}
+	if media.ExternalServiceID == nil || *media.ExternalServiceID != 500 {
+		t.Errorf("media ExternalServiceID = %v, want 500", media.ExternalServiceID)
+	}
+}
+
+func TestCreateMovieRequest_PendingWithoutAutoApprove(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "movie-pending", int64(auth.PermissionRequestMovie))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if req.Status != db.MediaRequestStatusPending {
+		t.Errorf("Status = %v, want pending", req.Status)
+	}
+	if deps.radarrGotAdd {
+		t.Error("radarr received the add-movie call despite the request being pending")
+	}
+}
+
+func TestCreateMovieRequest_NoPermissionDenied(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "movie-no-permission", 0)
+
+	_, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if !errors.Is(err, requests.ErrPermissionDenied) {
+		t.Fatalf("CreateMovieRequest() without permission = %v, want ErrPermissionDenied", err)
+	}
+}
+
+func TestCreateMovieRequest_DuplicateRejected(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "movie-duplicate", int64(auth.PermissionRequestMovie))
+
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("first CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); !errors.Is(err, requests.ErrDuplicateRequest) {
+		t.Fatalf("second CreateMovieRequest() for the same movie = %v, want ErrDuplicateRequest", err)
+	}
+}
+
+func TestCreateMovieRequest_QuotaExceeded(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{MovieLimit: 1, MovieDays: 7})
+	requester := newRequestTestUser(t, deps, "movie-quota", int64(auth.PermissionRequestMovie))
+
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("first CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 43}); !errors.Is(err, requests.ErrQuotaExceeded) {
+		t.Fatalf("second CreateMovieRequest() past the quota = %v, want ErrQuotaExceeded", err)
+	}
+}
+
+func TestCreateMovieRequest_ManageRequestsBypassesQuota(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{MovieLimit: 1, MovieDays: 7})
+	requester := newRequestTestUser(t, deps, "movie-quota-bypass", int64(auth.PermissionManageRequests))
+
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("first CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 43}); err != nil {
+		t.Fatalf("second CreateMovieRequest() with ManageRequests returned error: %v, want quota bypassed", err)
+	}
+}
+
+func TestCreateTVRequest_AllSeasonsExcludesSpecialsAndSendsToSonarr(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "tv-all-seasons", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
+
+	req, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
+	if err != nil {
+		t.Fatalf("CreateTVRequest() returned error: %v", err)
+	}
+	if req.Status != db.MediaRequestStatusApproved {
+		t.Errorf("Status = %v, want approved", req.Status)
+	}
+	if !deps.sonarrGotAdd {
+		t.Error("sonarr never received the add-series call")
+	}
+
+	seasonReqs, err := deps.reqs.ListSeasonRequestsByRequestID(context.Background(), req.ID)
+	if err != nil {
+		t.Fatalf("ListSeasonRequestsByRequestID() returned error: %v", err)
+	}
+	if len(seasonReqs) != 2 {
+		t.Fatalf("season requests = %d, want 2 (season 0, the special, excluded)", len(seasonReqs))
+	}
+	for _, sr := range seasonReqs {
+		if sr.SeasonNumber == 0 {
+			t.Error("season 0 (a special) was requested despite the default excluding specials")
+		}
+	}
+}
+
+func TestCreateTVRequest_EnableSpecialEpisodesSettingIncludesSeasonZero(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "tv-special-episodes", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
+	ctx := context.Background()
+
+	if _, err := deps.generalSettings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: true}); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = deps.generalSettings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: false})
+	})
+
+	req, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
+	if err != nil {
+		t.Fatalf("CreateTVRequest() returned error: %v", err)
+	}
+
+	seasonReqs, err := deps.reqs.ListSeasonRequestsByRequestID(ctx, req.ID)
+	if err != nil {
+		t.Fatalf("ListSeasonRequestsByRequestID() returned error: %v", err)
+	}
+	if len(seasonReqs) != 3 {
+		t.Fatalf("season requests = %d, want 3 (season 0 included, since EnableSpecialEpisodes is now on)", len(seasonReqs))
+	}
+	foundSeasonZero := false
+	for _, sr := range seasonReqs {
+		if sr.SeasonNumber == 0 {
+			foundSeasonZero = true
+		}
+	}
+	if !foundSeasonZero {
+		t.Error("season 0 (a special) was not requested despite EnableSpecialEpisodes being on")
+	}
+}
+
+func TestCreateTVRequest_NoSeasonsAvailableWhenAlreadyRequested(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "tv-no-seasons", int64(auth.PermissionRequestTV))
+
+	if _, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, Seasons: []int{1}}); err != nil {
+		t.Fatalf("first CreateTVRequest() returned error: %v", err)
+	}
+	if _, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, Seasons: []int{1}}); !errors.Is(err, requests.ErrNoSeasonsAvailable) {
+		t.Fatalf("second CreateTVRequest() for the same season = %v, want ErrNoSeasonsAvailable", err)
+	}
+}
+
+func TestApproveRequest_PendingBecomesApprovedAndSentToRadarr(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "approve-requester", int64(auth.PermissionRequestMovie))
+	admin := newRequestTestUser(t, deps, "approve-admin", int64(auth.PermissionManageRequests))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if deps.radarrGotAdd {
+		t.Fatal("radarr received the add-movie call before approval")
+	}
+
+	approved, err := svc.ApproveRequest(context.Background(), admin.ID, req.ID)
+	if err != nil {
+		t.Fatalf("ApproveRequest() returned error: %v", err)
+	}
+	if approved.Status != db.MediaRequestStatusApproved {
+		t.Errorf("Status = %v, want approved", approved.Status)
+	}
+	if approved.ModifiedByID == nil || *approved.ModifiedByID != admin.ID {
+		t.Errorf("ModifiedByID = %v, want %d", approved.ModifiedByID, admin.ID)
+	}
+	if !deps.radarrGotAdd {
+		t.Error("radarr never received the add-movie call after approval")
+	}
+}
+
+func TestDeclineRequest_PendingBecomesDeclined(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "decline-requester", int64(auth.PermissionRequestMovie))
+	admin := newRequestTestUser(t, deps, "decline-admin", int64(auth.PermissionManageRequests))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+
+	declined, err := svc.DeclineRequest(context.Background(), admin.ID, req.ID)
+	if err != nil {
+		t.Fatalf("DeclineRequest() returned error: %v", err)
+	}
+	if declined.Status != db.MediaRequestStatusDeclined {
+		t.Errorf("Status = %v, want declined", declined.Status)
+	}
+	if deps.radarrGotAdd {
+		t.Error("radarr received the add-movie call for a declined request")
+	}
+}
+
+func TestApproveRequest_AlreadyDecidedRejected(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "already-decided-requester", int64(auth.PermissionRequestMovie))
+	admin := newRequestTestUser(t, deps, "already-decided-admin", int64(auth.PermissionManageRequests))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.DeclineRequest(context.Background(), admin.ID, req.ID); err != nil {
+		t.Fatalf("DeclineRequest() returned error: %v", err)
+	}
+
+	if _, err := svc.ApproveRequest(context.Background(), admin.ID, req.ID); !errors.Is(err, requests.ErrAlreadyDecided) {
+		t.Fatalf("ApproveRequest() on an already-declined request = %v, want ErrAlreadyDecided", err)
+	}
+}
+
+// TestCreateMovieRequest_NotifiesConfiguredWebhook is #50's end-to-end proof that an admin-
+// configured, enabled agent actually receives a notification -- not just that settings persist
+// (#49 already proved that pattern for GeneralSettings; this is the same proof for
+// NotificationAgentConfig).
+func TestCreateMovieRequest_NotifiesConfiguredWebhook(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+
+	var gotNotification bool
+	var gotBody map[string]any
+	webhookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotNotification = true
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer webhookServer.Close()
+
+	ctx := context.Background()
+	if _, err := deps.notificationAgents.Upsert(ctx, db.NotificationAgentConfig{
+		Type: db.NotificationAgentWebhook, Enabled: true, Options: map[string]string{"url": webhookServer.URL},
+	}); err != nil {
+		t.Fatalf("Upsert() returned error: %v", err)
+	}
+
+	requester := newRequestTestUser(t, deps, "movie-notify-auto-approve", int64(auth.PermissionRequestMovie|auth.PermissionAutoApproveMovie))
+	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+
+	if !gotNotification {
+		t.Fatal("the configured webhook never received a notification")
+	}
+	if gotBody["subject"] != "Test Movie" {
+		t.Errorf("notification subject = %v, want %q", gotBody["subject"], "Test Movie")
+	}
+	if gotBody["notificationType"] != string(notifications.EventMediaAutoApproved) {
+		t.Errorf("notificationType = %v, want %q", gotBody["notificationType"], notifications.EventMediaAutoApproved)
+	}
+}
+
+// TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock is #51's own
+// verification criterion: block a title, confirm a request attempt is rejected, unblock,
+// confirm it's requestable again.
+func TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	blocklistSvc := blocklist.NewService(deps.blocklist, deps.media)
+	ctx := context.Background()
+
+	admin := newRequestTestUser(t, deps, "blocklist-admin", int64(auth.PermissionManageBlocklist))
+	requester := newRequestTestUser(t, deps, "blocklist-requester", int64(auth.PermissionRequestMovie))
+
+	if _, err := blocklistSvc.Block(ctx, admin, 42, db.MediaTypeMovie, nil); err != nil {
+		t.Fatalf("Block() returned error: %v", err)
+	}
+
+	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); !errors.Is(err, requests.ErrMediaBlocklisted) {
+		t.Fatalf("CreateMovieRequest() on a blocklisted title = %v, want ErrMediaBlocklisted", err)
+	}
+
+	if err := blocklistSvc.Unblock(ctx, admin, 42, db.MediaTypeMovie); err != nil {
+		t.Fatalf("Unblock() returned error: %v", err)
+	}
+
+	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("CreateMovieRequest() after unblock returned error: %v, want success", err)
+	}
+}

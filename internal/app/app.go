@@ -1,0 +1,250 @@
+// Package app wires config, the database, the cache, and the HTTP server together. Called from
+// cmd/castrarium; no business logic lives here.
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/Fouchger/Castrarium/internal/api"
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/blocklist"
+	"github.com/Fouchger/Castrarium/internal/cache"
+	"github.com/Fouchger/Castrarium/internal/config"
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/discover"
+	"github.com/Fouchger/Castrarium/internal/issues"
+	"github.com/Fouchger/Castrarium/internal/media"
+	"github.com/Fouchger/Castrarium/internal/metadata"
+	"github.com/Fouchger/Castrarium/internal/notifications"
+	"github.com/Fouchger/Castrarium/internal/requests"
+	"github.com/Fouchger/Castrarium/internal/server"
+	"github.com/Fouchger/Castrarium/internal/watchlist"
+	"github.com/Fouchger/Castrarium/internal/webui"
+)
+
+// App holds every long-lived dependency Castrarium needs, so Close can release them cleanly.
+type App struct {
+	Config config.Config
+	DB     *pgxpool.Pool
+	Redis  *redis.Client
+	Server *http.Server
+	logger *slog.Logger
+}
+
+// New loads config, connects to Postgres and Redis, runs migrations, and builds the HTTP server.
+// It does not start listening — call Server.ListenAndServe (or app.ListenAndServe) for that.
+func New(ctx context.Context, logger *slog.Logger) (*App, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, fmt.Errorf("loading config: %w", err)
+	}
+
+	pool, err := db.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to postgres: %w", err)
+	}
+
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("running migrations: %w", err)
+	}
+
+	redisClient, err := cache.Connect(ctx, cfg.RedisAddr, cfg.RedisDB)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connecting to redis: %w", err)
+	}
+
+	emailSender := newEmailSender(cfg, logger)
+
+	users := db.NewUserRepository(pool)
+	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
+	loginLimiter := cache.NewLoginRateLimiter(redisClient)
+	authService := auth.NewService(users, sessions,
+		auth.WithEmailSender(emailSender),
+		auth.WithAppURL(cfg.AppURL),
+		auth.WithLoginRateLimiter(loginLimiter),
+	)
+	authHandler := &api.AuthHandler{
+		Auth: authService,
+		PlexLogin: auth.PlexLoginConfig{
+			MachineID:          cfg.PlexMachineID,
+			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
+			DefaultPermissions: cfg.DefaultSSOPermissions,
+		},
+		JellyfinServer: auth.JellyfinServerConfig{
+			Hostname: cfg.JellyfinHostname,
+			Port:     cfg.JellyfinPort,
+			URLBase:  cfg.JellyfinURLBase,
+			UseSSL:   cfg.JellyfinUseSSL,
+			IsEmby:   cfg.JellyfinIsEmby,
+		},
+		JellyfinLogin: auth.JellyfinLoginConfig{
+			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
+			DefaultPermissions: cfg.DefaultSSOPermissions,
+		},
+	}
+
+	tmdbClient := metadata.NewTMDBClient(cfg.TMDBAPIKey)
+	searchHandler := &api.SearchHandler{TMDB: tmdbClient}
+
+	userHandler := &api.UserHandler{
+		Auth:           authService,
+		PlexLogin:      authHandler.PlexLogin,
+		JellyfinServer: authHandler.JellyfinServer,
+	}
+
+	mux := http.NewServeMux()
+	health := &api.HealthChecker{DB: pool, Redis: redisClient}
+	mux.Handle("GET /healthz", health)
+	mux.HandleFunc("GET /search", api.RequireAuth(authService, searchHandler.Search))
+
+	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool))
+	discoverHandler := &api.DiscoverHandler{Discover: discoverService}
+	mux.HandleFunc("GET /discover/movies", api.RequireAuth(authService, discoverHandler.Movies))
+	mux.HandleFunc("GET /discover/tv", api.RequireAuth(authService, discoverHandler.TV))
+	mux.HandleFunc("GET /discover/trending", api.RequireAuth(authService, discoverHandler.Trending))
+	mux.HandleFunc("GET /discover/movies/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingMovies))
+	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
+	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
+	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
+
+	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool))
+	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}
+	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
+	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))
+	mux.HandleFunc("GET /media/{id}", api.RequireAuth(authService, mediaDetailHandler.Media))
+
+	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool))
+	issueHandler := &api.IssueHandler{Issues: issueService}
+	mux.HandleFunc("POST /issue", api.RequireAuth(authService, issueHandler.Create))
+	mux.HandleFunc("GET /issue", api.RequireAuth(authService, issueHandler.List))
+	mux.HandleFunc("GET /issue/{id}", api.RequireAuth(authService, issueHandler.Get))
+	mux.HandleFunc("PUT /issue/{id}/resolve", api.RequireAuth(authService, issueHandler.Resolve))
+	mux.HandleFunc("PUT /issue/{id}/reopen", api.RequireAuth(authService, issueHandler.Reopen))
+	mux.HandleFunc("POST /issue/{id}/comment", api.RequireAuth(authService, issueHandler.AddComment))
+	mux.HandleFunc("GET /issue/{id}/comment", api.RequireAuth(authService, issueHandler.ListComments))
+
+	watchlistService := watchlist.NewService(db.NewMediaRepository(pool))
+	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService}
+	mux.HandleFunc("GET /watchlist", api.RequireAuth(authService, watchlistHandler.Get))
+
+	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
+	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
+	mux.HandleFunc("POST /auth/jellyfin/quickconnect/initiate", authHandler.QuickConnectInitiate)
+	mux.HandleFunc("GET /auth/jellyfin/quickconnect/check", authHandler.QuickConnectCheck)
+	mux.HandleFunc("POST /auth/jellyfin/quickconnect/authenticate", authHandler.QuickConnectAuthenticate)
+	mux.HandleFunc("GET /auth/me", api.RequireAuth(authService, authHandler.Me))
+	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
+	mux.HandleFunc("POST /auth/reset-password", authHandler.RequestPasswordReset)
+	mux.HandleFunc("POST /auth/reset-password/{token}", authHandler.CompletePasswordReset)
+
+	manageUsers := func(next http.HandlerFunc) http.HandlerFunc {
+		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageUsers))
+	}
+	mux.HandleFunc("POST /user", manageUsers(userHandler.Create))
+	mux.HandleFunc("PUT /user", manageUsers(userHandler.UpdateBulk))
+	mux.HandleFunc("PUT /user/{id}", manageUsers(userHandler.Update))
+	mux.HandleFunc("DELETE /user/{id}", manageUsers(userHandler.Delete))
+	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
+	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
+
+	mediaServers := db.NewMediaServerRepository(pool)
+	mediaServerHandler := &api.MediaServerHandler{Servers: mediaServers}
+	manageSettings := func(next http.HandlerFunc) http.HandlerFunc {
+		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageSettings))
+	}
+	mux.HandleFunc("GET /settings/radarr", manageSettings(mediaServerHandler.ListRadarrServers))
+	mux.HandleFunc("POST /settings/radarr", manageSettings(mediaServerHandler.CreateRadarrServer))
+	mux.HandleFunc("DELETE /settings/radarr/{id}", manageSettings(mediaServerHandler.DeleteRadarrServer))
+	mux.HandleFunc("POST /settings/radarr/test", manageSettings(mediaServerHandler.TestRadarrConnection))
+	mux.HandleFunc("GET /settings/sonarr", manageSettings(mediaServerHandler.ListSonarrServers))
+	mux.HandleFunc("POST /settings/sonarr", manageSettings(mediaServerHandler.CreateSonarrServer))
+	mux.HandleFunc("DELETE /settings/sonarr/{id}", manageSettings(mediaServerHandler.DeleteSonarrServer))
+	mux.HandleFunc("POST /settings/sonarr/test", manageSettings(mediaServerHandler.TestSonarrConnection))
+
+	generalSettings := db.NewGeneralSettingsRepository(pool)
+	generalSettingsHandler := &api.GeneralSettingsHandler{Settings: generalSettings}
+	mux.HandleFunc("GET /settings/general", manageSettings(generalSettingsHandler.Get))
+	mux.HandleFunc("PUT /settings/general", manageSettings(generalSettingsHandler.Update))
+
+	notificationAgents := db.NewNotificationAgentRepository(pool)
+	notificationManager := notifications.NewManager(notificationAgents, logger)
+	notificationAgentHandler := &api.NotificationAgentHandler{Agents: notificationAgents}
+	mux.HandleFunc("GET /settings/notifications/{type}", manageSettings(notificationAgentHandler.Get))
+	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
+
+	mediaRepo := db.NewMediaRepository(pool)
+	requestRepo := db.NewRequestRepository(pool)
+	requestService := requests.NewService(mediaRepo, requestRepo, mediaServers, tmdbClient, requests.QuotaConfig{
+		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
+		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
+	}, generalSettings, notificationManager)
+	requestHandler := &api.RequestHandler{Requests: requestService}
+	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
+	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))
+	manageRequests := func(next http.HandlerFunc) http.HandlerFunc {
+		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageRequests))
+	}
+	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
+	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
+
+	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
+	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}
+	mux.HandleFunc("POST /blocklist", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.Create, auth.PermissionManageBlocklist)))
+	mux.HandleFunc("GET /blocklist", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.List, auth.PermissionManageBlocklist, auth.PermissionViewBlocklist)))
+	mux.HandleFunc("DELETE /blocklist/{tmdbId}", api.RequireAuth(authService, api.RequirePermission(blocklistHandler.Delete, auth.PermissionManageBlocklist)))
+
+	// Registered last and without a method restriction beyond GET, so every more specific route
+	// above (GET /search, POST /auth/local, etc.) takes precedence -- Go's http.ServeMux routes
+	// to the most specific matching pattern, not registration order.
+	webHandler, err := webui.Handler()
+	if err != nil {
+		pool.Close()
+		redisClient.Close()
+		return nil, fmt.Errorf("building frontend handler: %w", err)
+	}
+	mux.Handle("GET /", webHandler)
+
+	srv := server.New(cfg.HTTPAddr, mux, logger)
+
+	return &App{
+		Config: cfg,
+		DB:     pool,
+		Redis:  redisClient,
+		Server: srv,
+		logger: logger,
+	}, nil
+}
+
+// newEmailSender builds the SMTP sender if configured, otherwise a sender that logs instead of
+// sending -- fine for local development, not for production (see internal/notifications).
+func newEmailSender(cfg config.Config, logger *slog.Logger) notifications.EmailSender {
+	if cfg.SMTPHost == "" {
+		return notifications.NewLogEmailSender(logger)
+	}
+	return notifications.NewSMTPEmailSender(notifications.SMTPConfig{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		Username: cfg.SMTPUsername,
+		Password: cfg.SMTPPassword,
+		From:     cfg.SMTPFrom,
+	})
+}
+
+// Close releases the database and cache connections. The HTTP server is shut down separately
+// (see server.Shutdown) so callers can drain in-flight requests first.
+func (a *App) Close() {
+	a.DB.Close()
+	if err := a.Redis.Close(); err != nil {
+		a.logger.Error("closing redis client", "error", err)
+	}
+}

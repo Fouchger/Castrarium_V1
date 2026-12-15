@@ -19,7 +19,10 @@ vendor/
 
 # Node (web/)
 web/node_modules/
-web/dist/
+# web/dist/ itself is not blanket-ignored here -- web/.gitignore handles it with a narrower
+# rule (everything except index.html, a committed placeholder; see docs/adr/0001). Git can't
+# apply a `!` re-include to a file whose parent directory an earlier .gitignore already
+# excluded, so this file must not re-exclude the whole directory.
 web/.next/
 web/coverage/
 
@@ -32,3 +35,12 @@ Thumbs.db
 # Local data / compose overrides
 /data/
 docker-compose.override.yml
+
+# Docker container data (Postgres/Redis/etc. bind mounts for deploy/docker/) -- see appdata/README.md.
+# Runtime data, never committed. Keep each subfolder's .gitkeep so the directory structure itself
+# still exists in a fresh checkout.
+/appdata/*
+!/appdata/README.md
+!/appdata/*/
+/appdata/*/*
+!/appdata/*/.gitkeep

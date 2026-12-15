@@ -1,0 +1,45 @@
+# Third-party dependency license review (#41)
+
+A first-pass manual review of Castrarium's own direct runtime dependencies (the libraries its
+built binary and frontend bundle actually link against/include) -- distinct from the ported-code
+ledger in this directory's per-project folders, which covers application logic translated from
+an upstream project, not a library Castrarium merely calls.
+
+**Status: first pass, manual.** Every entry below was checked against that project's own
+published license file/declaration as of this review (2026-12-16). This is not yet backed by
+automated tooling (`go-licenses`, an npm license-checker) that would catch a license change on
+dependency bump, or a transitive dependency this manual pass missed -- adding that tooling to CI
+is a tracked follow-up (see #41's own acceptance criteria), not done yet. Do not treat this file
+as a substitute for that before an actual public release.
+
+## Go (binary dependencies -- see `go.mod`'s top `require` block; everything else in `go.sum` is
+either a transitive dependency of these or a test-only dependency of one of them, not linked into
+`cmd/castrarium`'s built binary)
+
+| Module | License | Compatible with GPL-3.0 distribution? |
+|---|---|---|
+| `github.com/google/uuid` | BSD-3-Clause | Yes -- permissive |
+| `github.com/jackc/pgx/v5` (+ `pgpassfile`, `pgservicefile`, `puddle/v2`, all same author/org) | MIT | Yes -- permissive |
+| `github.com/redis/go-redis/v9` | BSD-2-Clause | Yes -- permissive |
+| `golang.org/x/crypto`, `golang.org/x/sync`, `golang.org/x/sys`, `golang.org/x/text` | BSD-3-Clause | Yes -- permissive |
+| `github.com/cespare/xxhash/v2` (transitive, via go-redis) | MIT | Yes -- permissive |
+| `go.uber.org/atomic` (transitive, via go-redis) | MIT | Yes -- permissive |
+
+## npm (frontend runtime dependencies -- see `web/package.json`'s `dependencies`, not
+`devDependencies`; only these are bundled into the shipped JS, since Vite's build only includes
+what the app actually imports, not the build tooling itself)
+
+| Package | License | Compatible with GPL-3.0 distribution? |
+|---|---|---|
+| `react`, `react-dom` | MIT | Yes -- permissive |
+| `react-router-dom` | MIT | Yes -- permissive |
+
+## Conclusion
+
+Every direct runtime dependency checked is permissively licensed (MIT/BSD-2/BSD-3) and
+compatible with distributing Castrarium itself under GPL-3.0 -- none of them impose a copyleft
+obligation on Castrarium's own code, and their own obligations (reproducing their copyright
+notice) are satisfied by this file plus each project's inclusion in a built image's bundled
+license material (tracked alongside the image's own SBOM, generated in CI -- see
+`.github/workflows/ci.yml`). No blocking issue found in this pass; the open item is the
+automated-tooling follow-up noted above, not a licensing conflict.

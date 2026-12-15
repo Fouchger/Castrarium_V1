@@ -235,8 +235,22 @@ short version, binding on every contributor and agent:
 
 ## Work tracking and task breakdown
 
-- Track implementation work in GitHub Issues (and a Project board, once one exists for this repo).
-  Record owner, dependencies, acceptance criteria, and blockers on the issue; link the PR and its
+Full policy: [`docs/project-board.md`](docs/project-board.md). The short version:
+
+- Every piece of development work is a GitHub Issue tracked on the
+  [Castrarium project board](https://github.com/users/Fouchger/projects/8), **before** work
+  starts — no untracked branches or "quick fixes." If the work isn't on the board yet, the first
+  step is filing the issue (with Phase, Priority, and a Castrarium ID), not writing code.
+- Assign yourself to the issue before you start, and before moving it to "In Progress."
+- The board's `Status` field (`Todo` / `In Progress` / `Blocked` / `Done`) is mostly automated —
+  it updates itself when you open a PR referencing the issue and when that PR merges. The one
+  thing you set by hand is **`Blocked`**: do it the moment you're actually stuck, with a comment
+  on the issue explaining what it's waiting on. Don't confuse this with the separate `Roadmap
+  Status` field, which the administrator maintains for phase-level planning, not day-to-day
+  execution.
+- Reference the issue in your PR (`Closes #123`, or `Part of #123` for a partial step) so the
+  board's automation actually fires, and so the PR is linked for anyone reading the issue later.
+- Record owner, dependencies, acceptance criteria, and blockers on the issue; link the PR and its
   verification evidence before calling anything done.
 - Before work starts, and again whenever discovery or implementation reveals more work, break a
   work package into bounded, independently assignable, implementable, reviewable, and verifiable
@@ -280,6 +294,12 @@ short version, binding on every contributor and agent:
 - Standard `internal/` visibility boundary — nothing outside `cmd/castrarium` imports `internal/`
   from another module.
 - Errors: wrap with context (`fmt.Errorf("...: %w", err)`), no silent swallowing.
+- On a machine with `core.autocrlf=true` (common on Windows), `gofmt -l .` / `gofmt -w .` run
+  repo-wide will flag every Go file after a fresh checkout, even ones you didn't touch -- that's
+  line-ending churn, not a real formatting diff. Confirm with `git diff --stat` before committing;
+  if an untouched file shows as modified with no actual content diff, `git checkout -- <file>` it
+  back rather than committing a no-op change. Only format/stage the files your change actually
+  touches.
 - No premature interfaces — define an interface where a second implementation or a test double
   actually needs one (e.g. `downloadclients.Client` because qBittorrent and SABnzbd both implement
   it), not speculatively for every struct.
@@ -311,3 +331,26 @@ short version, binding on every contributor and agent:
 - Use descriptive commit messages and PR descriptions: link the issue, explain the user-visible
   behavior and affected areas, list what was tested and the evidence for it, and call out any
   remaining decision or known limitation. Don't claim something is verified unless it actually was.
+
+## Keeping the wiki current
+
+Castrarium's GitHub wiki is the **end-user guide** — how to install, configure, and use
+Castrarium — for someone running the finished app who has never heard of Radarr, Sonarr, or any
+other upstream project. This is a different audience from everything in `docs/`, which is for
+contributors and agents working on the code itself.
+
+- Any user-visible change — a new screen, a new setting, a newly supported indexer or download
+  client, a changed workflow — updates the relevant wiki page in the **same PR**, not as
+  follow-up documentation debt.
+- A milestone's epic (see [`docs/project-board.md`](docs/project-board.md)) is not `Done` while
+  the user-facing behavior it delivered has no wiki page describing it.
+- Write wiki content in Castrarium's own voice, describing Castrarium's own behavior. The
+  "`<X>`-equivalent domain" framing used in `AGENTS.md`/`NOTICE.md` is for contributors
+  understanding provenance — a user guide doesn't need Castrarium's internal lineage, and
+  shouldn't assume the reader knows what Radarr or Overseerr are.
+- Don't copy an upstream project's wiki text, screenshots, or docs wording, even loosely — write
+  Castrarium's own, same reasoning as the code-porting rules above: it avoids attribution and
+  license complications neither the user nor the wiki needs to carry.
+- The wiki is its own git repository (`<repo>.wiki.git`), outside the `dev`/`main` branch
+  protection covering the code — that doesn't make it exempt from care. Keep it accurate to what's
+  actually shipped, not to what's planned or in progress.

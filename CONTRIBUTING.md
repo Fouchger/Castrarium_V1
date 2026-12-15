@@ -8,15 +8,26 @@ projects listed in [`NOTICE.md`](NOTICE.md) (Radarr, Sonarr, Lidarr, Prowlarr, B
 Overseerr/Jellyseerr/Seerr). Those rules are not optional style guidance; they are how this project
 stays license-compliant while reusing ideas and logic from GPL-3.0 and MIT projects.
 
+## Find or file the issue first
+
+Full policy: [`docs/project-board.md`](docs/project-board.md). Every piece of work starts as an
+issue tracked on the [Castrarium project board](https://github.com/users/Fouchger/projects/8) —
+check **Unassigned Tasks** for something to pick up, or file a new issue (with Phase, Priority,
+and a Castrarium ID) if the work isn't tracked yet. **Assign yourself to the issue before you
+branch.**
+
 ## Branching
 
 Full policy: [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
-1. Branch from `dev`: `git checkout dev && git pull && git checkout -b feature/your-slug`
-   (or `fix/your-slug`, `chore/your-slug`).
-2. Do your work on that branch, keeping it reasonably in sync with `dev` as it moves.
-3. Open a pull request **into `dev`**. `main` and `dev` are both protected — you cannot push to
-   them directly, and the PR will not merge itself.
+1. Branch from `dev`, naming it after the issue you're working:
+   `git checkout dev && git pull && git checkout -b feature/123-your-slug`
+   (or `fix/123-your-slug`, `chore/123-your-slug`).
+2. Do your work on that branch, keeping it reasonably in sync with `dev` as it moves. If you get
+   stuck, set the issue's `Status` to `Blocked` and comment why.
+3. Open a pull request **into `dev`**, referencing the issue (`Closes #123` or `Part of #123`).
+   `main` and `dev` are both protected — you cannot push to them directly, and the PR will not
+   merge itself.
 4. Wait for the administrator to merge it. Do not ask for merge access, and do not merge it
    yourself even if you technically could.
 

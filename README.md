@@ -4,22 +4,43 @@ Castrarium is a single, unified media acquisition and management service — one
 one PostgreSQL database, one Redis cache, replacing the need to run a separate Radarr, Sonarr,
 Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance.
 
-> **Status:** early planning/scaffolding stage. Core domains are stubbed out; nothing is
-> functional yet. See [`AGENTS.md`](AGENTS.md) for the repository layout and contribution
-> conventions, and [`NOTICE.md`](NOTICE.md) for the full attribution story.
+> **Status:** v0.1.0 — an early, testing-focused release. The request-portal domain (sign in,
+> search, request, issue reporting, watchlist sync, external Radarr/Sonarr integration) is
+> functional end-to-end; several domains are still planned (see the table below and
+> [`CHANGELOG.md`](CHANGELOG.md) for exactly what shipped). See [`AGENTS.md`](AGENTS.md) for the
+> repository layout and contribution conventions, and [`NOTICE.md`](NOTICE.md) for the full
+> attribution story.
+
+## Try it
+
+```powershell
+mkdir castrarium; cd castrarium
+curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
+curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
+copy .env.example .env   # fill in your real values
+docker compose up -d
+```
+
+Then open `http://localhost:8080` and sign in with Plex (or a Jellyfin admin account) to
+bootstrap the first (admin) account — see [`deploy/docker/README.md`](deploy/docker/README.md)
+for the full walkthrough, required env vars, and first-run details.
 
 ## What it does (target feature set)
 
 | Domain | Replaces | Status |
 |---|---|---|
-| Indexer management (Torznab/Newznab) | Prowlarr | planned |
-| Movie library management | Radarr | planned |
-| TV series library management | Sonarr | planned |
-| Music library management | Lidarr | planned |
-| Subtitle management | Bazarr | planned |
-| Media request portal | Overseerr / Jellyseerr / Seerr | planned |
-| Download orchestration | — | planned (integrates with qBittorrent) |
-| VPN-routed downloading | — | planned (integrates with Gluetun) |
+| Media request portal | Overseerr / Jellyseerr / Seerr | **shipped (v0.1.0)** |
+| External Radarr/Sonarr integration | — (talks to your own instances) | **shipped (v0.1.0)** |
+| Indexer management (Torznab/Newznab) | Prowlarr | planned, deferred past v1 |
+| Movie library management | Radarr | planned, deferred past v1 |
+| TV series library management | Sonarr | planned, deferred past v1 |
+| Music library management | Lidarr | planned, deferred past v1 |
+| Subtitle management | Bazarr | planned, deferred past v1 |
+| Download orchestration | — | planned, deferred past v1 (integrates with qBittorrent) |
+| VPN-routed downloading | — | planned, deferred past v1 (integrates with Gluetun) |
+
+See [`docs/project-board.md`](docs/project-board.md)'s "V1 scope" section for why the request
+portal shipped first and the rest is deferred.
 
 ## Architecture at a glance
 
@@ -36,7 +57,9 @@ See [`AGENTS.md`](AGENTS.md) for the full directory layout and the conventions a
 an AI coding agent) is expected to follow in this repo,
 [`docs/architecture.md`](docs/architecture.md) for a deeper design write-up as it develops, and
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md) for how branches,
-pull requests, and releases flow between `feature/*`, `dev`, and `main`.
+pull requests, and releases flow between `feature/*`, `dev`, and `main`, and
+[`docs/project-board.md`](docs/project-board.md) for how work is tracked on the
+[project board](https://github.com/users/Fouchger/projects/8).
 
 ## License
 
@@ -50,5 +73,24 @@ project's code, trademarks, or branding can be reused beyond what those files de
 
 ## Development
 
-Not yet set up — this repository is at the folder-structure/licensing stage. Build and run
-instructions will land here once `cmd/castrarium` and `deploy/docker/` exist.
+Prerequisites: Go 1.27+, Docker with Compose.
+
+```
+# 1. Start Postgres + Redis for local development (non-default ports -- see the comment in
+#    deploy/docker/docker-compose.dev.yml for why).
+docker compose -f deploy/docker/docker-compose.dev.yml up -d
+
+# 2. Build and run the server. It loads config from env vars (see internal/config), connecting
+#    to the compose stack above by default, and runs migrations automatically on startup.
+go build -o bin/castrarium ./cmd/castrarium
+./bin/castrarium
+
+# 3. Confirm it's actually up and talking to both dependencies:
+curl http://localhost:8080/healthz
+```
+
+The web UI (`web/`) needs a separate build step (`npm install && npm run build` inside `web/`)
+before `go build` embeds real assets instead of the committed placeholder — see
+[`web/README.md`](web/README.md). See [Project 8](https://github.com/users/Fouchger/projects/8)
+for what's planned beyond this release, and [`CHANGELOG.md`](CHANGELOG.md) for what's already
+shipped.
