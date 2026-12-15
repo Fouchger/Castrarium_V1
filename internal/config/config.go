@@ -14,6 +14,18 @@ type Config struct {
 	DatabaseURL string
 	RedisAddr   string
 	RedisDB     int
+
+	// PlexMachineID identifies "the" Plex server whose sharing list gates SSO login access --
+	// equivalent to upstream's settings.plex.machineId. Empty means Plex SSO isn't configured.
+	PlexMachineID string
+	// SSOAutoCreateAccounts gates auto-creating a Castrarium account for anyone who has matching
+	// Plex/Jellyfin server access but no existing account -- equivalent to upstream's
+	// newPlexLogin toggle, which it deliberately reuses for both providers; Castrarium does too.
+	// This is a stopgap env-var setting until a real runtime settings feature exists (Admin
+	// milestone) -- it can't be changed without a restart.
+	SSOAutoCreateAccounts bool
+	// DefaultSSOPermissions is the permission bitmask granted to an account auto-created via SSO.
+	DefaultSSOPermissions int64
 }
 
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
@@ -26,6 +38,8 @@ func Load() (Config, error) {
 		// without checking that's actually safe on the machine running them.
 		DatabaseURL: getEnv("CASTRARIUM_DATABASE_URL", "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable"),
 		RedisAddr:   getEnv("CASTRARIUM_REDIS_ADDR", "localhost:6380"),
+
+		PlexMachineID: getEnv("CASTRARIUM_PLEX_MACHINE_ID", ""),
 	}
 
 	redisDB, err := getEnvInt("CASTRARIUM_REDIS_DB", 0)
@@ -33,6 +47,18 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.RedisDB = redisDB
+
+	autoCreate, err := getEnvBool("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.SSOAutoCreateAccounts = autoCreate
+
+	defaultPermissions, err := getEnvInt64("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", 0)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.DefaultSSOPermissions = defaultPermissions
 
 	return cfg, nil
 }
@@ -54,4 +80,28 @@ func getEnvInt(key string, fallback int) (int, error) {
 		return 0, fmt.Errorf("parsing %s as int: %w", key, err)
 	}
 	return n, nil
+}
+
+func getEnvInt64(key string, fallback int64) (int64, error) {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("parsing %s as int64: %w", key, err)
+	}
+	return n, nil
+}
+
+func getEnvBool(key string, fallback bool) (bool, error) {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback, nil
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return false, fmt.Errorf("parsing %s as bool: %w", key, err)
+	}
+	return b, nil
 }
