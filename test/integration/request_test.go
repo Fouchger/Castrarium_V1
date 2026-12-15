@@ -40,12 +40,13 @@ func splitTestServerURL(t *testing.T, rawURL string) (string, int) {
 }
 
 type requestTestDeps struct {
-	users        *db.UserRepository
-	media        *db.MediaRepository
-	reqs         *db.RequestRepository
-	servers      *db.MediaServerRepository
-	radarrGotAdd bool
-	sonarrGotAdd bool
+	users           *db.UserRepository
+	media           *db.MediaRepository
+	reqs            *db.RequestRepository
+	servers         *db.MediaServerRepository
+	generalSettings *db.GeneralSettingsRepository
+	radarrGotAdd    bool
+	sonarrGotAdd    bool
 }
 
 func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
@@ -75,10 +76,11 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 	}
 
 	deps := &requestTestDeps{
-		users:   db.NewUserRepository(pool),
-		media:   db.NewMediaRepository(pool),
-		reqs:    db.NewRequestRepository(pool),
-		servers: db.NewMediaServerRepository(pool),
+		users:           db.NewUserRepository(pool),
+		media:           db.NewMediaRepository(pool),
+		reqs:            db.NewRequestRepository(pool),
+		servers:         db.NewMediaServerRepository(pool),
+		generalSettings: db.NewGeneralSettingsRepository(pool),
 	}
 
 	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +146,7 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		t.Fatalf("CreateSonarrServer() returned error: %v", err)
 	}
 
-	svc := requests.NewService(deps.media, deps.reqs, deps.servers, tmdbClient, quota)
+	svc := requests.NewService(deps.media, deps.reqs, deps.servers, tmdbClient, quota, deps.generalSettings)
 	return svc, deps, radarr, sonarr
 }
 
@@ -281,6 +283,41 @@ func TestCreateTVRequest_AllSeasonsExcludesSpecialsAndSendsToSonarr(t *testing.T
 		if sr.SeasonNumber == 0 {
 			t.Error("season 0 (a special) was requested despite the default excluding specials")
 		}
+	}
+}
+
+func TestCreateTVRequest_EnableSpecialEpisodesSettingIncludesSeasonZero(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "tv-special-episodes", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
+	ctx := context.Background()
+
+	if _, err := deps.generalSettings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: true}); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = deps.generalSettings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: false})
+	})
+
+	req, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
+	if err != nil {
+		t.Fatalf("CreateTVRequest() returned error: %v", err)
+	}
+
+	seasonReqs, err := deps.reqs.ListSeasonRequestsByRequestID(ctx, req.ID)
+	if err != nil {
+		t.Fatalf("ListSeasonRequestsByRequestID() returned error: %v", err)
+	}
+	if len(seasonReqs) != 3 {
+		t.Fatalf("season requests = %d, want 3 (season 0 included, since EnableSpecialEpisodes is now on)", len(seasonReqs))
+	}
+	foundSeasonZero := false
+	for _, sr := range seasonReqs {
+		if sr.SeasonNumber == 0 {
+			foundSeasonZero = true
+		}
+	}
+	if !foundSeasonZero {
+		t.Error("season 0 (a special) was not requested despite EnableSpecialEpisodes being on")
 	}
 }
 

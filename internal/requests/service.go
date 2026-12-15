@@ -61,16 +61,19 @@ type QuotaConfig struct {
 
 // Service implements #44's request workflow: create (movie/TV), approve, decline, list.
 type Service struct {
-	media   *db.MediaRepository
-	reqs    *db.RequestRepository
-	servers *db.MediaServerRepository
-	tmdb    *metadata.TMDBClient
-	quota   QuotaConfig
+	media    *db.MediaRepository
+	reqs     *db.RequestRepository
+	servers  *db.MediaServerRepository
+	tmdb     *metadata.TMDBClient
+	quota    QuotaConfig
+	settings *db.GeneralSettingsRepository
 }
 
-// NewService builds a Service.
-func NewService(media *db.MediaRepository, reqs *db.RequestRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig) *Service {
-	return &Service{media: media, reqs: reqs, servers: servers, tmdb: tmdb, quota: quota}
+// NewService builds a Service. settings' EnableSpecialEpisodes is read fresh on every "request
+// all seasons" call (#49) -- a changed setting takes effect immediately, no restart or
+// re-construction needed.
+func NewService(media *db.MediaRepository, reqs *db.RequestRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig, settings *db.GeneralSettingsRepository) *Service {
+	return &Service{media: media, reqs: reqs, servers: servers, tmdb: tmdb, quota: quota, settings: settings}
 }
 
 func canRequestMovie(permissions int64, is4k bool) bool {

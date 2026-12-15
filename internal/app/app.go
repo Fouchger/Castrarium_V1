@@ -133,6 +133,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	watchlistService := watchlist.NewService(db.NewMediaRepository(pool))
 	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService}
 	mux.HandleFunc("GET /watchlist", api.RequireAuth(authService, watchlistHandler.Get))
+
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
@@ -168,12 +169,17 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("DELETE /settings/sonarr/{id}", manageSettings(mediaServerHandler.DeleteSonarrServer))
 	mux.HandleFunc("POST /settings/sonarr/test", manageSettings(mediaServerHandler.TestSonarrConnection))
 
+	generalSettings := db.NewGeneralSettingsRepository(pool)
+	generalSettingsHandler := &api.GeneralSettingsHandler{Settings: generalSettings}
+	mux.HandleFunc("GET /settings/general", manageSettings(generalSettingsHandler.Get))
+	mux.HandleFunc("PUT /settings/general", manageSettings(generalSettingsHandler.Update))
+
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
 	requestService := requests.NewService(mediaRepo, requestRepo, mediaServers, tmdbClient, requests.QuotaConfig{
 		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
 		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
-	})
+	}, generalSettings)
 	requestHandler := &api.RequestHandler{Requests: requestService}
 	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
 	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))
