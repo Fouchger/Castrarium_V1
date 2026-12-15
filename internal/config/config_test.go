@@ -43,6 +43,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.SMTPPort != 587 {
 		t.Errorf("SMTPPort default = %d, want 587", cfg.SMTPPort)
 	}
+	if cfg.TMDBAPIKey != "" {
+		t.Errorf("TMDBAPIKey default = %q, want empty -- must never default to a hardcoded key", cfg.TMDBAPIKey)
+	}
 }
 
 func TestLoad_EnvOverrides(t *testing.T) {
@@ -64,6 +67,7 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_SMTP_USERNAME", "smtpuser")
 	t.Setenv("CASTRARIUM_SMTP_PASSWORD", "smtppass")
 	t.Setenv("CASTRARIUM_SMTP_FROM", "noreply@castrarium.example")
+	t.Setenv("CASTRARIUM_TMDB_API_KEY", "test-tmdb-key")
 
 	cfg, err := Load()
 	if err != nil {
@@ -122,6 +126,9 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if cfg.SMTPFrom != "noreply@castrarium.example" {
 		t.Errorf("SMTPFrom = %q, want noreply@castrarium.example", cfg.SMTPFrom)
+	}
+	if cfg.TMDBAPIKey != "test-tmdb-key" {
+		t.Errorf("TMDBAPIKey = %q, want test-tmdb-key", cfg.TMDBAPIKey)
 	}
 }
 

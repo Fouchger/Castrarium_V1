@@ -17,6 +17,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/server"
 )
@@ -82,9 +83,13 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 		},
 	}
 
+	tmdbClient := metadata.NewTMDBClient(cfg.TMDBAPIKey)
+	searchHandler := &api.SearchHandler{TMDB: tmdbClient}
+
 	mux := http.NewServeMux()
 	health := &api.HealthChecker{DB: pool, Redis: redisClient}
 	mux.Handle("GET /healthz", health)
+	mux.HandleFunc("GET /search", api.RequireAuth(authService, searchHandler.Search))
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
