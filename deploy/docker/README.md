@@ -41,15 +41,33 @@ You don't need a full clone of this repository to run Castrarium.
 
 ```bash
 mkdir castrarium && cd castrarium
-curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh | bash
+sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh)"
 ```
 
-`install.sh` checks for Docker + Compose, offers to install them (needs root for that step only —
-re-run with `sudo` if it says so), fetches `docker-compose.yml` and `.env.example` if they aren't
-already present, creates `.env` from the example on first run, and stops there so you can fill in
-real values before anything starts. Re-run it after editing `.env` (or just run
-`docker compose up -d` yourself) to actually start the stack. Safe to re-run any time — every step
-only acts on what's actually missing.
+Run it exactly like that — `sudo bash -c "$(curl ...)"`, not `curl ... | bash` — because the
+script asks a couple of yes/no questions, and piping into `bash` hands its stdin to the download
+itself instead of your terminal, so it can never actually read your answer. `bash -c "$(...)"`
+avoids that: the whole script becomes a single argument, stdin stays yours. (The script also
+reads its prompts from `/dev/tty` directly as a second line of defense, so even `curl ... | bash`
+works — but the form above is the one to actually use and document.)
+
+If you'd rather not run the whole thing as root: install Docker yourself first
+(https://docs.docker.com/engine/install/), then drop `sudo` — the script only asks for root when
+it actually needs to install something.
+
+`install.sh` checks for Docker + Compose (offering to install them if missing), fetches
+`docker-compose.yml` and `.env.example` if they aren't already present, then **builds `.env` for
+you through a few guided screens** instead of leaving you to hand-edit it:
+- `POSTGRES_PASSWORD` is generated automatically — nothing to enter.
+- `CASTRARIUM_TMDB_API_KEY` — pastes in the key you created at the link it shows you.
+- `VPN_SERVICE_PROVIDER` — pick from a menu of every provider Gluetun actually supports, then the
+  matching OpenVPN username/password or WireGuard key. Picking "custom" tells you it needs its
+  own config file this compose profile doesn't set up, and skips the credential prompts.
+
+Everything else keeps `.env.example`'s defaults — edit `.env` by hand afterward for anything
+optional (SMTP, Jellyfin, the app URL). Re-run the script (or just run `docker compose up -d`
+yourself) once `.env` looks right to actually start the stack. Safe to re-run any time — an
+existing `.env` is left alone, and every other step only acts on what's actually missing.
 
 ### Windows (PowerShell, with Docker Desktop already installed)
 
