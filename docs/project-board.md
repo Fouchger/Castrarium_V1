@@ -55,11 +55,43 @@ delivery sequencing). Set an issue's Milestone to whichever of these it belongs 
 | **Music** | Artist/album tracking, release grabbing/renaming | `internal/music/` | Lidarr-equivalent domain | [`THIRD_PARTY_LICENSES/lidarr`](../THIRD_PARTY_LICENSES/lidarr/NOTICE.md) — GPL-3.0 |
 | **Subtitles** | Subtitle provider search, scoring, download, syncing | `internal/subtitles/` | Bazarr-equivalent domain | [`THIRD_PARTY_LICENSES/bazarr`](../THIRD_PARTY_LICENSES/bazarr/NOTICE.md) — GPL-3.0 |
 | **Downloaders** | Talking to externally-run, unmodified qBittorrent and Gluetun containers through their own APIs | `internal/downloadclients/qbittorrent/`, `internal/vpn/gluetun/` | Integrates with, does not fork or modify | [`THIRD_PARTY_LICENSES/qbittorrent`](../THIRD_PARTY_LICENSES/qbittorrent/NOTICE.md) and [`THIRD_PARTY_LICENSES/gluetun`](../THIRD_PARTY_LICENSES/gluetun/NOTICE.md) |
+| **Release & Deployment** | Cross-cutting: Dockerfile/compose hardening, CI, SBOM/license review, versioning, the production image itself | none specific — spans `deploy/`, CI config, and whatever the build needs | Original Castrarium scope — no upstream equivalent | — |
 
 A milestone description naming an upstream project is identifying what Castrarium's own domain is
 *modeled on* or *talks to* — never a claim of being that project, a fork of it, or officially
 affiliated with it. Keep that framing when writing or editing a milestone description; see
 `AGENTS.md`'s "Trademarks and branding" rule.
+
+## V1 scope: completing the Seerr rewrite (decided 2026-12-15)
+
+The first production-deployable image is scoped as a genuine Seerr-equivalent: a request portal
+that talks to the user's **own, separately-run Radarr and Sonarr instances** over their APIs —
+exactly what real Seerr does. It does not reimplement Radarr or Sonarr itself.
+
+This matters because it's easy to conflate two different things that sound similar:
+
+- **"External media server integration"** (#43) — a thin HTTP *client* to someone else's
+  already-running Radarr/Sonarr, used to send an approved request somewhere. In scope for v1.
+  Lives under `internal/requests/` (or a new `internal/mediaservers/`), **not**
+  `internal/movies/`/`internal/series/`.
+- **The Movies (#8) and TV Series (#9) milestones** — Castrarium *becoming* a Radarr/Sonarr
+  replacement itself (library management, quality profiles, grabbing/renaming on disk). This is
+  a separate, later effort. Both stay empty placeholders for v1 — see the deferral comment on
+  each issue.
+
+Also deferred past v1, for the same reason (not part of what real Seerr does at all): **Indexers**
+(#7, Prowlarr-equivalent) and **Downloaders** (#12, qBittorrent/Gluetun orchestration) — v1 never
+talks to an indexer or a download client directly; that's the external Radarr/Sonarr's job.
+**Music** (#10) and **Subtitles** (#11) are deferred further still — real Seerr has neither
+feature at all, so these are pure Castrarium extensions beyond what "completing the Seerr
+rewrite" means.
+
+What **is** in v1 scope, newly tracked as of this decision (all under Login & Search or Admin,
+Phase 1): #40 (the frontend — `web/` is currently an empty placeholder), #41 (the production
+Docker image itself), #42 (Media/MediaRequest data model), #43 (external Radarr/Sonarr clients),
+#44 (request workflow), #45 (discover/browse), #46 (media detail pages), #47 (issue/problem
+reporting), #48 (watchlist sync), #49 (a real settings subsystem, replacing env-var-only config),
+#50 (outbound notifications), #51 (blocklist).
 
 ### `Status` vs `Roadmap Status` — these are two different fields, don't confuse them
 
