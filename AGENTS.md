@@ -235,8 +235,22 @@ short version, binding on every contributor and agent:
 
 ## Work tracking and task breakdown
 
-- Track implementation work in GitHub Issues (and a Project board, once one exists for this repo).
-  Record owner, dependencies, acceptance criteria, and blockers on the issue; link the PR and its
+Full policy: [`docs/project-board.md`](docs/project-board.md). The short version:
+
+- Every piece of development work is a GitHub Issue tracked on the
+  [Castrarium project board](https://github.com/users/Fouchger/projects/8), **before** work
+  starts — no untracked branches or "quick fixes." If the work isn't on the board yet, the first
+  step is filing the issue (with Phase, Priority, and a Castrarium ID), not writing code.
+- Assign yourself to the issue before you start, and before moving it to "In Progress."
+- The board's `Status` field (`Todo` / `In Progress` / `Blocked` / `Done`) is mostly automated —
+  it updates itself when you open a PR referencing the issue and when that PR merges. The one
+  thing you set by hand is **`Blocked`**: do it the moment you're actually stuck, with a comment
+  on the issue explaining what it's waiting on. Don't confuse this with the separate `Roadmap
+  Status` field, which the administrator maintains for phase-level planning, not day-to-day
+  execution.
+- Reference the issue in your PR (`Closes #123`, or `Part of #123` for a partial step) so the
+  board's automation actually fires, and so the PR is linked for anyone reading the issue later.
+- Record owner, dependencies, acceptance criteria, and blockers on the issue; link the PR and its
   verification evidence before calling anything done.
 - Before work starts, and again whenever discovery or implementation reveals more work, break a
   work package into bounded, independently assignable, implementable, reviewable, and verifiable

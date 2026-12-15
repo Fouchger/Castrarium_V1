@@ -1,0 +1,97 @@
+# Project board
+
+Project: [github.com/users/Fouchger/projects/8](https://github.com/users/Fouchger/projects/8)
+("Castrarium"). This is the single source of truth for what's being worked on, by whom, and in
+what state. If it isn't tracked here, it isn't approved work — see "The rule" below.
+
+## The rule
+
+**Every piece of development work is an issue, and that issue exists on this board before work
+starts.** No branch, no PR, no "quick fix" without a tracked issue behind it. If work is needed
+that doesn't have an issue yet, the first step is creating the issue (with Phase, Priority, and
+Castrarium ID set — see "Fields" below), not writing code.
+
+**Assign yourself before you start.** Set yourself as the issue's Assignee before you move Status
+to "In Progress" or open a branch for it. The **Unassigned Tasks** view exists specifically to
+surface anything nobody has claimed yet — if you're picking up new work, start there.
+
+## Fields, and who updates them
+
+| Field | Who sets it | When |
+|---|---|---|
+| **Title / body** | whoever files the issue | at creation |
+| **Castrarium ID** | whoever files the issue | at creation — see "Castrarium ID format" below |
+| **Phase** | whoever files the issue (administrator adjusts if it changes) | at creation |
+| **Priority** (P0–P3) | whoever files the issue | at creation |
+| **Milestone** | administrator | at creation or triage |
+| **Assignees** | the developer picking it up | before starting work |
+| **Status** | mostly automatic — see "Automation" below; developer sets **Blocked** manually | continuously |
+| **Linked pull requests** | automatic, once your PR references the issue | when you open the PR |
+| **Reviewers** | administrator | when reviewing |
+| **Sub-issues progress** | automatic | continuously |
+| **Compliance-sensitive** | whoever files the issue | at creation — set **Yes** if the work involves porting/adapting code from one of the projects in [`NOTICE.md`](../NOTICE.md) (Radarr, Sonarr, Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr), so it's easy to find everything `AGENTS.md`'s attribution rules apply to |
+
+### Castrarium ID format
+
+`P<phase-number>.<sequence>`, e.g. `P0.1`, `P0.2`, `P1.1`. Matches the `Phase` field (`Phase 0`,
+`Phase 1`, …) so an ID alone tells you which phase it belongs to. This is a stable reference you
+can use in design docs and commit messages even before you know the GitHub issue number, or after
+it's renumbered/moved. It is not a replacement for the issue number — use the issue number
+(`#123`) for branch names and "Closes #123" in PRs (see below); use the Castrarium ID in
+documents and discussion where a GitHub-specific number would be meaningless out of context.
+
+### `Status` vs `Roadmap Status` — these are two different fields, don't confuse them
+
+- **`Status`** (`Todo` / `In Progress` / `Blocked` / `Done`) is the field you, the developer,
+  actually touch. It drives the **Active Work**, **Blocked Tasks**, and **Completed Tasks**
+  views, and it's mostly automated — see below.
+- **`Roadmap Status`** (`Proposed` / `Planned` / `Ready` / `Needs Owner` / `In Progress` /
+  `Blocked` / `In Review` / `Done`) is a separate, more granular field for phase/roadmap
+  *planning* maturity, maintained by the administrator for the **Roadmap by Phase** view. You
+  don't need to touch it day-to-day; if you're not sure whether something you're doing is
+  "planning" or "execution," you're asking about `Status`.
+
+## Automation (already configured — don't duplicate it by hand)
+
+The project's built-in workflows handle most `Status` transitions automatically:
+
+- **Auto-add to project** — adds the item to the board when it's created in the repo.
+- **Item added to project** → sets `Status: Todo`.
+- **Pull request linked to issue** → sets `Status: In Progress` the moment a PR references the
+  issue (see "Linking your PR" below).
+- **Pull request merged** → sets `Status: Done`.
+- **Item closed** → sets `Status: Done` (covers an issue closed without a PR, e.g. "not planned").
+- **Auto-close issue** → closes the issue once `Status` becomes `Done`.
+- **Auto-add sub-issues to project** → child issues created under a tracked parent are added
+  automatically.
+
+What this means in practice: you usually don't set `Status` to `In Progress` or `Done` by hand —
+opening your PR and merging it does that for you. The one transition that **is** manual:
+
+- **Setting `Status: Blocked`.** Do this the moment you're actually stuck — don't leave an issue
+  silently sitting at `In Progress` while nothing is happening. Leave a comment on the issue
+  explaining what it's blocked on (a decision, a dependency, another issue number) so anyone
+  looking at **Blocked Tasks** knows what to chase. Move it back to `In Progress` yourself once
+  you're unblocked.
+
+## Linking your PR to its issue
+
+Reference the issue in the PR description so the automation above actually fires — e.g. `Closes
+#123` for work that finishes the issue, or `Part of #123` for a partial step (this still links
+the PR for visibility, but won't auto-close the issue on merge; move a multi-PR issue's own
+`Status` by hand if the automation doesn't cover it). This also satisfies `AGENTS.md`'s git/review
+rule to link the issue in every PR.
+
+## Branch naming, tying back to `docs/release-and-branch-strategy.md`
+
+Every `feature/`, `fix/`, or `chore/` branch should reference the issue it implements:
+
+```
+feature/123-short-slug
+fix/124-short-slug
+chore/125-short-slug
+```
+
+This makes the connection between branch, issue, and board obvious without having to open GitHub
+to check. See [`release-and-branch-strategy.md`](release-and-branch-strategy.md) for the rest of
+the branching policy (feature → `dev`, release/hotfix flow, administrator-only merges).

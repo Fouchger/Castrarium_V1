@@ -36,7 +36,9 @@ See [`AGENTS.md`](AGENTS.md) for the full directory layout and the conventions a
 an AI coding agent) is expected to follow in this repo,
 [`docs/architecture.md`](docs/architecture.md) for a deeper design write-up as it develops, and
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md) for how branches,
-pull requests, and releases flow between `feature/*`, `dev`, and `main`.
+pull requests, and releases flow between `feature/*`, `dev`, and `main`, and
+[`docs/project-board.md`](docs/project-board.md) for how work is tracked on the
+[project board](https://github.com/users/Fouchger/projects/8).
 
 ## License
 
