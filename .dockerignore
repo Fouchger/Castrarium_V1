@@ -1,0 +1,6 @@
+.git
+appdata
+web/node_modules
+web/dist
+**/*.log
+.claude

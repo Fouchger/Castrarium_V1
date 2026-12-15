@@ -22,6 +22,12 @@ holds the per-project detail and the full, canonical license texts.
 | qBittorrent | [qbittorrent/qBittorrent](https://github.com/qbittorrent/qBittorrent) | GPL-2.0-or-later (source) / GPL-3.0-or-later (binary distribution), OpenSSL exception | Unmodified official binary/Docker image run alongside Castrarium; integration is via its WebUI API only — see [`qbittorrent/NOTICE.md`](qbittorrent/NOTICE.md) |
 | Gluetun | [qdm12/gluetun](https://github.com/qdm12/gluetun) | MIT | Unmodified official Docker image run alongside Castrarium; integration is via its control server API and config generation only — see [`gluetun/NOTICE.md`](gluetun/NOTICE.md) |
 
+## Library dependencies (not ported code)
+
+[`dependencies.md`](dependencies.md) is a separate ledger: Castrarium's own direct runtime
+library dependencies (Go modules, npm packages) it links against/bundles but doesn't port code
+from -- a first-pass manual license review, per `AGENTS.md` §7.
+
 ## Canonical license texts kept here for reference
 
 - [`GPL-3.0.txt`](GPL-3.0.txt) — full text of the GNU General Public License v3.0, as published by the

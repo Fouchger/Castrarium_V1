@@ -1,0 +1,125 @@
+name: castrarium
+
+# Production deployment profile (#41) -- distinct from docker-compose.dev.yml (local dev only,
+# Postgres+Redis for `go run ./cmd/castrarium` against). This file is what a real deployment
+# runs: the built Castrarium image itself, plus Postgres, Redis, and the externally-run,
+# unmodified Gluetun + qBittorrent images (see THIRD_PARTY_LICENSES/gluetun and /qbittorrent --
+# Castrarium never forks or rebuilds either). Bring it up from this directory:
+#
+#   cp .env.example .env   # fill in the real values first
+#   docker compose up -d
+#
+# Castrarium runs its own Postgres migrations at startup (internal/app.New -> db.Migrate) --
+# nothing extra is needed here for that. Health checks are wired to Castrarium's own /healthz,
+# which itself checks Postgres and Redis connectivity.
+#
+# VPN/download-client fail-closed note (AGENTS.md's engineering-discipline rule): qbittorrent
+# runs entirely inside gluetun's network namespace (network_mode: service:gluetun) and has no
+# ports of its own -- if gluetun's container is down or its VPN tunnel drops, qbittorrent has no
+# network path out at all, by construction, not by relying on gluetun's own kill-switch alone.
+
+services:
+  castrarium:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    # Once images are published per docs/release-and-branch-strategy.md's tagging scheme,
+    # replace `build:` above with e.g. `image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-latest}`.
+    restart: unless-stopped
+    ports:
+      - "${CASTRARIUM_HTTP_PORT:-8080}:8080"
+    environment:
+      CASTRARIUM_HTTP_ADDR: ":8080"
+      CASTRARIUM_DATABASE_URL: "postgres://castrarium:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/castrarium?sslmode=disable"
+      CASTRARIUM_REDIS_ADDR: "redis:6379"
+      CASTRARIUM_TMDB_API_KEY: "${CASTRARIUM_TMDB_API_KEY:?set CASTRARIUM_TMDB_API_KEY in .env}"
+      CASTRARIUM_APP_URL: "${CASTRARIUM_APP_URL:-}"
+      CASTRARIUM_PLEX_MACHINE_ID: "${CASTRARIUM_PLEX_MACHINE_ID:-}"
+      CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS: "${CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS:-false}"
+      CASTRARIUM_JELLYFIN_HOSTNAME: "${CASTRARIUM_JELLYFIN_HOSTNAME:-}"
+      CASTRARIUM_JELLYFIN_PORT: "${CASTRARIUM_JELLYFIN_PORT:-8096}"
+      CASTRARIUM_JELLYFIN_URL_BASE: "${CASTRARIUM_JELLYFIN_URL_BASE:-}"
+      CASTRARIUM_JELLYFIN_USE_SSL: "${CASTRARIUM_JELLYFIN_USE_SSL:-false}"
+      CASTRARIUM_SMTP_HOST: "${CASTRARIUM_SMTP_HOST:-}"
+      CASTRARIUM_SMTP_PORT: "${CASTRARIUM_SMTP_PORT:-587}"
+      CASTRARIUM_SMTP_USERNAME: "${CASTRARIUM_SMTP_USERNAME:-}"
+      CASTRARIUM_SMTP_PASSWORD: "${CASTRARIUM_SMTP_PASSWORD:-}"
+      CASTRARIUM_SMTP_FROM: "${CASTRARIUM_SMTP_FROM:-castrarium@localhost}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: castrarium
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - "${QBITTORRENT_WEBUI_PORT:-8090}:8090"
+    environment:
+      VPN_SERVICE_PROVIDER: "${VPN_SERVICE_PROVIDER:?set VPN_SERVICE_PROVIDER in .env}"
+      VPN_TYPE: "${VPN_TYPE:-openvpn}"
+      OPENVPN_USER: "${OPENVPN_USER:-}"
+      OPENVPN_PASSWORD: "${OPENVPN_PASSWORD:-}"
+      WIREGUARD_PRIVATE_KEY: "${WIREGUARD_PRIVATE_KEY:-}"
+      TZ: "${TZ:-Etc/UTC}"
+    volumes:
+      - gluetun-data:/gluetun
+
+  qbittorrent:
+    image: linuxserver/qbittorrent:latest
+    restart: unless-stopped
+    # No ports/networks of its own by design -- see the fail-closed note above.
+    network_mode: "service:gluetun"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: "${TZ:-Etc/UTC}"
+      WEBUI_PORT: "8090"
+    volumes:
+      - qbittorrent-config:/config
+      - ${DOWNLOADS_PATH:-./downloads}:/downloads
+    depends_on:
+      - gluetun
+
+volumes:
+  postgres-data:
+  redis-data:
+  gluetun-data:
+  qbittorrent-config:

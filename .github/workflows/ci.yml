@@ -1,0 +1,145 @@
+# Castrarium's CI pipeline (#41). Runs on every pull request into dev (per
+# docs/release-and-branch-strategy.md's "Required status checks" section) and on every push to
+# dev or main, so a merge always has a passing run behind it.
+#
+# Jobs: backend (build, vet, unit tests, full integration suite against real ephemeral
+# Postgres/Redis service containers -- never mocked, matching AGENTS.md's testing rules),
+# frontend (typecheck, lint, build), and image (build the production Docker image -- and, only
+# on dev/main/a version tag, push it to GHCR + generate an SBOM for it). See
+# docs/release-and-branch-strategy.md's "Versioning and image tagging" section for the tagging
+# scheme this implements.
+name: CI
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev, main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: castrarium
+          POSTGRES_PASSWORD: castrarium
+          POSTGRES_DB: castrarium
+        ports:
+          - "5433:5432"
+        options: >-
+          --health-cmd "pg_isready -U castrarium -d castrarium"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - "6380:6379"
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+
+      - name: go build
+        run: go build ./...
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: unit tests
+        run: go test ./...
+
+      - name: integration tests (real Postgres/Redis)
+        run: go test -tags=integration -count=1 ./test/integration/...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx oxlint
+
+  image:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: derive image tags
+        id: tags
+        run: |
+          tags="ghcr.io/${{ github.repository }}:${{ github.sha }}"
+          if [ "${{ github.ref }}" = "refs/heads/dev" ]; then
+            tags="$tags,ghcr.io/${{ github.repository }}:dev"
+          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            tags="$tags,ghcr.io/${{ github.repository }}:latest"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            version="${{ github.ref_name }}"
+            tags="$tags,ghcr.io/${{ github.repository }}:${version#v}"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      # Always build and load locally first -- this is what proves the image still builds (a PR
+      # never pushes) and gives the SBOM step a real image to scan, with Buildx's cache making
+      # the second, pushing build (below, push events only) fast rather than a full rebuild.
+      - name: build (local)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          load: true
+          tags: castrarium-ci:scan
+
+      - name: generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: castrarium-ci:scan
+          format: spdx-json
+          output-file: castrarium-sbom.spdx.json
+
+      - name: push
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: castrarium-sbom
+          path: castrarium-sbom.spdx.json
