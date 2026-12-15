@@ -40,6 +40,27 @@ it's renumbered/moved. It is not a replacement for the issue number — use the 
 (`#123`) for branch names and "Closes #123" in PRs (see below); use the Castrarium ID in
 documents and discussion where a GitHub-specific number would be meaningless out of context.
 
+## Milestones
+
+Milestones group issues by functional domain — a different axis from `Phase` (which tracks
+delivery sequencing). Set an issue's Milestone to whichever of these it belongs to:
+
+| Milestone | Covers | Castrarium package | Modeled on | License / attribution |
+|---|---|---|---|---|
+| **Admin** | Accounts, roles and permissions, first-run setup, application-wide settings | `internal/auth/`, `internal/config/` | Original Castrarium scope — no single upstream equivalent | — |
+| **Login & Search** | Signing in and finding what you want: the discovery/request-portal experience | `internal/requests/`, `internal/auth/` | Overseerr/Jellyseerr/Seerr-equivalent domain | [`THIRD_PARTY_LICENSES/seerr`](../THIRD_PARTY_LICENSES/seerr/NOTICE.md) — MIT |
+| **Indexers** | Indexer configuration, Torznab/Newznab clients, cross-indexer search aggregation | `internal/indexers/` | Prowlarr-equivalent domain | [`THIRD_PARTY_LICENSES/prowlarr`](../THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) — GPL-3.0 |
+| **Movies** | Movie library management, quality profiles, release grabbing/renaming | `internal/movies/` | Radarr-equivalent domain | [`THIRD_PARTY_LICENSES/radarr`](../THIRD_PARTY_LICENSES/radarr/NOTICE.md) — GPL-3.0 |
+| **TV Series** | Series/season/episode tracking, release grabbing/renaming | `internal/series/` | Sonarr-equivalent domain | [`THIRD_PARTY_LICENSES/sonarr`](../THIRD_PARTY_LICENSES/sonarr/NOTICE.md) — GPL-3.0 |
+| **Music** | Artist/album tracking, release grabbing/renaming | `internal/music/` | Lidarr-equivalent domain | [`THIRD_PARTY_LICENSES/lidarr`](../THIRD_PARTY_LICENSES/lidarr/NOTICE.md) — GPL-3.0 |
+| **Subtitles** | Subtitle provider search, scoring, download, syncing | `internal/subtitles/` | Bazarr-equivalent domain | [`THIRD_PARTY_LICENSES/bazarr`](../THIRD_PARTY_LICENSES/bazarr/NOTICE.md) — GPL-3.0 |
+| **Downloaders** | Talking to externally-run, unmodified qBittorrent and Gluetun containers through their own APIs | `internal/downloadclients/qbittorrent/`, `internal/vpn/gluetun/` | Integrates with, does not fork or modify | [`THIRD_PARTY_LICENSES/qbittorrent`](../THIRD_PARTY_LICENSES/qbittorrent/NOTICE.md) and [`THIRD_PARTY_LICENSES/gluetun`](../THIRD_PARTY_LICENSES/gluetun/NOTICE.md) |
+
+A milestone description naming an upstream project is identifying what Castrarium's own domain is
+*modeled on* or *talks to* — never a claim of being that project, a fork of it, or officially
+affiliated with it. Keep that framing when writing or editing a milestone description; see
+`AGENTS.md`'s "Trademarks and branding" rule.
+
 ### `Status` vs `Roadmap Status` — these are two different fields, don't confuse them
 
 - **`Status`** (`Todo` / `In Progress` / `Blocked` / `Done`) is the field you, the developer,
