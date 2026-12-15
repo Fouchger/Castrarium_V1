@@ -32,6 +32,9 @@ Updated as ported code lands, with a full provenance record per file (format req
 
 | Castrarium file | Source path @ revision | License / copyright | Nature of reuse | Modifications | Reviewer |
 |---|---|---|---|---|---|
-| _none yet_ | | | | | |
+| [`internal/db/user.go`](../../internal/db/user.go) | `server/entity/User.ts` @ [`a60e1da`](https://github.com/seerr-team/seerr/blob/a60e1da63d94d28c417141ce49eeb25faaaf4b5a/server/entity/User.ts) | MIT, Copyright (c) 2020 sct | Adapted data model (fields, the `filteredFields`-equivalent JSON-exclusion mechanism) | TypeORM entity → Go struct + pgx repository; dropped locale/avatar/quota fields (out of scope for Login & Search); case-folds email at the repository layer | — (pending administrator review) |
+| [`internal/cache/session.go`](../../internal/cache/session.go) | `server/entity/Session.ts` @ [`a60e1da`](https://github.com/seerr-team/seerr/blob/a60e1da63d94d28c417141ce49eeb25faaaf4b5a/server/entity/Session.ts) | MIT, Copyright (c) 2020 sct | Adapted concept (session id + user id + expiry) | Redis-backed instead of Postgres/TypeORM-backed; storage engine changed, not the session shape | — (pending administrator review) |
+| [`internal/db/migrations/0001_create_users.sql`](../../internal/db/migrations/0001_create_users.sql) | `server/entity/User.ts` @ [`a60e1da`](https://github.com/seerr-team/seerr/blob/a60e1da63d94d28c417141ce49eeb25faaaf4b5a/server/entity/User.ts) | MIT, Copyright (c) 2020 sct | Adapted schema | TypeORM column definitions → a plain SQL migration, same reasoning as `user.go` | — (pending administrator review) |
 
-Currently: no Overseerr/Jellyseerr/Seerr code ported yet — this is a planning-stage scaffold.
+Prior entry removed: this table previously read "none yet." The above is the first ported code
+under this project; see issue [#16](https://github.com/Fouchger/Castrarium/issues/16).

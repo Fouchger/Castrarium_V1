@@ -294,6 +294,12 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
 - Standard `internal/` visibility boundary — nothing outside `cmd/castrarium` imports `internal/`
   from another module.
 - Errors: wrap with context (`fmt.Errorf("...: %w", err)`), no silent swallowing.
+- On a machine with `core.autocrlf=true` (common on Windows), `gofmt -l .` / `gofmt -w .` run
+  repo-wide will flag every Go file after a fresh checkout, even ones you didn't touch -- that's
+  line-ending churn, not a real formatting diff. Confirm with `git diff --stat` before committing;
+  if an untouched file shows as modified with no actual content diff, `git checkout -- <file>` it
+  back rather than committing a no-op change. Only format/stage the files your change actually
+  touches.
 - No premature interfaces — define an interface where a second implementation or a test double
   actually needs one (e.g. `downloadclients.Client` because qBittorrent and SABnzbd both implement
   it), not speculatively for every struct.
