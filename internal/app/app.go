@@ -12,6 +12,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Fouchger/Castrarium/internal/api"
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/cache"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -52,9 +53,17 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 		return nil, fmt.Errorf("connecting to redis: %w", err)
 	}
 
+	users := db.NewUserRepository(pool)
+	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
+	authService := auth.NewService(users, sessions)
+	authHandler := &api.AuthHandler{Auth: authService}
+
 	mux := http.NewServeMux()
 	health := &api.HealthChecker{DB: pool, Redis: redisClient}
 	mux.Handle("GET /healthz", health)
+	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("GET /auth/me", authHandler.Me)
+	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 

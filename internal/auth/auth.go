@@ -1,0 +1,108 @@
+// Ported from seerr-team/seerr (https://github.com/seerr-team/seerr),
+// file server/routes/auth.ts, commit a60e1da63d94d28c417141ce49eeb25faaaf4b5a.
+// Originally licensed under MIT. Ported/modified on 2026-12-15.
+// See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// Modifications: only the local email/password login path is ported here -- Plex and
+// Jellyfin/Emby SSO (upstream's other two login paths) are explicitly out of scope, tracked as
+// their own future issues, not silently dropped. Session issuance uses Castrarium's own
+// Redis-backed internal/cache.SessionStore (see #16) instead of upstream's cookie-session
+// middleware. User registration/bootstrap is also out of scope for this package -- see this
+// package's doc comment on Service.Login for what that implies about how a first account exists.
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Fouchger/Castrarium/internal/cache"
+	"github.com/Fouchger/Castrarium/internal/db"
+)
+
+// BcryptCost is the minimum cost AGENTS.md/issue #17 require for password hashing.
+const BcryptCost = 12
+
+// ErrInvalidCredentials is returned for a login with an unknown email, a wrong password, or an
+// account that isn't a local-auth account at all (e.g. Plex/Jellyfin-only, once those exist).
+// Deliberately the same error in every case -- callers must not tell an attacker which one it was.
+var ErrInvalidCredentials = errors.New("invalid email or password")
+
+// Service is Castrarium's local-auth login/session logic. It does not create accounts -- that's
+// a separate concern (admin user management / Admin milestone), not yet built. Until it is, test
+// fixtures and any manual setup create users directly via db.UserRepository.CreateLocalUser,
+// using HashPassword for the password.
+type Service struct {
+	users    *db.UserRepository
+	sessions *cache.SessionStore
+}
+
+// NewService builds an auth Service.
+func NewService(users *db.UserRepository, sessions *cache.SessionStore) *Service {
+	return &Service{users: users, sessions: sessions}
+}
+
+// HashPassword bcrypt-hashes password at BcryptCost, for use by whatever eventually creates local
+// accounts (not this package).
+func HashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
+	if err != nil {
+		return "", fmt.Errorf("hashing password: %w", err)
+	}
+	return string(hash), nil
+}
+
+// Login verifies email+password against a local-auth user and starts a session. Returns
+// ErrInvalidCredentials for any failure reason (unknown email, wrong password, non-local
+// account) -- never anything more specific.
+func (s *Service) Login(ctx context.Context, email, password string) (*db.User, string, error) {
+	user, err := s.users.GetByEmail(ctx, email)
+	if errors.Is(err, db.ErrUserNotFound) {
+		return nil, "", ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("looking up user: %w", err)
+	}
+
+	if user.UserType != db.UserTypeLocal || user.PasswordHash == nil {
+		return nil, "", ErrInvalidCredentials
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(password)); err != nil {
+		return nil, "", ErrInvalidCredentials
+	}
+
+	sessionID, err := s.sessions.Create(ctx, user.ID)
+	if err != nil {
+		return nil, "", fmt.Errorf("creating session: %w", err)
+	}
+
+	return user, sessionID, nil
+}
+
+// Logout ends sessionID. Ending an already-expired or unknown session is a no-op, not an error.
+func (s *Service) Logout(ctx context.Context, sessionID string) error {
+	return s.sessions.Delete(ctx, sessionID)
+}
+
+// Authenticate resolves sessionID to the User it belongs to. Returns ErrInvalidCredentials if the
+// session doesn't exist/has expired, or db.ErrUserNotFound in the (abnormal) case the session
+// outlived its user.
+func (s *Service) Authenticate(ctx context.Context, sessionID string) (*db.User, error) {
+	data, err := s.sessions.Get(ctx, sessionID)
+	if errors.Is(err, cache.ErrSessionNotFound) {
+		return nil, ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading session: %w", err)
+	}
+
+	user, err := s.users.GetByID(ctx, data.UserID)
+	if err != nil {
+		return nil, err
+	}
+
+	return user, nil
+}
