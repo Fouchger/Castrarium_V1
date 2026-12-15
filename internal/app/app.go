@@ -59,9 +59,11 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 
 	users := db.NewUserRepository(pool)
 	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
+	loginLimiter := cache.NewLoginRateLimiter(redisClient)
 	authService := auth.NewService(users, sessions,
 		auth.WithEmailSender(emailSender),
 		auth.WithAppURL(cfg.AppURL),
+		auth.WithLoginRateLimiter(loginLimiter),
 	)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
