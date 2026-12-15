@@ -13,17 +13,22 @@ Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance.
 
 ## Try it
 
-```powershell
-mkdir castrarium; cd castrarium
-curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
-curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
-copy .env.example .env   # fill in your real values
-docker compose up -d
+**Requirements:** a Linux host (the primary target — anything Docker's own install script
+supports: Ubuntu, Debian, Fedora, RHEL/CentOS/Rocky, Raspberry Pi/arm64, and more) or Windows/macOS
+with Docker Desktop. No other prerequisites — the installer below gets Docker itself if it's
+missing.
+
+```bash
+mkdir castrarium && cd castrarium
+curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh | bash
 ```
 
-Then open `http://localhost:8080` and sign in with Plex (or a Jellyfin admin account) to
-bootstrap the first (admin) account — see [`deploy/docker/README.md`](deploy/docker/README.md)
-for the full walkthrough, required env vars, and first-run details.
+This checks for Docker + Compose (offering to install them via Docker's own official script if
+missing — needs root for that step only), fetches `docker-compose.yml` and `.env.example`, and
+stops to tell you what to fill in before starting. See
+[`deploy/docker/README.md`](deploy/docker/README.md) for what each `.env` value does, the Windows
+PowerShell equivalent, and first-run details (there's no sign-up form — the first sign-in via Plex
+or a Jellyfin admin account becomes the admin account).
 
 ## What it does (target feature set)
 
