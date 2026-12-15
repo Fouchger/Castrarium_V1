@@ -99,7 +99,7 @@ func searchByTMDBID(ctx context.Context, client *TMDBClient, id int, language st
 	}
 	wg.Wait()
 
-	return &SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results}, nil
+	return &SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results, Attribution: TMDBAttributionNotice}, nil
 }
 
 // searchByYear runs SearchMovies/SearchTVShows in parallel for the same query+year and
@@ -128,5 +128,5 @@ func searchByYear(ctx context.Context, client *TMDBClient, query string, year in
 	}
 
 	results := append(append([]SearchResult{}, movieResp.Results...), tvResp.Results...)
-	return &SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results}, nil
+	return &SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results, Attribution: TMDBAttributionNotice}, nil
 }
