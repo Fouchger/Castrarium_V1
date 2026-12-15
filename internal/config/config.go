@@ -50,6 +50,11 @@ type Config struct {
 	SMTPUsername string
 	SMTPPassword string
 	SMTPFrom     string
+
+	// TMDBAPIKey is Castrarium's own TMDB v3 API key (free to register). Deliberately never
+	// defaults to Seerr's embedded key -- see internal/metadata/tmdb.go's doc comment for why.
+	// Empty means search (#19) will fail at call time; there is no startup validation yet.
+	TMDBAPIKey string
 }
 
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
@@ -73,6 +78,8 @@ func Load() (Config, error) {
 		SMTPUsername: getEnv("CASTRARIUM_SMTP_USERNAME", ""),
 		SMTPPassword: getEnv("CASTRARIUM_SMTP_PASSWORD", ""),
 		SMTPFrom:     getEnv("CASTRARIUM_SMTP_FROM", "castrarium@localhost"),
+
+		TMDBAPIKey: getEnv("CASTRARIUM_TMDB_API_KEY", ""),
 	}
 
 	redisDB, err := getEnvInt("CASTRARIUM_REDIS_DB", 0)
