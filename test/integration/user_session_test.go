@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,16 +30,17 @@ func TestUserRepository_CreateAndLookup(t *testing.T) {
 
 	repo := db.NewUserRepository(pool)
 
-	email := "Test.User+integration@Example.com"
-	created, err := repo.CreateLocalUser(ctx, email, "fake-bcrypt-hash")
+	lowerEmail := uniqueEmail("test.user")
+	mixedCaseEmail := strings.ToUpper(lowerEmail[:1]) + lowerEmail[1:]
+	created, err := repo.CreateLocalUser(ctx, mixedCaseEmail, "fake-bcrypt-hash")
 	if err != nil {
 		t.Fatalf("CreateLocalUser() returned error: %v", err)
 	}
-	if created.Email != "test.user+integration@example.com" {
-		t.Errorf("stored email = %q, want lower-cased", created.Email)
+	if created.Email != lowerEmail {
+		t.Errorf("stored email = %q, want lower-cased %q", created.Email, lowerEmail)
 	}
 
-	byEmail, err := repo.GetByEmail(ctx, "TEST.USER+INTEGRATION@EXAMPLE.COM")
+	byEmail, err := repo.GetByEmail(ctx, strings.ToUpper(lowerEmail))
 	if err != nil {
 		t.Fatalf("GetByEmail() returned error: %v", err)
 	}
