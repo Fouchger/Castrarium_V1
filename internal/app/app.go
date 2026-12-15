@@ -17,6 +17,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/server"
 )
 
@@ -53,9 +54,14 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 		return nil, fmt.Errorf("connecting to redis: %w", err)
 	}
 
+	emailSender := newEmailSender(cfg, logger)
+
 	users := db.NewUserRepository(pool)
 	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
-	authService := auth.NewService(users, sessions)
+	authService := auth.NewService(users, sessions,
+		auth.WithEmailSender(emailSender),
+		auth.WithAppURL(cfg.AppURL),
+	)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
 		PlexLogin: auth.PlexLoginConfig{
@@ -87,6 +93,8 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("POST /auth/jellyfin/quickconnect/authenticate", authHandler.QuickConnectAuthenticate)
 	mux.HandleFunc("GET /auth/me", api.RequireAuth(authService, authHandler.Me))
 	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
+	mux.HandleFunc("POST /auth/reset-password", authHandler.RequestPasswordReset)
+	mux.HandleFunc("POST /auth/reset-password/{token}", authHandler.CompletePasswordReset)
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 
@@ -97,6 +105,21 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 		Server: srv,
 		logger: logger,
 	}, nil
+}
+
+// newEmailSender builds the SMTP sender if configured, otherwise a sender that logs instead of
+// sending -- fine for local development, not for production (see internal/notifications).
+func newEmailSender(cfg config.Config, logger *slog.Logger) notifications.EmailSender {
+	if cfg.SMTPHost == "" {
+		return notifications.NewLogEmailSender(logger)
+	}
+	return notifications.NewSMTPEmailSender(notifications.SMTPConfig{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		Username: cfg.SMTPUsername,
+		Password: cfg.SMTPPassword,
+		From:     cfg.SMTPFrom,
+	})
 }
 
 // Close releases the database and cache connections. The HTTP server is shut down separately

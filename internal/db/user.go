@@ -35,18 +35,20 @@ const (
 // by marshaling a User directly -- the same guarantee upstream's User.filteredFields gives, done
 // here at compile time instead of as a runtime allowlist.
 type User struct {
-	ID                int64     `json:"id"`
-	Email             string    `json:"email"`
-	PasswordHash      *string   `json:"-"`
-	UserType          UserType  `json:"userType"`
-	Permissions       int64     `json:"permissions"`
-	PlexID            *string   `json:"plexId,omitempty"`
-	PlexToken         *string   `json:"-"`
-	JellyfinUserID    *string   `json:"jellyfinUserId,omitempty"`
-	JellyfinDeviceID  *string   `json:"jellyfinDeviceId,omitempty"`
-	JellyfinAuthToken *string   `json:"-"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	ID                     int64      `json:"id"`
+	Email                  string     `json:"email"`
+	PasswordHash           *string    `json:"-"`
+	UserType               UserType   `json:"userType"`
+	Permissions            int64      `json:"permissions"`
+	PlexID                 *string    `json:"plexId,omitempty"`
+	PlexToken              *string    `json:"-"`
+	JellyfinUserID         *string    `json:"jellyfinUserId,omitempty"`
+	JellyfinDeviceID       *string    `json:"jellyfinDeviceId,omitempty"`
+	JellyfinAuthToken      *string    `json:"-"`
+	ResetPasswordToken     *string    `json:"-"`
+	ResetPasswordExpiresAt *time.Time `json:"-"`
+	CreatedAt              time.Time  `json:"createdAt"`
+	UpdatedAt              time.Time  `json:"updatedAt"`
 }
 
 // ErrUserNotFound is returned by UserRepository's lookups when no row matches. Callers (e.g. the
@@ -76,7 +78,7 @@ func (r *UserRepository) CreateLocalUser(ctx context.Context, email, passwordHas
 		VALUES ($1, $2, $3, 0)
 		RETURNING id, email, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at`
 
 	row := r.pool.QueryRow(ctx, stmt, email, passwordHash, UserTypeLocal)
 	return scanUser(row)
@@ -89,7 +91,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*User, e
 	const stmt = `
 		SELECT id, email, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
 		WHERE email = $1`
 
@@ -102,7 +104,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (*User, error) {
 	const stmt = `
 		SELECT id, email, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
 		WHERE id = $1`
 
@@ -115,7 +117,7 @@ func (r *UserRepository) GetByPlexID(ctx context.Context, plexID string) (*User,
 	const stmt = `
 		SELECT id, email, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
 		WHERE plex_id = $1`
 
@@ -142,7 +144,7 @@ func (r *UserRepository) CreatePlexUser(ctx context.Context, email, plexID, plex
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, email, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at`
 
 	row := r.pool.QueryRow(ctx, stmt, email, UserTypePlex, permissions, plexID, plexToken)
 	return scanUser(row)
@@ -168,7 +170,7 @@ func (r *UserRepository) GetByJellyfinUserID(ctx context.Context, jellyfinUserID
 	const stmt = `
 		SELECT id, email, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
 		WHERE jellyfin_user_id = $1`
 
@@ -188,7 +190,7 @@ func (r *UserRepository) CreateJellyfinUser(ctx context.Context, email, jellyfin
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, email, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at`
 
 	row := r.pool.QueryRow(ctx, stmt, email, passwordHash, UserTypeJellyfin, permissions,
 		jellyfinUserID, jellyfinDeviceID, jellyfinAuthToken)
@@ -209,12 +211,61 @@ func (r *UserRepository) UpdateJellyfinToken(ctx context.Context, id int64, jell
 	return nil
 }
 
+// SetPasswordResetToken stores a password reset token for id, expiring at expiresAt. Overwrites
+// any existing token (requesting a new reset invalidates a previous one).
+func (r *UserRepository) SetPasswordResetToken(ctx context.Context, id int64, token string, expiresAt time.Time) error {
+	const stmt = `UPDATE users SET reset_password_token = $2, reset_password_expires_at = $3, updated_at = now() WHERE id = $1`
+	tag, err := r.pool.Exec(ctx, stmt, id, token, expiresAt)
+	if err != nil {
+		return fmt.Errorf("setting password reset token: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
+// GetByPasswordResetToken looks up a user by their reset token, regardless of whether it has
+// expired -- callers (see internal/auth) check expiry themselves, so they can distinguish
+// "not found" from "expired" internally while still returning the same generic error to the
+// caller, matching upstream's "don't reveal which case" pattern already used for login.
+func (r *UserRepository) GetByPasswordResetToken(ctx context.Context, token string) (*User, error) {
+	const stmt = `
+		SELECT id, email, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		FROM users
+		WHERE reset_password_token = $1`
+
+	row := r.pool.QueryRow(ctx, stmt, token)
+	return scanUser(row)
+}
+
+// CompletePasswordReset sets a new password hash and clears BOTH the reset token and its
+// expiration -- unlike upstream, which only clears the expiration, leaving the token itself
+// matchable again if the expiry check were ever bypassed. Closing that window is deliberate; see
+// internal/auth/password_reset.go.
+func (r *UserRepository) CompletePasswordReset(ctx context.Context, id int64, newPasswordHash string) error {
+	const stmt = `
+		UPDATE users
+		SET password_hash = $2, reset_password_token = NULL, reset_password_expires_at = NULL, updated_at = now()
+		WHERE id = $1`
+	tag, err := r.pool.Exec(ctx, stmt, id, newPasswordHash)
+	if err != nil {
+		return fmt.Errorf("completing password reset: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
 	err := row.Scan(
 		&u.ID, &u.Email, &u.PasswordHash, &u.UserType, &u.Permissions,
 		&u.PlexID, &u.PlexToken, &u.JellyfinUserID, &u.JellyfinDeviceID, &u.JellyfinAuthToken,
-		&u.CreatedAt, &u.UpdatedAt,
+		&u.ResetPasswordToken, &u.ResetPasswordExpiresAt, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound

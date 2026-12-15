@@ -39,6 +39,17 @@ type Config struct {
 	// JellyfinIsEmby selects Emby's known quirks (a hardcoded auth-header Version string) --
 	// equivalent to upstream's settings.main.mediaServerType check.
 	JellyfinIsEmby bool
+
+	// AppURL, if set, is used to build a clickable password-reset link. Empty means the reset
+	// email contains the raw token instead of a link -- still functional, just less convenient.
+	AppURL string
+	// SMTP* configure outbound email (currently used only for password reset, #28). Empty
+	// SMTPHost means email is logged instead of sent -- fine for local dev, not for production.
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
 }
 
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
@@ -56,6 +67,12 @@ func Load() (Config, error) {
 
 		JellyfinHostname: getEnv("CASTRARIUM_JELLYFIN_HOSTNAME", ""),
 		JellyfinURLBase:  getEnv("CASTRARIUM_JELLYFIN_URL_BASE", ""),
+
+		AppURL:       getEnv("CASTRARIUM_APP_URL", ""),
+		SMTPHost:     getEnv("CASTRARIUM_SMTP_HOST", ""),
+		SMTPUsername: getEnv("CASTRARIUM_SMTP_USERNAME", ""),
+		SMTPPassword: getEnv("CASTRARIUM_SMTP_PASSWORD", ""),
+		SMTPFrom:     getEnv("CASTRARIUM_SMTP_FROM", "castrarium@localhost"),
 	}
 
 	redisDB, err := getEnvInt("CASTRARIUM_REDIS_DB", 0)
@@ -81,6 +98,12 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.JellyfinIsEmby = jellyfinIsEmby
+
+	smtpPort, err := getEnvInt("CASTRARIUM_SMTP_PORT", 587)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.SMTPPort = smtpPort
 
 	autoCreate, err := getEnvBool("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", false)
 	if err != nil {
