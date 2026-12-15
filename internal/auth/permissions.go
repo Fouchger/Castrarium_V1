@@ -35,6 +35,10 @@ const (
 	PermissionAutoApprove4K
 	PermissionAutoApprove4KMovie
 	PermissionAutoApprove4KTV
+	// The following were added for #47 (Issue tracking).
+	PermissionManageIssues
+	PermissionViewIssues
+	PermissionCreateIssues
 )
 
 // HasAny reports whether granted includes PermissionAdmin, or at least one of required.
