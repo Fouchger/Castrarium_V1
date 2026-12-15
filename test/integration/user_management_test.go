@@ -34,7 +34,7 @@ func newUserManagementTestDeps(t *testing.T, opts ...auth.Option) (*db.UserRepos
 		t.Fatalf("Migrate() returned error: %v", err)
 	}
 
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating users table: %v", err)
 	}
 

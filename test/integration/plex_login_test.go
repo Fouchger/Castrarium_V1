@@ -108,7 +108,7 @@ func newPlexTestDeps(t *testing.T) (*db.UserRepository, *auth.Service, *fakePlex
 	// genuinely need a clean table. Safe to truncate: these tests run sequentially (no
 	// t.Parallel), and every other test file creates its own fresh data regardless of what's
 	// already in the table, so nothing here depends on rows still being present afterward.
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating users table: %v", err)
 	}
 
