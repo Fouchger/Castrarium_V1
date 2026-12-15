@@ -59,13 +59,26 @@ type SearchResult struct {
 	Popularity   float64   `json:"popularity,omitempty"`   // movie, tv, person
 }
 
+// TMDBAttributionNotice is the exact text TMDB's API Terms of Use (section 3, "Attribution",
+// https://www.themoviedb.org/api-terms-of-use, last updated 2023-10-20) require Castrarium to
+// display prominently wherever TMDB-sourced data appears -- a usage-terms obligation on using
+// their API/data, entirely separate from the GPL-3.0/MIT code-attribution ledger in
+// THIRD_PARTY_LICENSES/. See /NOTICE.md's "Data and API attribution obligations" section for the
+// full requirement (TMDB also requires displaying their logo, which this backend cannot satisfy
+// on its own -- there is no UI yet to render it in; see issue #20).
+const TMDBAttributionNotice = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
+
 // SearchResponse is the envelope every search path (the four id/year providers and the plain-text
-// fallback) returns, matching upstream's {page, totalPages, totalResults, results} shape.
+// fallback) returns, matching upstream's {page, totalPages, totalResults, results} shape, plus
+// Attribution (Castrarium's own addition, not present upstream) carrying TMDBAttributionNotice so
+// any consumer of this response -- today nothing, eventually a UI -- has the required notice
+// available right alongside the TMDB data it applies to.
 type SearchResponse struct {
 	Page         int            `json:"page"`
 	TotalPages   int            `json:"totalPages"`
 	TotalResults int            `json:"totalResults"`
 	Results      []SearchResult `json:"results"`
+	Attribution  string         `json:"attribution"`
 }
 
 // TMDBClient talks to TMDB's v3 API using Castrarium's own API key.
@@ -163,6 +176,7 @@ func (r tmdbSearchRaw) toResponse(forcedMediaType MediaType) *SearchResponse {
 		TotalPages:   r.TotalPages,
 		TotalResults: r.TotalResults,
 		Results:      results,
+		Attribution:  TMDBAttributionNotice,
 	}
 }
 
@@ -323,5 +337,5 @@ func (c *TMDBClient) FindByExternalID(ctx context.Context, externalID, source, l
 		results = append(results, r.toSearchResult(MediaTypePerson))
 	}
 
-	return &SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results}, nil
+	return &SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results, Attribution: TMDBAttributionNotice}, nil
 }

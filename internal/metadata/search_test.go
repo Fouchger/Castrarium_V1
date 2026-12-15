@@ -156,6 +156,39 @@ func TestSearch_YearProvider_StripsSubstringAndSearchesBoth(t *testing.T) {
 	}
 }
 
+func TestSearch_EveryResponsePathCarriesTMDBAttribution(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/search/multi":
+			_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":0,"results":[]}`))
+		case "/movie/1":
+			_, _ = w.Write([]byte(`{"id":1,"title":"X"}`))
+		case "/tv/1", "/person/1":
+			w.WriteHeader(http.StatusNotFound)
+		case "/find/tt1":
+			_, _ = w.Write([]byte(`{"movie_results":[],"tv_results":[],"person_results":[]}`))
+		case "/search/movie", "/search/tv":
+			_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":0,"results":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
+	queries := []string{"plain text query", "tmdb:1", "imdb:tt1", "year:1999 title"}
+	for _, q := range queries {
+		resp, err := Search(context.Background(), client, q, 1, "")
+		if err != nil {
+			t.Fatalf("Search(%q) returned error: %v", q, err)
+		}
+		if resp.Attribution != TMDBAttributionNotice {
+			t.Errorf("Search(%q) response Attribution = %q, want %q", q, resp.Attribution, TMDBAttributionNotice)
+		}
+	}
+}
+
 func TestSearch_ProviderPrecedence_TMDBBeforeOthers(t *testing.T) {
 	// A query that could arguably match more than one pattern -- tmdb: must win since it's
 	// checked first, matching upstream's push order.

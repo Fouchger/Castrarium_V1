@@ -38,6 +38,50 @@ release, depending on the version deployed — pin and verify before relying on 
 redistributed build). These are used as unmodified upstream dependencies/services, not ported
 from.
 
+## Data and API attribution obligations (separate from code licensing)
+
+Using a third party's hosted API/data under its own terms of use is a different obligation from
+porting its source code — it applies to Castrarium whether or not any code was ever ported from
+that provider, and it attaches to data/API usage, not to a GPL-3.0/MIT derivative-work question.
+Track these here, distinct from the ported-code ledger in `THIRD_PARTY_LICENSES/`.
+
+### The Movie Database (TMDB)
+
+Castrarium's `internal/metadata` package calls [TMDB's v3 API](https://www.themoviedb.org/documentation/api)
+for search (see [issue #19](https://github.com/Fouchger/Castrarium/issues/19)) using Castrarium's
+own registered API key (`CASTRARIUM_TMDB_API_KEY`), never TMDB content bundled or redistributed —
+this is a live API-usage relationship, governed by
+[TMDB's API Terms of Use](https://www.themoviedb.org/api-terms-of-use) (Section 3, "Attribution";
+agreement last updated 2023-10-20), not a code-porting one.
+
+That section requires, verbatim:
+
+> This [website, program, service, application, product] uses TMDB and the TMDB APIs but is not
+> endorsed, certified, or otherwise approved by TMDB.
+
+(The bracketed placeholder is filled with the describing noun — Castrarium uses "product".)
+
+placed **prominently in or on the application**, plus:
+
+> You must use the TMDB logo to identify Your use of TMDB, the TMDB APIs, or TMDB Content.
+
+with the logo kept less prominent than Castrarium's own mark and never implying TMDB's
+endorsement. Official logo files (5 SVG variants) and brand colors are published at
+[themoviedb.org/about/logos-attribution](https://www.themoviedb.org/about/logos-attribution).
+
+**Current status (tracked in [issue #20](https://github.com/Fouchger/Castrarium/issues/20)):**
+Castrarium has no user-facing UI yet (`web/` is a placeholder) — so "prominently in or on the
+application" cannot yet be satisfied in the only sense that matters, something a user actually
+sees. What exists today is backend-only: the exact required notice text is a Go constant,
+`metadata.TMDBAttributionNotice`, and is included as the `attribution` field on every
+`GET /search` response (`internal/metadata/tmdb.go`, `internal/metadata/search.go`), so the data
+and the notice that must accompany it travel together from the first API consumer onward. The
+TMDB logo requirement is **not yet satisfied at all** — it needs an actual rendered surface to
+display a logo in, which doesn't exist yet. Issue #20 stays open (not closed by this work) until
+a UI exists that renders this notice and the TMDB logo somewhere a user actually sees, per the
+terms above. Any future metadata provider with its own attribution terms (e.g. TheTVDB,
+MusicBrainz) should get its own subsection here, following this same pattern, when it's added.
+
 ## Keeping this notice current
 
 Every time code is ported or adapted from one of the GPL-3.0/MIT projects above into a Castrarium
