@@ -101,14 +101,18 @@ jobs:
       - name: derive image tags
         id: tags
         run: |
-          tags="ghcr.io/${{ github.repository }}:${{ github.sha }}"
+          # Docker/GHCR image names must be lowercase -- github.repository ("Fouchger/Castrarium")
+          # is not, so it must be lowercased before use in a tag (this broke the very first
+          # push-triggered run: "repository name must be lowercase").
+          repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          tags="ghcr.io/$repo:${{ github.sha }}"
           if [ "${{ github.ref }}" = "refs/heads/dev" ]; then
-            tags="$tags,ghcr.io/${{ github.repository }}:dev"
+            tags="$tags,ghcr.io/$repo:dev"
           elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            tags="$tags,ghcr.io/${{ github.repository }}:latest"
+            tags="$tags,ghcr.io/$repo:latest"
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             version="${{ github.ref_name }}"
-            tags="$tags,ghcr.io/${{ github.repository }}:${version#v}"
+            tags="$tags,ghcr.io/$repo:${version#v}"
           fi
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
