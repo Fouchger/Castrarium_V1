@@ -39,11 +39,11 @@ var ErrInvalidCredentials = errors.New("invalid email or password")
 // lookup), so, like ErrInvalidCredentials, it cannot be used to enumerate accounts.
 var ErrTooManyAttempts = errors.New("too many login attempts, try again later")
 
-// Service is Castrarium's login/session logic (local, and now Plex SSO). It does not create
-// *local* accounts -- that's a separate concern (admin user management, #29, Admin milestone),
-// not yet built. Until it is, test fixtures and any manual setup create local users directly via
-// db.UserRepository.CreateLocalUser, using HashPassword for the password. Plex accounts, in
-// contrast, bootstrap themselves -- see LoginWithPlex.
+// Service is Castrarium's login/session logic (local, Plex SSO, Jellyfin SSO) and, since #29,
+// admin-managed account lifecycle (create/edit/delete/import -- see user_management.go). Plex
+// and Jellyfin SSO accounts bootstrap/auto-create themselves on first login instead -- see
+// LoginWithPlex/LoginWithJellyfin -- #29's CreateUser is specifically for local accounts an
+// admin provisions ahead of time.
 type Service struct {
 	users    *db.UserRepository
 	sessions *cache.SessionStore

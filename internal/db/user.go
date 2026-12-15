@@ -37,6 +37,7 @@ const (
 type User struct {
 	ID                     int64      `json:"id"`
 	Email                  string     `json:"email"`
+	Username               *string    `json:"username,omitempty"`
 	PasswordHash           *string    `json:"-"`
 	UserType               UserType   `json:"userType"`
 	Permissions            int64      `json:"permissions"`
@@ -76,7 +77,7 @@ func (r *UserRepository) CreateLocalUser(ctx context.Context, email, passwordHas
 	const stmt = `
 		INSERT INTO users (email, password_hash, user_type, permissions)
 		VALUES ($1, $2, $3, 0)
-		RETURNING id, email, password_hash, user_type, permissions,
+		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		          reset_password_token, reset_password_expires_at, created_at, updated_at`
 
@@ -89,7 +90,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*User, e
 	email = normalizeEmail(email)
 
 	const stmt = `
-		SELECT id, email, password_hash, user_type, permissions,
+		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
@@ -102,7 +103,7 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*User, e
 // GetByID looks up a user by id. Returns ErrUserNotFound if none matches.
 func (r *UserRepository) GetByID(ctx context.Context, id int64) (*User, error) {
 	const stmt = `
-		SELECT id, email, password_hash, user_type, permissions,
+		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
@@ -115,7 +116,7 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (*User, error) {
 // GetByPlexID looks up a user by Plex account id. Returns ErrUserNotFound if none matches.
 func (r *UserRepository) GetByPlexID(ctx context.Context, plexID string) (*User, error) {
 	const stmt = `
-		SELECT id, email, password_hash, user_type, permissions,
+		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
@@ -142,7 +143,7 @@ func (r *UserRepository) CreatePlexUser(ctx context.Context, email, plexID, plex
 	const stmt = `
 		INSERT INTO users (email, user_type, permissions, plex_id, plex_token)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, email, password_hash, user_type, permissions,
+		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		          reset_password_token, reset_password_expires_at, created_at, updated_at`
 
@@ -168,7 +169,7 @@ func (r *UserRepository) UpdatePlexToken(ctx context.Context, id int64, plexID, 
 // none matches.
 func (r *UserRepository) GetByJellyfinUserID(ctx context.Context, jellyfinUserID string) (*User, error) {
 	const stmt = `
-		SELECT id, email, password_hash, user_type, permissions,
+		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
@@ -188,7 +189,7 @@ func (r *UserRepository) CreateJellyfinUser(ctx context.Context, email, jellyfin
 		INSERT INTO users (email, password_hash, user_type, permissions,
 		                    jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, email, password_hash, user_type, permissions,
+		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		          reset_password_token, reset_password_expires_at, created_at, updated_at`
 
@@ -231,7 +232,7 @@ func (r *UserRepository) SetPasswordResetToken(ctx context.Context, id int64, to
 // caller, matching upstream's "don't reveal which case" pattern already used for login.
 func (r *UserRepository) GetByPasswordResetToken(ctx context.Context, token string) (*User, error) {
 	const stmt = `
-		SELECT id, email, password_hash, user_type, permissions,
+		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		       reset_password_token, reset_password_expires_at, created_at, updated_at
 		FROM users
@@ -260,10 +261,90 @@ func (r *UserRepository) CompletePasswordReset(ctx context.Context, id int64, ne
 	return nil
 }
 
+// UpdateUser sets username and permissions for id (#29, admin-managed accounts) and returns the
+// updated row. username may be nil to clear it. Callers (internal/auth) are responsible for every
+// authorization rule around who may set what -- this method applies whatever it's given.
+func (r *UserRepository) UpdateUser(ctx context.Context, id int64, username *string, permissions int64) (*User, error) {
+	const stmt = `
+		UPDATE users
+		SET username = $2, permissions = $3, updated_at = now()
+		WHERE id = $1
+		RETURNING id, email, username, password_hash, user_type, permissions,
+		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		          reset_password_token, reset_password_expires_at, created_at, updated_at`
+
+	row := r.pool.QueryRow(ctx, stmt, id, username, permissions)
+	return scanUser(row)
+}
+
+// DeleteUser removes id's row entirely (#29). Returns ErrUserNotFound if no row matched. Castrarium
+// has no media-request domain yet to cascade-delete from, unlike upstream's DELETE /user/:id --
+// revisit once that domain exists (see internal/auth's doc comment on this).
+func (r *UserRepository) DeleteUser(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("deleting user: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
+// GetByIDs looks up every user whose id is in ids, in no particular order. Used by bulk
+// permission updates (#29); an id with no matching row is silently omitted, not an error.
+func (r *UserRepository) GetByIDs(ctx context.Context, ids []int64) ([]*User, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	const stmt = `
+		SELECT id, email, username, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		FROM users
+		WHERE id = ANY($1)`
+
+	rows, err := r.pool.Query(ctx, stmt, ids)
+	if err != nil {
+		return nil, fmt.Errorf("querying users by id: %w", err)
+	}
+	defer rows.Close()
+
+	var users []*User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading users by id: %w", err)
+	}
+	return users, nil
+}
+
+// PromoteLocalUserToPlex converts a local-auth account that Plex import (#29) separately matched
+// by email into a Plex-linked one -- matches upstream's "if user.userType === LOCAL, promote it"
+// import behavior. The existing password_hash is left untouched, so the account can still fall
+// back to local login, matching upstream leaving other fields alone too.
+func (r *UserRepository) PromoteLocalUserToPlex(ctx context.Context, id int64, plexID string) error {
+	const stmt = `UPDATE users SET user_type = $2, plex_id = $3, updated_at = now() WHERE id = $1`
+	tag, err := r.pool.Exec(ctx, stmt, id, UserTypePlex, plexID)
+	if err != nil {
+		return fmt.Errorf("promoting user to plex: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
 func scanUser(row pgx.Row) (*User, error) {
 	var u User
 	err := row.Scan(
-		&u.ID, &u.Email, &u.PasswordHash, &u.UserType, &u.Permissions,
+		&u.ID, &u.Email, &u.Username, &u.PasswordHash, &u.UserType, &u.Permissions,
 		&u.PlexID, &u.PlexToken, &u.JellyfinUserID, &u.JellyfinDeviceID, &u.JellyfinAuthToken,
 		&u.ResetPasswordToken, &u.ResetPasswordExpiresAt, &u.CreatedAt, &u.UpdatedAt,
 	)
