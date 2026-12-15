@@ -10,28 +10,58 @@ from theirs.
 `docker-compose.dev.yml` is a **separate, local-dev-only** file: just Postgres + Redis, for
 `go run ./cmd/castrarium` against while developing. Don't confuse the two.
 
+## Requirements
+
+**📱 Supported systems**
+- Linux — anything Docker's own install script supports: Ubuntu, Debian, Fedora,
+  RHEL/CentOS/Rocky, and others, including Raspberry Pi/arm64. This is the primary target.
+- Windows or macOS with [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+  installed — see the Windows block further down; macOS works the same way via Desktop, just
+  substitute its shell equivalents.
+
+**⚡ Prerequisites**
+- Nothing beyond Docker itself — `install.sh` below checks for it (and the Compose plugin) and
+  offers to install it via Docker's own official script if missing.
+- A [TMDB API key](https://www.themoviedb.org/settings/api) (free), and your own already-running
+  Radarr and/or Sonarr instance(s) to actually fulfill requests against.
+- A Plex account, or a Jellyfin server you're an administrator on — one of these is required to
+  create the first (admin) account; see "First run" below.
+
+**🚨 Limitations (v0.1.0)**
+- No self-serve local sign-up — see "First run" below.
+- Indexers, Downloaders, Movies, TV Series, Music, and Subtitles milestones are not part of this
+  release — see the root [`README.md`](../../README.md)'s feature table and
+  [`CHANGELOG.md`](../../CHANGELOG.md).
+
 ## Running the production profile
 
-You don't need a full clone of this repository to run Castrarium — just this directory's two
-files. Pick one:
+You don't need a full clone of this repository to run Castrarium.
 
-```powershell
-# Option A: clone (if you want the rest of the repo too)
-git clone https://github.com/Fouchger/Castrarium.git
-cd Castrarium/deploy/docker
+### Linux (recommended — one command)
 
-# Option B: just the two files you actually need, no clone
-mkdir castrarium; cd castrarium
-curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
-curl -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
+```bash
+mkdir castrarium && cd castrarium
+curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh | bash
 ```
 
-Then, either way:
+`install.sh` checks for Docker + Compose, offers to install them (needs root for that step only —
+re-run with `sudo` if it says so), fetches `docker-compose.yml` and `.env.example` if they aren't
+already present, creates `.env` from the example on first run, and stops there so you can fill in
+real values before anything starts. Re-run it after editing `.env` (or just run
+`docker compose up -d` yourself) to actually start the stack. Safe to re-run any time — every step
+only acts on what's actually missing.
+
+### Windows (PowerShell, with Docker Desktop already installed)
 
 ```powershell
+mkdir castrarium; cd castrarium
+curl.exe -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
+curl.exe -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
 copy .env.example .env   # then edit .env with your real values — see the comments in that file
 docker compose up -d
 ```
+
+### Either way
 
 This pulls the published image (`ghcr.io/fouchger/castrarium`, see the `image:` line in
 `docker-compose.yml`) rather than building anything locally. Castrarium runs its own Postgres
