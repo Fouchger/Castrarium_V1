@@ -88,6 +88,12 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	tmdbClient := metadata.NewTMDBClient(cfg.TMDBAPIKey)
 	searchHandler := &api.SearchHandler{TMDB: tmdbClient}
 
+	userHandler := &api.UserHandler{
+		Auth:           authService,
+		PlexLogin:      authHandler.PlexLogin,
+		JellyfinServer: authHandler.JellyfinServer,
+	}
+
 	mux := http.NewServeMux()
 	health := &api.HealthChecker{DB: pool, Redis: redisClient}
 	mux.Handle("GET /healthz", health)
@@ -102,6 +108,16 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("POST /auth/logout", authHandler.Logout)
 	mux.HandleFunc("POST /auth/reset-password", authHandler.RequestPasswordReset)
 	mux.HandleFunc("POST /auth/reset-password/{token}", authHandler.CompletePasswordReset)
+
+	manageUsers := func(next http.HandlerFunc) http.HandlerFunc {
+		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageUsers))
+	}
+	mux.HandleFunc("POST /user", manageUsers(userHandler.Create))
+	mux.HandleFunc("PUT /user", manageUsers(userHandler.UpdateBulk))
+	mux.HandleFunc("PUT /user/{id}", manageUsers(userHandler.Update))
+	mux.HandleFunc("DELETE /user/{id}", manageUsers(userHandler.Delete))
+	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
+	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
 
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 

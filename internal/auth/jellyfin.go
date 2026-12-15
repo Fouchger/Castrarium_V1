@@ -3,7 +3,9 @@
 // Originally licensed under MIT. Ported/modified on 2026-12-15.
 // See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 //
-// Modifications: identifies itself to Jellyfin/Emby servers as "Castrarium", never "Seerr" --
+// Modifications (updated for #29, bulk user import): also ports getUsers() as GetUsers, needed to
+// list the configured server's accounts for import -- otherwise unchanged from #27's port.
+// Identifies itself to Jellyfin/Emby servers as "Castrarium", never "Seerr" --
 // the Authorization header's Client/Device fields, and the device id upstream calls "BOT_seerr",
 // are Castrarium's own identity, not copied verbatim from upstream. The exact four-way error
 // classification upstream makes on a failed login (InvalidCredentials/InvalidUrl/
@@ -316,4 +318,49 @@ func (c *JellyfinClient) CreateAPIToken(ctx context.Context, appName string) (st
 		}
 	}
 	return "", fmt.Errorf("no api key named %q found after creating it", appName)
+}
+
+// JellyfinServerUser is one account on the configured Jellyfin/Emby server, as returned by
+// GetUsers -- used by bulk user import (#29).
+type JellyfinServerUser struct {
+	ID              string
+	Name            string
+	IsAdministrator bool
+}
+
+// GetUsers lists every account on the configured Jellyfin/Emby server, using the client's own
+// stored admin credentials. GET /Users -- JSON (confirmed by reading server/api/jellyfin.ts's
+// own getUsers(), not assumed).
+func (c *JellyfinClient) GetUsers(ctx context.Context) ([]JellyfinServerUser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/Users", nil)
+	if err != nil {
+		return nil, fmt.Errorf("building request: %w", err)
+	}
+	req.Header.Set("Authorization", c.authorizationHeader())
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("listing jellyfin users: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("jellyfin server returned status %d listing users", resp.StatusCode)
+	}
+
+	var parsed []struct {
+		ID     string `json:"Id"`
+		Name   string `json:"Name"`
+		Policy struct {
+			IsAdministrator bool `json:"IsAdministrator"`
+		} `json:"Policy"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil, fmt.Errorf("decoding jellyfin user list: %w", err)
+	}
+
+	users := make([]JellyfinServerUser, len(parsed))
+	for i, u := range parsed {
+		users[i] = JellyfinServerUser{ID: u.ID, Name: u.Name, IsAdministrator: u.Policy.IsAdministrator}
+	}
+	return users, nil
 }

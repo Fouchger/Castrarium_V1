@@ -3,11 +3,12 @@
 // Originally licensed under MIT. Ported/modified on 2026-12-15.
 // See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
 //
-// Modifications: only the two calls Plex SSO login needs are ported (GetUser, CheckUserAccess);
-// watchlist-related methods in the same upstream file (a different base URL, unrelated to auth)
-// are out of scope. TypeScript class + axios client -> a Go struct using net/http, encoding/json
-// for the JSON endpoint and encoding/xml for the XML one (Plex's /api/* endpoints return XML,
-// confirmed by reading the upstream file -- not guessed).
+// Modifications: only the calls Plex SSO login (#26) and admin-managed account import (#29) need
+// are ported (GetUser, CheckUserAccess, GetUsersWithServerAccess -- the latter two share one
+// GET /api/users response, parsed once); watchlist-related methods in the same upstream file (a
+// different base URL, unrelated to auth) are out of scope. TypeScript class + axios client -> a
+// Go struct using net/http, encoding/json for the JSON endpoint and encoding/xml for the XML one
+// (Plex's /api/* endpoints return XML, confirmed by reading the upstream file -- not guessed).
 package auth
 
 import (
@@ -104,56 +105,94 @@ type plexUsersXML struct {
 }
 
 type plexUserXML struct {
-	ID      string          `xml:"id,attr"`
-	Servers []plexServerXML `xml:"Server"`
+	ID       string          `xml:"id,attr"`
+	Username string          `xml:"username,attr"`
+	Email    string          `xml:"email,attr"`
+	Thumb    string          `xml:"thumb,attr"`
+	Servers  []plexServerXML `xml:"Server"`
 }
 
 type plexServerXML struct {
 	MachineIdentifier string `xml:"machineIdentifier,attr"`
 }
 
-// CheckUserAccess reports whether the Plex account userID has sharing access to the server
-// identified by machineID, using the admin's own token (the client this method is called on).
-// Matches upstream exactly in one respect worth preserving: every failure (network error, bad
-// XML, no match) reports false, never an error -- "no access" is the fail-closed default.
-// GET /api/users -- XML, not JSON (verified by reading the upstream client, not assumed).
-func (c *PlexClient) CheckUserAccess(ctx context.Context, userID int, machineID string) bool {
+// PlexServerUser is one account sharing access to the admin's Plex server, as returned by
+// GetUsersWithServerAccess -- used by bulk user import (#29), where Castrarium needs every
+// shared account's identity, not just a single yes/no access check.
+type PlexServerUser struct {
+	ID       int
+	Email    string
+	Username string
+	Thumb    string
+}
+
+// GetUsersWithServerAccess lists every Plex account with sharing access to the server identified
+// by machineID, using the admin's own token (the client this method is called on).
+// GET /api/users -- XML, not JSON (verified by reading the upstream client, not assumed). Unlike
+// CheckUserAccess, this returns real errors rather than failing closed -- #29's bulk import needs
+// to distinguish "no users" from "couldn't reach plex.tv."
+func (c *PlexClient) GetUsersWithServerAccess(ctx context.Context, machineID string) ([]PlexServerUser, error) {
 	if machineID == "" {
-		return false
+		return nil, nil
 	}
 
 	req, err := c.newRequest(ctx, http.MethodGet, "/api/users", "")
 	if err != nil {
-		return false
+		return nil, err
 	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return false
+		return nil, fmt.Errorf("listing plex server users: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return false
+		return nil, fmt.Errorf("listing plex server users: plex.tv returned status %d", resp.StatusCode)
 	}
 
 	var body plexUsersXML
 	if err := xml.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return false
+		return nil, fmt.Errorf("listing plex server users: decoding response: %w", err)
 	}
 
-	want := strconv.Itoa(userID)
+	var users []PlexServerUser
 	for _, u := range body.Users {
-		if u.ID != want {
-			continue
-		}
+		hasAccess := false
 		for _, s := range u.Servers {
 			if s.MachineIdentifier == machineID {
-				return true
+				hasAccess = true
+				break
 			}
 		}
+		if !hasAccess {
+			continue
+		}
+
+		id, err := strconv.Atoi(u.ID)
+		if err != nil {
+			continue
+		}
+		users = append(users, PlexServerUser{ID: id, Email: u.Email, Username: u.Username, Thumb: u.Thumb})
 	}
 
+	return users, nil
+}
+
+// CheckUserAccess reports whether the Plex account userID has sharing access to the server
+// identified by machineID, using the admin's own token (the client this method is called on).
+// Matches upstream exactly in one respect worth preserving: every failure (network error, bad
+// XML, no match) reports false, never an error -- "no access" is the fail-closed default.
+func (c *PlexClient) CheckUserAccess(ctx context.Context, userID int, machineID string) bool {
+	users, err := c.GetUsersWithServerAccess(ctx, machineID)
+	if err != nil {
+		return false
+	}
+	for _, u := range users {
+		if u.ID == userID {
+			return true
+		}
+	}
 	return false
 }
 
