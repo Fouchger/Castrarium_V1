@@ -135,6 +135,20 @@ func (r *MediaRepository) UpdateMediaStatus(ctx context.Context, id int64, statu
 	return scanMedia(row)
 }
 
+// UpdateMediaStatusTrack sets only the standard or only the 4K status track for id, leaving the
+// other untouched -- for callers (e.g. #44) that only know about one track at a time and must
+// not clobber the other. Returns ErrMediaNotFound if id doesn't exist.
+func (r *MediaRepository) UpdateMediaStatusTrack(ctx context.Context, id int64, is4k bool, status MediaStatus) (*Media, error) {
+	var stmt string
+	if is4k {
+		stmt = `UPDATE media SET status_4k = $2, updated_at = now() WHERE id = $1 RETURNING ` + mediaColumns
+	} else {
+		stmt = `UPDATE media SET status = $2, updated_at = now() WHERE id = $1 RETURNING ` + mediaColumns
+	}
+	row := r.pool.QueryRow(ctx, stmt, id, status)
+	return scanMedia(row)
+}
+
 // UpdateMediaServiceLink sets the external-service linkage (#43) for either the standard or 4K
 // track of id, depending on is4k -- matching upstream's own is4k-branching update pattern
 // (resetServiceData/the service-id columns), rather than a single shared set of columns.

@@ -46,6 +46,12 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.TMDBAPIKey != "" {
 		t.Errorf("TMDBAPIKey default = %q, want empty -- must never default to a hardcoded key", cfg.TMDBAPIKey)
 	}
+	if cfg.RequestQuotaMovieLimit != 0 || cfg.RequestQuotaTVLimit != 0 {
+		t.Errorf("RequestQuota*Limit defaults = %d/%d, want 0/0 (unlimited)", cfg.RequestQuotaMovieLimit, cfg.RequestQuotaTVLimit)
+	}
+	if cfg.RequestQuotaMovieDays != 7 || cfg.RequestQuotaTVDays != 7 {
+		t.Errorf("RequestQuota*Days defaults = %d/%d, want 7/7", cfg.RequestQuotaMovieDays, cfg.RequestQuotaTVDays)
+	}
 }
 
 func TestLoad_EnvOverrides(t *testing.T) {
@@ -68,6 +74,10 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_SMTP_PASSWORD", "smtppass")
 	t.Setenv("CASTRARIUM_SMTP_FROM", "noreply@castrarium.example")
 	t.Setenv("CASTRARIUM_TMDB_API_KEY", "test-tmdb-key")
+	t.Setenv("CASTRARIUM_REQUEST_QUOTA_MOVIE_LIMIT", "5")
+	t.Setenv("CASTRARIUM_REQUEST_QUOTA_MOVIE_DAYS", "14")
+	t.Setenv("CASTRARIUM_REQUEST_QUOTA_TV_LIMIT", "3")
+	t.Setenv("CASTRARIUM_REQUEST_QUOTA_TV_DAYS", "30")
 
 	cfg, err := Load()
 	if err != nil {
@@ -129,6 +139,12 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if cfg.TMDBAPIKey != "test-tmdb-key" {
 		t.Errorf("TMDBAPIKey = %q, want test-tmdb-key", cfg.TMDBAPIKey)
+	}
+	if cfg.RequestQuotaMovieLimit != 5 || cfg.RequestQuotaMovieDays != 14 {
+		t.Errorf("RequestQuotaMovie = %d/%d days, want 5/14", cfg.RequestQuotaMovieLimit, cfg.RequestQuotaMovieDays)
+	}
+	if cfg.RequestQuotaTVLimit != 3 || cfg.RequestQuotaTVDays != 30 {
+		t.Errorf("RequestQuotaTV = %d/%d days, want 3/30", cfg.RequestQuotaTVLimit, cfg.RequestQuotaTVDays)
 	}
 }
 

@@ -55,6 +55,16 @@ type Config struct {
 	// defaults to Seerr's embedded key -- see internal/metadata/tmdb.go's doc comment for why.
 	// Empty means search (#19) will fail at call time; there is no startup validation yet.
 	TMDBAPIKey string
+
+	// RequestQuotaMovieLimit/RequestQuotaDays and the TV equivalents configure #44's per-user
+	// request quota -- 0 limit means unlimited. A stopgap env-var setting, like
+	// SSOAutoCreateAccounts above, until #49's real settings subsystem exists; upstream makes
+	// this a per-user, admin-editable value (UserSettings), which this instance-wide default
+	// does not yet replicate.
+	RequestQuotaMovieLimit int
+	RequestQuotaMovieDays  int
+	RequestQuotaTVLimit    int
+	RequestQuotaTVDays     int
 }
 
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
@@ -123,6 +133,30 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.DefaultSSOPermissions = defaultPermissions
+
+	requestQuotaMovieLimit, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_MOVIE_LIMIT", 0)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RequestQuotaMovieLimit = requestQuotaMovieLimit
+
+	requestQuotaMovieDays, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_MOVIE_DAYS", 7)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RequestQuotaMovieDays = requestQuotaMovieDays
+
+	requestQuotaTVLimit, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_TV_LIMIT", 0)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RequestQuotaTVLimit = requestQuotaTVLimit
+
+	requestQuotaTVDays, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_TV_DAYS", 7)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RequestQuotaTVDays = requestQuotaTVDays
 
 	return cfg, nil
 }

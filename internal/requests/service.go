@@ -1,0 +1,175 @@
+// Ported from seerr-team/seerr (https://github.com/seerr-team/seerr), file
+// server/entity/MediaRequest.ts (its request()/createRequest() static method), commit
+// a60e1da63d94d28c417141ce49eeb25faaaf4b5a. Originally licensed under MIT.
+// Ported/modified on 2026-12-15. See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// Modifications: upstream's override-rules system (server/lib/overrideRules.ts,
+// server/entity/OverrideRule.ts) is not ported -- it is not tracked as its own Castrarium issue
+// yet; a request here always resolves to the configured default server for its media
+// type/4k-track unless the requester has RequestAdvanced and supplies an explicit override. The
+// per-user, per-media-type quota (upstream: UserSettings.movieQuotaLimit/movieQuotaDays, admin-
+// editable per user) is simplified to one instance-wide default (internal/config,
+// RequestQuota*) -- #49 (Settings subsystem) may later make this per-user. isAutoRequest/
+// AUTO_REQUEST-triggered requests (e.g. from a watchlist) are out of scope -- this package only
+// handles a user directly asking for something.
+package requests
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediaservers"
+	"github.com/Fouchger/Castrarium/internal/metadata"
+)
+
+// ErrPermissionDenied is returned when the requester lacks the permission for the request type
+// (movie/TV, standard/4K) they're attempting.
+var ErrPermissionDenied = errors.New("you do not have permission to make this request")
+
+// ErrQuotaExceeded is returned when the requester has hit their rolling-window request quota
+// and lacks ManageRequests (which bypasses quota, matching upstream).
+var ErrQuotaExceeded = errors.New("request quota exceeded")
+
+// ErrDuplicateRequest is returned for a movie (or, for TV, every requested season) that already
+// has a non-declined, non-completed request.
+var ErrDuplicateRequest = errors.New("a request for this media already exists")
+
+// ErrNoSeasonsAvailable is returned when every requested TV season is already requested or
+// available, leaving nothing new to request.
+var ErrNoSeasonsAvailable = errors.New("no seasons available to request")
+
+// ErrMediaBlocklisted is returned when the target media's relevant status track is already
+// MediaStatusBlocklisted.
+var ErrMediaBlocklisted = errors.New("this media is blocklisted")
+
+// ErrNoServerConfigured is returned when no server (explicit override or default) is configured
+// for the request's media type/4k track.
+var ErrNoServerConfigured = errors.New("no radarr/sonarr server is configured for this request")
+
+// QuotaConfig is the instance-wide default request quota -- see this file's own doc comment for
+// why it isn't per-user yet. A zero Limit means unlimited.
+type QuotaConfig struct {
+	MovieLimit int
+	MovieDays  int
+	TVLimit    int
+	TVDays     int
+}
+
+// Service implements #44's request workflow: create (movie/TV), approve, decline, list.
+type Service struct {
+	media   *db.MediaRepository
+	reqs    *db.RequestRepository
+	servers *db.MediaServerRepository
+	tmdb    *metadata.TMDBClient
+	quota   QuotaConfig
+}
+
+// NewService builds a Service.
+func NewService(media *db.MediaRepository, reqs *db.RequestRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig) *Service {
+	return &Service{media: media, reqs: reqs, servers: servers, tmdb: tmdb, quota: quota}
+}
+
+func canRequestMovie(permissions int64, is4k bool) bool {
+	if is4k {
+		return auth.HasAny(permissions, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionManageRequests)
+	}
+	return auth.HasAny(permissions, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionManageRequests)
+}
+
+func canRequestTV(permissions int64, is4k bool) bool {
+	if is4k {
+		return auth.HasAny(permissions, auth.PermissionRequest4K, auth.PermissionRequest4KTV, auth.PermissionManageRequests)
+	}
+	return auth.HasAny(permissions, auth.PermissionRequest, auth.PermissionRequestTV, auth.PermissionManageRequests)
+}
+
+func canAutoApproveMovie(permissions int64, is4k bool) bool {
+	if is4k {
+		return auth.HasAny(permissions, auth.PermissionAutoApprove4K, auth.PermissionAutoApprove4KMovie, auth.PermissionManageRequests)
+	}
+	return auth.HasAny(permissions, auth.PermissionAutoApprove, auth.PermissionAutoApproveMovie, auth.PermissionManageRequests)
+}
+
+func canAutoApproveTV(permissions int64, is4k bool) bool {
+	if is4k {
+		return auth.HasAny(permissions, auth.PermissionAutoApprove4K, auth.PermissionAutoApprove4KTV, auth.PermissionManageRequests)
+	}
+	return auth.HasAny(permissions, auth.PermissionAutoApprove, auth.PermissionAutoApproveTV, auth.PermissionManageRequests)
+}
+
+// checkQuota enforces limit requests per days-long rolling window, unless limit is 0
+// (unlimited) or the requester can bypass quota (ManageRequests).
+func (s *Service) checkQuota(ctx context.Context, requesterID int64, permissions int64, mediaType db.MediaType, limit, days int) error {
+	if limit <= 0 || auth.HasAny(permissions, auth.PermissionManageRequests) {
+		return nil
+	}
+	since := time.Now().AddDate(0, 0, -days)
+	count, err := s.reqs.CountRecentRequestsByUser(ctx, requesterID, mediaType, since)
+	if err != nil {
+		return fmt.Errorf("checking request quota: %w", err)
+	}
+	if count >= limit {
+		return ErrQuotaExceeded
+	}
+	return nil
+}
+
+// findOrCreateMedia looks up an existing Media row for tmdbID/mediaType, or creates one with
+// PENDING status on whichever track (standard/4K) this request targets -- matching upstream's
+// "move UNKNOWN/DELETED to PENDING on the relevant track" behavior either way.
+func (s *Service) findOrCreateMedia(ctx context.Context, mediaType db.MediaType, tmdbID int64, tvdbID *int64, is4k bool) (*db.Media, error) {
+	media, err := s.media.GetMediaByTMDBID(ctx, tmdbID, mediaType)
+	if errors.Is(err, db.ErrMediaNotFound) {
+		status, status4k := db.MediaStatusUnknown, db.MediaStatusUnknown
+		if is4k {
+			status4k = db.MediaStatusPending
+		} else {
+			status = db.MediaStatusPending
+		}
+		return s.media.CreateMedia(ctx, mediaType, tmdbID, tvdbID, status, status4k)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("looking up media: %w", err)
+	}
+
+	track := media.Status
+	if is4k {
+		track = media.Status4K
+	}
+	if track == db.MediaStatusUnknown || track == db.MediaStatusDeleted {
+		media, err = s.media.UpdateMediaStatusTrack(ctx, media.ID, is4k, db.MediaStatusPending)
+		if err != nil {
+			return nil, fmt.Errorf("updating media status: %w", err)
+		}
+	}
+	return media, nil
+}
+
+func mediaStatusTrack(media *db.Media, is4k bool) db.MediaStatus {
+	if is4k {
+		return media.Status4K
+	}
+	return media.Status
+}
+
+// radarrClientFor builds a mediaservers.RadarrClient for server.
+func radarrClientFor(server *db.RadarrServer) *mediaservers.RadarrClient {
+	cfg := mediaservers.ServerConfig{Hostname: server.Hostname, Port: server.Port, UseSSL: server.UseSSL, APIKey: server.APIKey}
+	if server.URLBase != nil {
+		cfg.URLBase = *server.URLBase
+	}
+	return mediaservers.NewRadarrClient(cfg.BaseURL(), server.APIKey)
+}
+
+// sonarrClientFor builds a mediaservers.SonarrClient for server.
+func sonarrClientFor(server *db.SonarrServer) *mediaservers.SonarrClient {
+	cfg := mediaservers.ServerConfig{Hostname: server.Hostname, Port: server.Port, UseSSL: server.UseSSL, APIKey: server.APIKey}
+	if server.URLBase != nil {
+		cfg.URLBase = *server.URLBase
+	}
+	return mediaservers.NewSonarrClient(cfg.BaseURL(), server.APIKey)
+}
