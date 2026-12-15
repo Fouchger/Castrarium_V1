@@ -46,7 +46,13 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, sessionID, err := h.Auth.Login(r.Context(), req.Email, req.Password)
+	user, sessionID, err := h.Auth.Login(r.Context(), req.Email, req.Password, clientIP(r))
+	if errors.Is(err, auth.ErrTooManyAttempts) {
+		// Same generic message, same status, regardless of whether req.Email exists -- the
+		// rate limiter itself never checks that, so there's nothing to leak here either.
+		writeJSONError(w, http.StatusTooManyRequests, "too many login attempts, try again later")
+		return
+	}
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		writeJSONError(w, http.StatusUnauthorized, "invalid email or password")
 		return

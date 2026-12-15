@@ -33,6 +33,12 @@ const BcryptCost = 12
 // Deliberately the same error in every case -- callers must not tell an attacker which one it was.
 var ErrInvalidCredentials = errors.New("invalid email or password")
 
+// ErrTooManyAttempts is returned when a login is blocked by rate limiting (#21) -- either the
+// account or the source IP has too many recent failed attempts. Returned identically whether or
+// not the account exists (the rate limiter keys on the email string supplied, not on a DB
+// lookup), so, like ErrInvalidCredentials, it cannot be used to enumerate accounts.
+var ErrTooManyAttempts = errors.New("too many login attempts, try again later")
+
 // Service is Castrarium's login/session logic (local, and now Plex SSO). It does not create
 // *local* accounts -- that's a separate concern (admin user management, #29, Admin milestone),
 // not yet built. Until it is, test fixtures and any manual setup create local users directly via
@@ -50,6 +56,10 @@ type Service struct {
 	// appURL, if set, is used to build a clickable password-reset link; otherwise the email
 	// contains the raw token instead of a link (still functional, just less convenient).
 	appURL string
+	// loginLimiter, if set, rate-limits local Login attempts (#21). Nil (the zero value, and
+	// what every test that doesn't care about rate limiting gets by not passing the option)
+	// disables rate limiting entirely rather than requiring every caller to wire one up.
+	loginLimiter *cache.LoginRateLimiter
 }
 
 // Option configures a Service at construction. See WithPlexBaseURL, WithEmailSender, WithAppURL.
@@ -69,6 +79,14 @@ func WithEmailSender(sender notifications.EmailSender) Option {
 // WithAppURL sets the base URL used to build password-reset links.
 func WithAppURL(url string) Option {
 	return func(s *Service) { s.appURL = url }
+}
+
+// WithLoginRateLimiter enables login rate-limiting/lockout (#21) using limiter. Without this
+// option, Login never rate-limits -- production wiring (internal/app) should always pass one;
+// most tests intentionally don't, so a login failure in a test can't accidentally trip a lockout
+// that then fails an unrelated later test sharing the same Redis instance.
+func WithLoginRateLimiter(limiter *cache.LoginRateLimiter) Option {
+	return func(s *Service) { s.loginLimiter = limiter }
 }
 
 // NewService builds an auth Service. Without WithEmailSender, password-reset emails are logged
@@ -103,22 +121,41 @@ func HashPassword(password string) (string, error) {
 
 // Login verifies email+password against a local-auth user and starts a session. Returns
 // ErrInvalidCredentials for any failure reason (unknown email, wrong password, non-local
-// account) -- never anything more specific.
-func (s *Service) Login(ctx context.Context, email, password string) (*db.User, string, error) {
+// account) -- never anything more specific -- or ErrTooManyAttempts if rate limiting (#21) has
+// locked out this account or source IP. ip is the caller's source IP, used only for rate
+// limiting; pass "" if the caller has no meaningful one (e.g. an internal call) -- rate limiting
+// then applies only the per-account threshold, never the per-IP one, for that call.
+func (s *Service) Login(ctx context.Context, email, password, ip string) (*db.User, string, error) {
+	if s.loginLimiter != nil {
+		locked, err := s.loginLimiter.IsLocked(ctx, email, ip)
+		if err != nil {
+			return nil, "", fmt.Errorf("checking login rate limit: %w", err)
+		}
+		if locked {
+			return nil, "", ErrTooManyAttempts
+		}
+	}
+
 	user, err := s.users.GetByEmail(ctx, email)
 	if errors.Is(err, db.ErrUserNotFound) {
-		return nil, "", ErrInvalidCredentials
+		return nil, "", s.failLogin(ctx, email, ip)
 	}
 	if err != nil {
 		return nil, "", fmt.Errorf("looking up user: %w", err)
 	}
 
 	if user.UserType != db.UserTypeLocal || user.PasswordHash == nil {
-		return nil, "", ErrInvalidCredentials
+		return nil, "", s.failLogin(ctx, email, ip)
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(*user.PasswordHash), []byte(password)); err != nil {
-		return nil, "", ErrInvalidCredentials
+		return nil, "", s.failLogin(ctx, email, ip)
+	}
+
+	if s.loginLimiter != nil {
+		if err := s.loginLimiter.Reset(ctx, email, ip); err != nil {
+			return nil, "", fmt.Errorf("resetting login rate limit: %w", err)
+		}
 	}
 
 	sessionID, err := s.sessions.Create(ctx, user.ID)
@@ -127,6 +164,18 @@ func (s *Service) Login(ctx context.Context, email, password string) (*db.User, 
 	}
 
 	return user, sessionID, nil
+}
+
+// failLogin records a failed attempt against the rate limiter, if one is configured, and returns
+// the standard ErrInvalidCredentials -- a single place for every "this login attempt failed" exit
+// point in Login to do that bookkeeping identically.
+func (s *Service) failLogin(ctx context.Context, email, ip string) error {
+	if s.loginLimiter != nil {
+		if err := s.loginLimiter.RecordFailure(ctx, email, ip); err != nil {
+			return fmt.Errorf("recording login failure: %w", err)
+		}
+	}
+	return ErrInvalidCredentials
 }
 
 // Logout ends sessionID. Ending an already-expired or unknown session is a no-op, not an error.

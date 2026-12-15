@@ -93,10 +93,10 @@ func TestPasswordReset_FullFlow(t *testing.T) {
 	}
 
 	// Old password no longer works, new one does.
-	if _, _, err := svc.Login(ctx, email, "old-password-123"); !errors.Is(err, auth.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(ctx, email, "old-password-123", "127.0.0.1"); !errors.Is(err, auth.ErrInvalidCredentials) {
 		t.Errorf("Login() with the old password = %v, want ErrInvalidCredentials", err)
 	}
-	if _, _, err := svc.Login(ctx, email, "new-password-456"); err != nil {
+	if _, _, err := svc.Login(ctx, email, "new-password-456", "127.0.0.1"); err != nil {
 		t.Errorf("Login() with the new password returned error: %v", err)
 	}
 

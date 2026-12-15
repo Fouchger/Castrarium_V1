@@ -68,11 +68,11 @@ func TestAuthService_LoginLogoutAuthenticate(t *testing.T) {
 		t.Fatalf("CreateLocalUser() returned error: %v", err)
 	}
 
-	if _, _, err := svc.Login(ctx, email, "wrong-password"); !errors.Is(err, auth.ErrInvalidCredentials) {
+	if _, _, err := svc.Login(ctx, email, "wrong-password", "127.0.0.1"); !errors.Is(err, auth.ErrInvalidCredentials) {
 		t.Fatalf("Login() with wrong password = %v, want ErrInvalidCredentials", err)
 	}
 
-	user, sessionID, err := svc.Login(ctx, email, "hunter22")
+	user, sessionID, err := svc.Login(ctx, email, "hunter22", "127.0.0.1")
 	if err != nil {
 		t.Fatalf("Login() returned error: %v", err)
 	}
