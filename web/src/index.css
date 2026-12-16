@@ -1,14 +1,70 @@
-:root {
-  --bg: #0f1216;
-  --bg-elevated: #171b21;
-  --border: #272c33;
-  --text: #e8eaed;
-  --text-dim: #9aa1ab;
-  --accent: #4f8cff;
-  --accent-hover: #6ea0ff;
-  --danger: #ff6b6b;
+/* Castrarium's actual brand identity (#87), not an invented placeholder theme: ported from the
+   design tokens already established and documented in the project's earlier (V2) prototype
+   (D:\Castrarium_dev\web\src\index.css at the time of porting) -- same accent/background/text
+   colors (#7C3AED / #0F1419 / #F5F2EC), spacing/radius/font scale, and button/focus-visible
+   primitives. That prototype's own *pages* are a different, earlier product concept and aren't
+   reused here -- only the brand identity itself, which belongs to this project regardless of
+   which concept it ends up shipping. */
+:root,
+[data-theme='dark'] {
+  --color-accent: #7c3aed;
+  --color-accent-strong: #6425d0;
+  --color-accent-contrast: #ffffff;
+
+  --color-bg: #0f1419;
+  --color-bg-raised: #161b22;
+  --color-fg: #f5f2ec;
+  --color-fg-muted: #9aa4b2;
+  --color-surface: #1a1f26;
+  --color-surface-hover: #222934;
+  --color-border: #2c333d;
+
+  --color-danger: #ff6369;
+  --color-danger-bg: #2c1316;
+  --color-danger-solid: #c22a30;
+
   color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+[data-theme='light'] {
+  --color-accent: #7c3aed;
+  --color-accent-strong: #6425d0;
+  --color-accent-contrast: #ffffff;
+
+  --color-bg: #ffffff;
+  --color-bg-raised: #ffffff;
+  --color-fg: #16181d;
+  --color-fg-muted: #5b6471;
+  --color-surface: #f5f5f7;
+  --color-surface-hover: #ebebef;
+  --color-border: #d6d6dc;
+
+  --color-danger: #c22a30;
+  --color-danger-bg: #fbe9ea;
+  --color-danger-solid: #c22a30;
+
+  color-scheme: light;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --header-bg: var(--color-accent);
+  --header-fg: #ffffff;
+  /* The logo mark itself is purple, so it washes out directly on the purple header -- it sits on
+     its own small dark chip instead (same treatment as the V2 reference). */
+  --logo-chip-bg: #0f1419;
 }
 
 * {
@@ -23,12 +79,13 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
 }
 
 a {
-  color: var(--accent);
+  color: var(--color-accent);
 }
 
 button {
@@ -38,6 +95,11 @@ button {
 
 input {
   font-family: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .app-shell {
@@ -51,15 +113,34 @@ input {
   align-items: center;
   gap: 1.5rem;
   padding: 0.75rem 1.5rem;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border);
+  background: var(--header-bg);
+  color: var(--header-fg);
 }
 
 .top-nav .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-weight: 700;
   font-size: 1.1rem;
-  color: var(--text);
+  color: var(--header-fg);
   text-decoration: none;
+}
+
+.top-nav .brand .logo-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--logo-chip-bg);
+  flex-shrink: 0;
+}
+
+.top-nav .brand .logo-chip img {
+  width: 18px;
+  height: 18px;
 }
 
 .top-nav .search-form {
@@ -76,7 +157,7 @@ input {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--text-dim);
+  color: var(--header-fg);
 }
 
 .main-content {
@@ -86,54 +167,61 @@ input {
 
 .text-input {
   padding: 0.55rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-fg);
   font-size: 0.95rem;
 }
 
-.text-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+.text-input:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .btn {
   padding: 0.55rem 1rem;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-fg);
   font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  background: var(--color-surface-hover);
 }
 
 .btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-contrast);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
 }
 
 .login-page {
   max-width: 24rem;
   margin: 4rem auto;
   padding: 2rem;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.login-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-4);
 }
 
 .login-page h1 {
@@ -152,7 +240,7 @@ input {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.85rem;
   margin: 1.25rem 0;
 }
@@ -162,7 +250,7 @@ input {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--border);
+  background: var(--color-border);
 }
 
 .sso-buttons {
@@ -172,13 +260,13 @@ input {
 }
 
 .error-text {
-  color: var(--danger);
+  color: var(--color-danger);
   font-size: 0.85rem;
   margin: 0;
 }
 
 .setup-hint {
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.85rem;
   margin: -0.5rem 0 1rem;
 }
@@ -190,9 +278,9 @@ input {
 }
 
 .result-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -202,17 +290,17 @@ input {
   width: 100%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
-  background: var(--bg);
+  background: var(--color-bg);
 }
 
 .result-card .poster-placeholder {
   width: 100%;
   aspect-ratio: 2 / 3;
-  background: var(--bg);
+  background: var(--color-bg);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.8rem;
   text-align: center;
   padding: 0.5rem;
@@ -230,7 +318,7 @@ input {
 
 .result-card .result-meta {
   font-size: 0.78rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   margin: 0;
   text-transform: capitalize;
 }
@@ -240,7 +328,7 @@ input {
   align-items: center;
   gap: 0.6rem;
   margin: 2rem 0 0.5rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.75rem;
 }
 
@@ -250,7 +338,7 @@ input {
 }
 
 .empty-state {
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   text-align: center;
   margin-top: 3rem;
 }

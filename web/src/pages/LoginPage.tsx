@@ -86,6 +86,9 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
+      <div className="login-logo">
+        <img src="/castrarium-logo.svg" alt="Castrarium" height={28} />
+      </div>
       <h1>{needsSetup ? 'Set up Castrarium' : 'Sign in to Castrarium'}</h1>
       {needsSetup && (
         <p className="setup-hint">
