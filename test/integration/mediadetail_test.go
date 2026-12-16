@@ -110,3 +110,32 @@ func TestMediaService_GetMediaByID_NotFound(t *testing.T) {
 		t.Fatalf("GetMediaByID() for a nonexistent id = %v, want db.ErrMediaNotFound", err)
 	}
 }
+
+func TestMediaService_GetMediaStatusBatch(t *testing.T) {
+	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	ctx := context.Background()
+
+	trackedMovie, untrackedMovie := uniqueTMDBID(), uniqueTMDBID()+1
+	trackedTV := uniqueTMDBID() + 2
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedMovie, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (movie) returned error: %v", err)
+	}
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeTV, trackedTV, nil, db.MediaStatusProcessing, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (tv) returned error: %v", err)
+	}
+
+	svc := media.NewService(nil, mediaRepo, reqRepo)
+	resp, err := svc.GetMediaStatusBatch(ctx, []int64{trackedMovie, untrackedMovie}, []int64{trackedTV})
+	if err != nil {
+		t.Fatalf("GetMediaStatusBatch() returned error: %v", err)
+	}
+	if got, want := resp.Movie[trackedMovie], db.MediaStatusAvailable; got != want {
+		t.Errorf("resp.Movie[trackedMovie] = %v, want %v", got, want)
+	}
+	if _, ok := resp.Movie[untrackedMovie]; ok {
+		t.Errorf("resp.Movie contains untrackedMovie, want it absent")
+	}
+	if got, want := resp.TV[trackedTV], db.MediaStatusProcessing; got != want {
+		t.Errorf("resp.TV[trackedTV] = %v, want %v", got, want)
+	}
+}

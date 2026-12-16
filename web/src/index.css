@@ -102,62 +102,116 @@ input {
   outline-offset: 2px;
 }
 
+/* Sidebar shell (replacing the earlier top-nav layout): matches Seerr's own real layout --
+   verified against its actual rendered UI, not guessed -- a permanent left sidebar for primary
+   navigation, a top bar for search + the user menu. */
 .app-shell {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 240px 1fr;
   min-height: 100%;
 }
 
-.top-nav {
+.sidebar {
+  background: var(--color-bg-raised);
+  border-right: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-3);
   display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  padding: 0.75rem 1.5rem;
-  background: var(--header-bg);
-  color: var(--header-fg);
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-.top-nav .brand {
+.sidebar .brand {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   font-weight: 700;
   font-size: 1.1rem;
-  color: var(--header-fg);
+  color: var(--color-fg);
   text-decoration: none;
+  padding: 0 var(--space-2);
 }
 
-.top-nav .brand .logo-chip {
+.sidebar .brand .logo-chip {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: var(--radius-sm);
-  background: var(--logo-chip-bg);
+  background: var(--color-accent);
   flex-shrink: 0;
 }
 
-.top-nav .brand .logo-chip img {
+.sidebar .brand .logo-chip img {
   width: 18px;
   height: 18px;
+  filter: brightness(0) invert(1);
 }
 
-.top-nav .search-form {
+.sidebar-nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sidebar-nav a,
+.sidebar-nav span {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg);
+  text-decoration: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.sidebar-nav a:hover {
+  background: var(--color-surface-hover);
+}
+
+.sidebar-nav a.active {
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+
+.sidebar-nav-disabled span {
+  color: var(--color-fg-muted);
+  cursor: not-allowed;
+  font-weight: 500;
+}
+
+.app-shell-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.top-bar .search-form {
   flex: 1;
   max-width: 32rem;
 }
 
-.top-nav .search-form input {
+.top-bar .search-form input {
   width: 100%;
 }
 
-.top-nav .user-menu {
+.top-bar .user-menu {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--header-fg);
+  color: var(--color-fg-muted);
 }
 
 .main-content {
@@ -286,6 +340,10 @@ input {
   flex-direction: column;
 }
 
+.result-card .poster-frame {
+  position: relative;
+}
+
 .result-card .poster {
   width: 100%;
   aspect-ratio: 2 / 3;
@@ -304,6 +362,45 @@ input {
   font-size: 0.8rem;
   text-align: center;
   padding: 0.5rem;
+}
+
+/* Per-card badges (#89): a media-type tag top-left, an availability status pill top-right --
+   matching Seerr's own real card treatment (verified against its live UI). */
+.media-type-badge {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  background: rgba(15, 20, 25, 0.75);
+  color: var(--color-fg);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm);
+}
+
+.status-badge {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  color: #fff;
+}
+
+.status-badge-available {
+  background: #1f8a4c;
+}
+
+.status-badge-partial {
+  background: #b8650a;
+}
+
+.status-badge-requested {
+  background: var(--color-accent);
 }
 
 .result-card .result-info {
@@ -341,4 +438,85 @@ input {
   color: var(--color-fg-muted);
   text-align: center;
   margin-top: 3rem;
+}
+
+/* Discover home (#89): a stack of horizontally-scrolling carousel rows, matching Seerr's own
+   actual rendered layout (verified directly against its live UI), not a vertical wall of grids. */
+.discover-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.discover-row h2 {
+  font-size: 1.2rem;
+  margin: 0 0 var(--space-3);
+}
+
+.carousel {
+  display: flex;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  scroll-snap-type: x proximity;
+}
+
+.carousel .result-card {
+  flex: 0 0 160px;
+  scroll-snap-align: start;
+}
+
+/* Genre/category tiles (#89): a row of distinctly-colored clickable tiles, matching Seerr's own
+   genre-browsing treatment -- Castrarium's own color cycle, not a copy of their specific hues. */
+.tile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 140px;
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-md);
+  color: #ffffff;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.tile:hover {
+  filter: brightness(1.1);
+}
+
+/* A fixed cycle of distinct, readable-on-white-text colors -- enough variety that adjacent tiles
+   are never the same color for a typical genre list (movie genres: ~19; the cycle repeats past
+   that, same as any fixed palette would). */
+.tile-color-0 { background: #7c3aed; }
+.tile-color-1 { background: #0f6a9e; }
+.tile-color-2 { background: #c22a30; }
+.tile-color-3 { background: #1f8a4c; }
+.tile-color-4 { background: #b8650a; }
+.tile-color-5 { background: #a01f7a; }
+.tile-color-6 { background: #2d5f8a; }
+.tile-color-7 { background: #6b7a1f; }
+.tile-color-8 { background: #8a3a1f; }
+.tile-color-9 { background: #4a3a8a; }
+
+/* Browse pages (/movies, /series, #89): a dedicated full grid with a sort control, matching
+   Seerr's own real "Movies"/"Series" pages. */
+.browse-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.browse-header h1 {
+  margin: 0;
 }

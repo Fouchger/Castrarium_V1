@@ -93,6 +93,28 @@ func (s *Service) GetTVShowDetail(ctx context.Context, tmdbID int, language stri
 	return resp, nil
 }
 
+// MediaStatusBatchResponse is the bulk status lookup #89's discover/search/browse cards use to
+// show an availability badge per poster without a request per card. An id Castrarium isn't
+// tracking yet is simply absent from its map, not an error.
+type MediaStatusBatchResponse struct {
+	Movie map[int64]db.MediaStatus `json:"movie"`
+	TV    map[int64]db.MediaStatus `json:"tv"`
+}
+
+// GetMediaStatusBatch looks up the tracked status of every id in movieIDs/tvIDs, in two queries
+// total regardless of how many ids are requested.
+func (s *Service) GetMediaStatusBatch(ctx context.Context, movieIDs, tvIDs []int64) (*MediaStatusBatchResponse, error) {
+	movies, err := s.media.GetMediaStatusBatch(ctx, db.MediaTypeMovie, movieIDs)
+	if err != nil {
+		return nil, fmt.Errorf("looking up movie status batch: %w", err)
+	}
+	tv, err := s.media.GetMediaStatusBatch(ctx, db.MediaTypeTV, tvIDs)
+	if err != nil {
+		return nil, fmt.Errorf("looking up tv status batch: %w", err)
+	}
+	return &MediaStatusBatchResponse{Movie: movies, TV: tv}, nil
+}
+
 // GetMediaByID returns Castrarium's own view of mediaID: its Media record plus request
 // history. Returns db.ErrMediaNotFound if mediaID doesn't exist.
 func (s *Service) GetMediaByID(ctx context.Context, mediaID int64) (*MediaView, error) {
