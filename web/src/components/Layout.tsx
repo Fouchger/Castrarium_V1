@@ -29,6 +29,9 @@ export function Layout() {
     <div className="app-shell">
       <nav className="top-nav">
         <Link to="/" className="brand">
+          <span className="logo-chip">
+            <img src="/favicon.svg" alt="" />
+          </span>
           Castrarium
         </Link>
         <form className="search-form" onSubmit={handleSearchSubmit}>
