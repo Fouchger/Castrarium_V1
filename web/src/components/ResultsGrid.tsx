@@ -16,12 +16,20 @@ function resultYear(result: SearchResult): string {
   return date ? date.slice(0, 4) : ''
 }
 
-/** The poster-grid rendering shared by search, discover, and (later) watchlist (#92) -- one
- * place for the card markup so all three stay visually consistent. No link yet: media detail
- * pages (#90) don't exist yet, so there's nowhere to link to. */
-export function ResultsGrid({ results }: { results: SearchResult[] }) {
+/** The poster-card rendering shared by search, discover, browse, and (later) watchlist (#92) --
+ * one place for the card markup so all four stay visually consistent. variant 'grid' (default)
+ * wraps in a responsive wall of cards (search/browse pages); 'carousel' wraps in a horizontally
+ * scrolling row (Seerr's own actual discover-home treatment -- verified against its live UI, not
+ * guessed). No link yet: media detail pages (#90) don't exist yet, so there's nowhere to link to. */
+export function ResultsGrid({
+  results,
+  variant = 'grid',
+}: {
+  results: SearchResult[]
+  variant?: 'grid' | 'carousel'
+}) {
   return (
-    <div className="results-grid">
+    <div className={variant === 'carousel' ? 'carousel' : 'results-grid'}>
       {results
         .filter((r) => r.mediaType !== 'person')
         .map((result) => (
