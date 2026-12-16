@@ -12,19 +12,19 @@ import (
 
 // MovieDetail is a movie's full TMDB detail page.
 type MovieDetail struct {
-	TMDBID       int
-	IMDBID       string
-	Title        string
-	Overview     string
-	PosterPath   string
-	BackdropPath string
-	ReleaseDate  string
-	Runtime      int
-	VoteAverage  float64
-	Genres       []Genre
-	Cast         []CastMember
-	Crew         []CrewMember
-	Videos       []Video
+	TMDBID       int          `json:"tmdbId"`
+	IMDBID       string       `json:"imdbId,omitempty"`
+	Title        string       `json:"title"`
+	Overview     string       `json:"overview,omitempty"`
+	PosterPath   string       `json:"posterPath,omitempty"`
+	BackdropPath string       `json:"backdropPath,omitempty"`
+	ReleaseDate  string       `json:"releaseDate,omitempty"`
+	Runtime      int          `json:"runtime,omitempty"`
+	VoteAverage  float64      `json:"voteAverage,omitempty"`
+	Genres       []Genre      `json:"genres"`
+	Cast         []CastMember `json:"cast"`
+	Crew         []CrewMember `json:"crew"`
+	Videos       []Video      `json:"videos"`
 }
 
 type movieDetailRaw struct {

@@ -45,6 +45,78 @@ export interface Genre {
   name: string
 }
 
+// internal/metadata.CastMember/CrewMember/Video -- a movie/TV detail page's credits (#90).
+export interface CastMember {
+  id: number
+  name: string
+  character: string
+  profilePath?: string
+}
+
+export interface CrewMember {
+  id: number
+  name: string
+  job: string
+}
+
+export interface Video {
+  key: string
+  site: string
+  type: string
+  official: boolean
+}
+
+// internal/metadata.TVSeasonSummary -- one season's basic info on a TV show's detail page.
+export interface TVSeasonSummary {
+  seasonNumber: number
+  episodeCount: number
+  name: string
+  posterPath?: string
+}
+
+// GET /movie/{id}'s shape (#90): internal/media.MovieDetailResponse, TMDB's full movie detail
+// overlaid with Castrarium's own tracked status (absent/undefined if not tracked at all).
+export interface MovieDetail {
+  tmdbId: number
+  imdbId?: string
+  title: string
+  overview?: string
+  posterPath?: string
+  backdropPath?: string
+  releaseDate?: string
+  runtime?: number
+  voteAverage?: number
+  genres: Genre[]
+  cast: CastMember[]
+  crew: CrewMember[]
+  videos: Video[]
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+// GET /tv/{id}'s shape (#90): internal/media.TVShowDetailResponse.
+export interface TVShowDetail {
+  tmdbId: number
+  tvdbId?: number
+  imdbId?: string
+  name: string
+  overview?: string
+  posterPath?: string
+  backdropPath?: string
+  firstAirDate?: string
+  voteAverage?: number
+  numberOfSeasons?: number
+  numberOfEpisodes?: number
+  genres: Genre[]
+  networks: string[]
+  seasons: TVSeasonSummary[]
+  cast: CastMember[]
+  crew: CrewMember[]
+  videos: Video[]
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
 // Numeric values mirror internal/db.MediaStatus exactly -- kept in sync there, not renumbered.
 // A plain const object + derived type, not `enum`: this project's tsconfig has
 // erasableSyntaxOnly set, which real TS enums violate.

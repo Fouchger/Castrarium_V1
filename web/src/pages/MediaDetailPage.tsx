@@ -1,0 +1,184 @@
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { apiPost, ApiError } from '../api/client'
+import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
+import { MediaStatus, type CastMember, type MovieDetail, type TVShowDetail } from '../api/types'
+import { useAuth } from '../auth/authCtx'
+import { hasAnyPermission, PermissionRequest, PermissionRequestMovie, PermissionRequestTV } from '../auth/permissions'
+import { useApiGet } from '../hooks/useApiGet'
+
+type Detail = MovieDetail | TVShowDetail
+
+function detailTitle(mediaType: 'movie' | 'tv', detail: Detail): string {
+  return mediaType === 'movie' ? (detail as MovieDetail).title : (detail as TVShowDetail).name
+}
+
+function detailYear(mediaType: 'movie' | 'tv', detail: Detail): string {
+  const date = mediaType === 'movie' ? (detail as MovieDetail).releaseDate : (detail as TVShowDetail).firstAirDate
+  return date ? date.slice(0, 4) : ''
+}
+
+// Castrarium's own tracked availability (status/status4k from GET /movie|tv/{id}) decides what
+// the "Request" area shows -- a title already Available/PartiallyAvailable or already in the
+// pipeline (Pending/Processing) has nothing to request; Blocklisted has nothing to request
+// either, but for the opposite reason (an admin disallowed it, #51). Anything else (untracked,
+// Unknown, or previously Deleted) is request-able.
+function availability(status: MediaStatus | undefined): { label: string; className: string } | 'requestable' {
+  switch (status) {
+    case MediaStatus.Available:
+      return { label: 'Available', className: 'status-pill status-pill-available' }
+    case MediaStatus.PartiallyAvailable:
+      return { label: 'Partially Available', className: 'status-pill status-pill-partial' }
+    case MediaStatus.Pending:
+    case MediaStatus.Processing:
+      return { label: 'Requested', className: 'status-pill status-pill-requested' }
+    case MediaStatus.Blocklisted:
+      return { label: 'Blocklisted', className: 'status-pill status-pill-declined' }
+    default:
+      return 'requestable'
+  }
+}
+
+function CastRow({ cast }: { cast: CastMember[] }) {
+  if (cast.length === 0) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Cast</h2>
+      <div className="carousel">
+        {cast.map((member) => (
+          <div className="cast-card" key={member.id}>
+            {member.profilePath ? (
+              <img className="cast-photo" src={`${TMDB_PROFILE_BASE}${member.profilePath}`} alt={member.name} />
+            ) : (
+              <div className="cast-photo cast-photo-placeholder">No photo</div>
+            )}
+            <p className="cast-name">{member.name}</p>
+            <p className="meta-text">{member.character}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** Media detail pages (#90): a movie or TV show's poster/backdrop, overview, cast, (for TV) its
+ * season structure, and the Request button that drives the whole point of a request portal.
+ * Shared by /movie/:id and /tv/:id -- parameterized by mediaType, same reasoning as BrowsePage's
+ * own movie/tv split. Person detail pages are out of scope here: there is no GET /person/{id}
+ * route yet (metadata.TMDBClient.GetPerson exists but isn't exposed over HTTP), and person
+ * results are already filtered out of every list that would link here (ResultsGrid). */
+export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
+  const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
+  const { loading, error, data } = useApiGet<Detail>(id ? `/${mediaType}/${id}` : null)
+  const [requestState, setRequestState] = useState<'idle' | 'pending' | 'error'>('idle')
+  const [requestError, setRequestError] = useState<string | null>(null)
+  const [justRequested, setJustRequested] = useState(false)
+
+  useEffect(() => {
+    setJustRequested(false)
+    setRequestState('idle')
+    setRequestError(null)
+  }, [mediaType, id])
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !data) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  const canRequest =
+    user !== null &&
+    hasAnyPermission(user.permissions, PermissionRequest, mediaType === 'movie' ? PermissionRequestMovie : PermissionRequestTV)
+
+  const status = availability(data.status)
+  const avail = justRequested && status === 'requestable' ? availability(MediaStatus.Pending) : status
+  const tmdbId = data.tmdbId
+
+  async function request() {
+    setRequestState('pending')
+    setRequestError(null)
+    try {
+      await apiPost('/request', { mediaType, tmdbId, allSeasons: mediaType === 'tv' })
+      setJustRequested(true)
+      setRequestState('idle')
+    } catch (err) {
+      setRequestState('error')
+      setRequestError(err instanceof ApiError ? err.message : 'something went wrong requesting this')
+    }
+  }
+
+  return (
+    <div className="detail-page">
+      {data.backdropPath && (
+        <div className="detail-backdrop" style={{ backgroundImage: `url(${TMDB_BACKDROP_BASE}${data.backdropPath})` }} />
+      )}
+      <div className="detail-hero">
+        {data.posterPath ? (
+          <img className="detail-poster" src={`${TMDB_POSTER_BASE}${data.posterPath}`} alt={detailTitle(mediaType, data)} />
+        ) : (
+          <div className="detail-poster detail-poster-placeholder">No poster</div>
+        )}
+        <div className="detail-info">
+          <h1>
+            {detailTitle(mediaType, data)}
+            {detailYear(mediaType, data) && <span className="detail-year"> ({detailYear(mediaType, data)})</span>}
+          </h1>
+          {data.genres.length > 0 && (
+            <div className="detail-genres">
+              {data.genres.map((g) => (
+                <span className="genre-chip" key={g.id}>
+                  {g.name}
+                </span>
+              ))}
+            </div>
+          )}
+          {mediaType === 'tv' && (
+            <p className="meta-text">
+              {(data as TVShowDetail).numberOfSeasons ?? 0} season{(data as TVShowDetail).numberOfSeasons === 1 ? '' : 's'} ·{' '}
+              {(data as TVShowDetail).numberOfEpisodes ?? 0} episodes
+            </p>
+          )}
+          {mediaType === 'movie' && (data as MovieDetail).runtime ? (
+            <p className="meta-text">{(data as MovieDetail).runtime} min</p>
+          ) : null}
+          <p className="detail-overview">{data.overview || 'No overview available.'}</p>
+
+          <div className="detail-request">
+            {avail !== 'requestable' ? (
+              <span className={avail.className}>{avail.label}</span>
+            ) : canRequest ? (
+              <button className="btn btn-primary" disabled={requestState === 'pending'} onClick={request}>
+                {requestState === 'pending' ? 'Requesting…' : 'Request'}
+              </button>
+            ) : (
+              <span className="meta-text">You don't have permission to request this.</span>
+            )}
+            {requestError && <p className="error-text">{requestError}</p>}
+          </div>
+        </div>
+      </div>
+
+      {mediaType === 'tv' && (data as TVShowDetail).seasons.length > 0 && (
+        <section className="discover-row">
+          <h2>Seasons</h2>
+          <div className="season-list">
+            {(data as TVShowDetail).seasons.map((season) => (
+              <div className="season-row" key={season.seasonNumber}>
+                <span className="season-name">
+                  {season.name || `Season ${season.seasonNumber}`}
+                </span>
+                <span className="meta-text">{season.episodeCount} episodes</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <CastRow cast={data.cast} />
+    </div>
+  )
+}
