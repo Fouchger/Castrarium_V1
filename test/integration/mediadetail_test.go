@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -152,6 +153,85 @@ func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
 	}
 	if _, ok := season["season_number"]; ok {
 		t.Errorf("season still has snake_case key season_number, got keys %v", season)
+	}
+}
+
+// TestMediaDetailHandler_TMDBStatusCoexistsWithCastrariumStatus pins down a real collision risk
+// (#124): metadata.MovieDetail/TVShowDetail each gained their own TMDB-sourced "status" field
+// (e.g. "Released", "Returning Series") for the detail page's info sidebar, the same name
+// MovieDetailResponse/TVShowDetailResponse's own, pre-existing Status *db.MediaStatus field
+// already uses with the same json:"status" tag. Since MovieDetailResponse embeds MovieDetail,
+// a genuine same-name collision would have Go's encoding/json silently keep only the shallower,
+// explicitly-declared field (Castrarium's own numeric status) and drop the embedded TMDB one
+// entirely, with no compiler error. Named TMDBStatus/json:"tmdbStatus" specifically to avoid
+// this; this test proves both actually appear, distinctly, in a real decoded response.
+func TestMediaDetailHandler_TMDBStatusCoexistsWithCastrariumStatus(t *testing.T) {
+	users, svc := newAuthTestDeps(t)
+	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	ctx := context.Background()
+
+	email := uniqueEmail("detail-tmdb-status")
+	hash, err := auth.HashPassword("hunter22")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	if _, err := users.CreateLocalUser(ctx, email, hash); err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+
+	trackedID := uniqueTMDBID()
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedID, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id": ` + strconv.FormatInt(trackedID, 10) + `, "title": "Status Movie", "status": "Released",
+			"credits": {"cast": [], "crew": []}, "videos": {"results": []}
+		}`))
+	}))
+	defer tmdb.Close()
+
+	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo)
+	detailHandler := &api.MediaDetailHandler{Service: mediaSvc}
+	authHandler := &api.AuthHandler{Auth: svc}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(svc, detailHandler.Movie))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar.New() returned error: %v", err)
+	}
+	client := srv.Client()
+	client.Jar = jar
+
+	loginBody, _ := json.Marshal(map[string]string{"email": email, "password": "hunter22"})
+	loginResp, err := client.Post(srv.URL+"/auth/local", "application/json", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatalf("POST /auth/local: %v", err)
+	}
+	loginResp.Body.Close()
+
+	resp, err := client.Get(srv.URL + "/movie/" + strconv.FormatInt(trackedID, 10))
+	if err != nil {
+		t.Fatalf("GET /movie/%d: %v", trackedID, err)
+	}
+	defer resp.Body.Close()
+	var movie map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&movie); err != nil {
+		t.Fatalf("decoding movie response: %v", err)
+	}
+
+	gotStatus, ok := movie["status"].(float64)
+	if !ok || db.MediaStatus(gotStatus) != db.MediaStatusAvailable {
+		t.Errorf(`movie["status"] = %v, want Castrarium's own MediaStatusAvailable (%d)`, movie["status"], db.MediaStatusAvailable)
+	}
+	if movie["tmdbStatus"] != "Released" {
+		t.Errorf(`movie["tmdbStatus"] = %v, want "Released" (TMDB's own status, must not be dropped by the "status" collision)`, movie["tmdbStatus"])
 	}
 }
 

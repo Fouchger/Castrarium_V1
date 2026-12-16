@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
-import { IssueType, MediaStatus, type CastMember, type MovieDetail, type TVShowDetail } from '../api/types'
+import { IssueType, MediaStatus, type CastMember, type CrewMember, type MovieDetail, type TVShowDetail } from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import {
   hasAnyPermission,
@@ -12,6 +12,7 @@ import {
   PermissionRequestMovie,
   PermissionRequestTV,
 } from '../auth/permissions'
+import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
 
 type Detail = MovieDetail | TVShowDetail
@@ -67,6 +68,87 @@ function CastRow({ cast }: { cast: CastMember[] }) {
         ))}
       </div>
     </section>
+  )
+}
+
+/** Crew (#124): text-only (CrewMember has no profile photo, unlike CastMember), limited to a
+ * curated set of key jobs -- internal/metadata/credits.go's toCrew() already filters this down
+ * server-side (Director/Screenplay/Editor/Producer/etc.), not the full department-by-department
+ * list TMDB tracks. */
+function CrewRow({ crew }: { crew: CrewMember[] }) {
+  if (crew.length === 0) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Crew</h2>
+      <ul className="crew-list">
+        {crew.map((member) => (
+          <li key={`${member.id}-${member.job}`}>
+            <span className="crew-name">{member.name}</span>
+            <span className="meta-text"> — {member.job}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Recommendations (#124): similar titles, reusing the same poster-card carousel every other
+ * row on this app already uses. */
+function RecommendationsRow({ results }: { results: Detail['recommendations'] }) {
+  if (results.length === 0) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Recommendations</h2>
+      <ResultsGrid results={results} variant="carousel" />
+    </section>
+  )
+}
+
+/** Info sidebar (#124): TMDB's own status/original language/production country/studio-or-
+ * network details -- plain facts from the detail response, not Castrarium's own tracked
+ * availability (that's the status pill in the hero above). Movie-only fields (budget/revenue/
+ * production companies) are simply absent from TVShowDetail and skipped. */
+function InfoSidebar({ mediaType, data }: { mediaType: 'movie' | 'tv'; data: Detail }) {
+  const movie = mediaType === 'movie' ? (data as MovieDetail) : null
+  const studios = movie ? movie.productionCompanies : (data as TVShowDetail).networks
+
+  const rows: { label: string; value: string }[] = []
+  if (data.tmdbStatus) {
+    rows.push({ label: 'Status', value: data.tmdbStatus })
+  }
+  if (data.originalLanguage) {
+    rows.push({ label: 'Original Language', value: data.originalLanguage.toUpperCase() })
+  }
+  if (movie && movie.budget) {
+    rows.push({ label: 'Budget', value: `$${movie.budget.toLocaleString()}` })
+  }
+  if (movie && movie.revenue) {
+    rows.push({ label: 'Revenue', value: `$${movie.revenue.toLocaleString()}` })
+  }
+  if (data.productionCountries.length > 0) {
+    rows.push({ label: 'Production Country', value: data.productionCountries.join(', ') })
+  }
+  if (studios.length > 0) {
+    rows.push({ label: mediaType === 'movie' ? 'Studios' : 'Networks', value: studios.join(', ') })
+  }
+
+  if (rows.length === 0) {
+    return null
+  }
+
+  return (
+    <aside className="detail-sidebar">
+      {rows.map((row) => (
+        <div className="detail-sidebar-row" key={row.label}>
+          <span className="meta-text">{row.label}</span>
+          <span>{row.value}</span>
+        </div>
+      ))}
+    </aside>
   )
 }
 
@@ -258,6 +340,7 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             </div>
           )}
         </div>
+        <InfoSidebar mediaType={mediaType} data={data} />
       </div>
 
       {mediaType === 'tv' && (data as TVShowDetail).seasons.length > 0 && (
@@ -277,6 +360,8 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
       )}
 
       <CastRow cast={data.cast} />
+      <CrewRow crew={data.crew} />
+      <RecommendationsRow results={data.recommendations} />
     </div>
   )
 }
