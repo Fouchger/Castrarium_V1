@@ -1,22 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, apiGet } from '../api/client'
-import type { SearchResponse, SearchResult } from '../api/types'
+import type { SearchResponse } from '../api/types'
 import { TMDBAttribution } from '../components/TMDBAttribution'
-
-// TMDB's own image CDN -- public, no API key needed for image delivery, just the configured
-// base URL + size (w342 is a reasonable poster size for a grid of cards). Posters are served
-// directly from TMDB's CDN, never proxied or re-hosted by Castrarium.
-const TMDB_POSTER_BASE = 'https://image.tmdb.org/t/p/w342'
-
-function resultTitle(result: SearchResult): string {
-  return result.title || result.name || 'Untitled'
-}
-
-function resultYear(result: SearchResult): string {
-  const date = result.releaseDate || result.firstAirDate
-  return date ? date.slice(0, 4) : ''
-}
+import { ResultsGrid } from '../components/ResultsGrid'
 
 export function SearchPage() {
   const [params] = useSearchParams()
@@ -52,26 +39,7 @@ export function SearchPage() {
 
   return (
     <div>
-      <div className="results-grid">
-        {response.results
-          .filter((r) => r.mediaType !== 'person')
-          .map((result) => (
-            <div className="result-card" key={`${result.mediaType}-${result.id}`}>
-              {result.posterPath ? (
-                <img className="poster" src={`${TMDB_POSTER_BASE}${result.posterPath}`} alt={resultTitle(result)} />
-              ) : (
-                <div className="poster-placeholder">No poster</div>
-              )}
-              <div className="result-info">
-                <p className="result-title">{resultTitle(result)}</p>
-                <p className="result-meta">
-                  {result.mediaType}
-                  {resultYear(result) ? ` · ${resultYear(result)}` : ''}
-                </p>
-              </div>
-            </div>
-          ))}
-      </div>
+      <ResultsGrid results={response.results} />
       <TMDBAttribution notice={response.attribution} />
     </div>
   )

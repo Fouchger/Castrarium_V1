@@ -13,6 +13,17 @@ import (
 
 // TVSeasonSummary is one season's basic info from a TV show's TMDB detail response.
 type TVSeasonSummary struct {
+	SeasonNumber int    `json:"seasonNumber"`
+	EpisodeCount int    `json:"episodeCount"`
+	Name         string `json:"name"`
+	PosterPath   string `json:"posterPath,omitempty"`
+}
+
+// tvSeasonSummaryRaw decodes a season straight off TMDB's own (snake_case) detail response --
+// kept separate from the public, camelCase TVSeasonSummary so the API surface stays consistent
+// with the rest of this project's JSON (see MovieDetail/TVShowDetail's own tags) without having
+// to match TMDB's wire format.
+type tvSeasonSummaryRaw struct {
 	SeasonNumber int    `json:"season_number"`
 	EpisodeCount int    `json:"episode_count"`
 	Name         string `json:"name"`
@@ -22,23 +33,23 @@ type TVSeasonSummary struct {
 // TVShowDetail is a TV show's full TMDB detail page: enough for #44 (TVDB id, season list) and
 // #46 (everything else -- credits, videos, genres, etc.).
 type TVShowDetail struct {
-	TMDBID           int
-	TVDBID           int64
-	IMDBID           string
-	Name             string
-	Overview         string
-	PosterPath       string
-	BackdropPath     string
-	FirstAirDate     string
-	VoteAverage      float64
-	NumberOfSeasons  int
-	NumberOfEpisodes int
-	Genres           []Genre
-	Networks         []string
-	Seasons          []TVSeasonSummary
-	Cast             []CastMember
-	Crew             []CrewMember
-	Videos           []Video
+	TMDBID           int               `json:"tmdbId"`
+	TVDBID           int64             `json:"tvdbId,omitempty"`
+	IMDBID           string            `json:"imdbId,omitempty"`
+	Name             string            `json:"name"`
+	Overview         string            `json:"overview,omitempty"`
+	PosterPath       string            `json:"posterPath,omitempty"`
+	BackdropPath     string            `json:"backdropPath,omitempty"`
+	FirstAirDate     string            `json:"firstAirDate,omitempty"`
+	VoteAverage      float64           `json:"voteAverage,omitempty"`
+	NumberOfSeasons  int               `json:"numberOfSeasons,omitempty"`
+	NumberOfEpisodes int               `json:"numberOfEpisodes,omitempty"`
+	Genres           []Genre           `json:"genres"`
+	Networks         []string          `json:"networks"`
+	Seasons          []TVSeasonSummary `json:"seasons"`
+	Cast             []CastMember      `json:"cast"`
+	Crew             []CrewMember      `json:"crew"`
+	Videos           []Video           `json:"videos"`
 }
 
 type tvDetailRaw struct {
@@ -55,7 +66,7 @@ type tvDetailRaw struct {
 	Networks         []struct {
 		Name string `json:"name"`
 	} `json:"networks"`
-	Seasons     []TVSeasonSummary `json:"seasons"`
+	Seasons     []tvSeasonSummaryRaw `json:"seasons"`
 	ExternalIDs struct {
 		TVDBID int64  `json:"tvdb_id"`
 		IMDBID string `json:"imdb_id"`
@@ -81,13 +92,17 @@ func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language stri
 	for i, n := range raw.Networks {
 		networks[i] = n.Name
 	}
+	seasons := make([]TVSeasonSummary, len(raw.Seasons))
+	for i, s := range raw.Seasons {
+		seasons[i] = TVSeasonSummary{SeasonNumber: s.SeasonNumber, EpisodeCount: s.EpisodeCount, Name: s.Name, PosterPath: s.PosterPath}
+	}
 
 	return &TVShowDetail{
 		TMDBID: raw.ID, TVDBID: raw.ExternalIDs.TVDBID, IMDBID: raw.ExternalIDs.IMDBID,
 		Name: raw.Name, Overview: raw.Overview, PosterPath: raw.PosterPath, BackdropPath: raw.BackdropPath,
 		FirstAirDate: raw.FirstAirDate, VoteAverage: raw.VoteAverage,
 		NumberOfSeasons: raw.NumberOfSeasons, NumberOfEpisodes: raw.NumberOfEpisodes,
-		Genres: raw.Genres, Networks: networks, Seasons: raw.Seasons,
+		Genres: raw.Genres, Networks: networks, Seasons: seasons,
 		Cast: raw.Credits.toCast(), Crew: raw.Credits.toCrew(), Videos: raw.Videos.toVideos(),
 	}, nil
 }

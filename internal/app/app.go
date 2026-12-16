@@ -120,9 +120,10 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
 	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))
+	mux.HandleFunc("GET /media/status", api.RequireAuth(authService, mediaDetailHandler.Status))
 	mux.HandleFunc("GET /media/{id}", api.RequireAuth(authService, mediaDetailHandler.Media))
 
-	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool))
+	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool), users, tmdbClient)
 	issueHandler := &api.IssueHandler{Issues: issueService}
 	mux.HandleFunc("POST /issue", api.RequireAuth(authService, issueHandler.Create))
 	mux.HandleFunc("GET /issue", api.RequireAuth(authService, issueHandler.List))
@@ -152,6 +153,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	manageUsers := func(next http.HandlerFunc) http.HandlerFunc {
 		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageUsers))
 	}
+	mux.HandleFunc("GET /user", manageUsers(userHandler.List))
 	mux.HandleFunc("POST /user", manageUsers(userHandler.Create))
 	mux.HandleFunc("PUT /user", manageUsers(userHandler.UpdateBulk))
 	mux.HandleFunc("PUT /user/{id}", manageUsers(userHandler.Update))
@@ -180,13 +182,14 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 
 	notificationAgents := db.NewNotificationAgentRepository(pool)
 	notificationManager := notifications.NewManager(notificationAgents, logger)
-	notificationAgentHandler := &api.NotificationAgentHandler{Agents: notificationAgents}
+	notificationAgentHandler := &api.NotificationAgentHandler{Agents: notificationAgents, Notifier: notificationManager}
 	mux.HandleFunc("GET /settings/notifications/{type}", manageSettings(notificationAgentHandler.Get))
 	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
+	mux.HandleFunc("POST /settings/notifications/{type}/test", manageSettings(notificationAgentHandler.Test))
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
-	requestService := requests.NewService(mediaRepo, requestRepo, mediaServers, tmdbClient, requests.QuotaConfig{
+	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, requests.QuotaConfig{
 		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
 		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
 	}, generalSettings, notificationManager)
@@ -198,6 +201,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	}
 	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
 	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
+	mux.HandleFunc("DELETE /request/{id}", manageRequests(requestHandler.Delete))
 
 	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
 	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}

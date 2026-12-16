@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/requests"
 )
@@ -68,7 +69,9 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 // List handles GET /request. A requester with ManageRequests or RequestView sees every
-// request; everyone else sees only their own.
+// request; everyone else sees only their own. Every result is enriched (#91) with its
+// underlying title/poster and the requester/approver's display name, so a list UI can render
+// directly without its own fan-out of per-row calls.
 func (h *RequestHandler) List(w http.ResponseWriter, r *http.Request) {
 	requester, ok := UserFromContext(r.Context())
 	if !ok {
@@ -76,12 +79,26 @@ func (h *RequestHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	list, err := h.Requests.ListRequestsByUser(r.Context(), requester.ID)
+	var (
+		list []*db.MediaRequest
+		err  error
+	)
+	if auth.HasAny(requester.Permissions, auth.PermissionManageRequests, auth.PermissionRequestView) {
+		list, err = h.Requests.ListAllRequests(r.Context())
+	} else {
+		list, err = h.Requests.ListRequestsByUser(r.Context(), requester.ID)
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+
+	views, err := h.Requests.ViewRequests(r.Context(), list)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, views)
 }
 
 // Approve handles PUT /request/{id}/approve.
@@ -102,6 +119,24 @@ func (h *RequestHandler) Decline(w http.ResponseWriter, r *http.Request) {
 	}
 	req, err := h.Requests.DeclineRequest(r.Context(), approver.ID, requestID)
 	writeRequestResult(w, http.StatusOK, req, err)
+}
+
+// Delete handles DELETE /request/{id} -- route-level gated to ManageRequests (see app.go), not
+// re-checked here.
+func (h *RequestHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	requestID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request id")
+		return
+	}
+	switch err := h.Requests.DeleteRequest(r.Context(), requestID); {
+	case errors.Is(err, db.ErrMediaRequestNotFound):
+		writeJSONError(w, http.StatusNotFound, "request not found")
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *RequestHandler) approverAndRequestID(w http.ResponseWriter, r *http.Request) (*db.User, int64, bool) {

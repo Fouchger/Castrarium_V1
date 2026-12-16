@@ -3,13 +3,17 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
@@ -34,6 +38,123 @@ func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaReposito
 	return db.NewUserRepository(pool), db.NewMediaRepository(pool), db.NewRequestRepository(pool)
 }
 
+// TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON pins down a real bug: metadata.MovieDetail
+// and metadata.TVShowDetail originally had no json tags at all, so GET /movie/{id} and GET
+// /tv/{id} serialized their top-level fields as Go's default PascalCase ("TMDBID", "PosterPath",
+// ...) while every nested field (cast, crew, genres, seasons) and every other endpoint in this
+// API used camelCase -- unusable from a frontend expecting one consistent casing (#90).
+func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
+	users, svc := newAuthTestDeps(t)
+	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+
+	email := uniqueEmail("detail-json-casing")
+	hash, err := auth.HashPassword("hunter22")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	if _, err := users.CreateLocalUser(context.Background(), email, hash); err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/movie/77":
+			_, _ = w.Write([]byte(`{
+				"id": 77, "title": "Cased Movie", "overview": "ov", "poster_path": "/p.jpg",
+				"credits": {"cast": [], "crew": []}, "videos": {"results": []}
+			}`))
+		case "/tv/88":
+			_, _ = w.Write([]byte(`{
+				"id": 88, "name": "Cased Show", "overview": "ov", "poster_path": "/p.jpg",
+				"seasons": [{"season_number": 1, "episode_count": 10, "name": "Season 1", "poster_path": "/s1.jpg"}],
+				"credits": {"cast": [], "crew": []}, "videos": {"results": []}
+			}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer tmdb.Close()
+
+	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo)
+	detailHandler := &api.MediaDetailHandler{Service: mediaSvc}
+	authHandler := &api.AuthHandler{Auth: svc}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(svc, detailHandler.Movie))
+	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(svc, detailHandler.TV))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar.New() returned error: %v", err)
+	}
+	client := srv.Client()
+	client.Jar = jar
+
+	loginBody, _ := json.Marshal(map[string]string{"email": email, "password": "hunter22"})
+	loginResp, err := client.Post(srv.URL+"/auth/local", "application/json", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatalf("POST /auth/local: %v", err)
+	}
+	loginResp.Body.Close()
+	if loginResp.StatusCode != http.StatusOK {
+		t.Fatalf("POST /auth/local status = %d, want 200", loginResp.StatusCode)
+	}
+
+	movieResp, err := client.Get(srv.URL + "/movie/77")
+	if err != nil {
+		t.Fatalf("GET /movie/77: %v", err)
+	}
+	defer movieResp.Body.Close()
+	var movie map[string]any
+	if err := json.NewDecoder(movieResp.Body).Decode(&movie); err != nil {
+		t.Fatalf("decoding movie response: %v", err)
+	}
+	for _, key := range []string{"tmdbId", "title", "overview", "posterPath"} {
+		if _, ok := movie[key]; !ok {
+			t.Errorf("movie response missing camelCase key %q, got keys %v", key, movie)
+		}
+	}
+	for _, key := range []string{"TMDBID", "Title", "PosterPath"} {
+		if _, ok := movie[key]; ok {
+			t.Errorf("movie response still has PascalCase key %q, got keys %v", key, movie)
+		}
+	}
+
+	tvResp, err := client.Get(srv.URL + "/tv/88")
+	if err != nil {
+		t.Fatalf("GET /tv/88: %v", err)
+	}
+	defer tvResp.Body.Close()
+	var tv map[string]any
+	if err := json.NewDecoder(tvResp.Body).Decode(&tv); err != nil {
+		t.Fatalf("decoding tv response: %v", err)
+	}
+	for _, key := range []string{"tmdbId", "name", "posterPath", "seasons"} {
+		if _, ok := tv[key]; !ok {
+			t.Errorf("tv response missing camelCase key %q, got keys %v", key, tv)
+		}
+	}
+	seasons, ok := tv["seasons"].([]any)
+	if !ok || len(seasons) != 1 {
+		t.Fatalf("tv seasons = %v, want one season", tv["seasons"])
+	}
+	season, ok := seasons[0].(map[string]any)
+	if !ok {
+		t.Fatalf("season = %v, want an object", seasons[0])
+	}
+	for _, key := range []string{"seasonNumber", "episodeCount", "posterPath"} {
+		if _, ok := season[key]; !ok {
+			t.Errorf("season missing camelCase key %q, got keys %v", key, season)
+		}
+	}
+	if _, ok := season["season_number"]; ok {
+		t.Errorf("season still has snake_case key season_number, got keys %v", season)
+	}
+}
+
 func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
 	ctx := context.Background()
@@ -41,7 +162,8 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	trackedID := uniqueTMDBID()
 	untrackedID := trackedID + 1
 
-	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedID, nil, db.MediaStatusProcessing, db.MediaStatusUnknown); err != nil {
+	trackedMedia, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedID, nil, db.MediaStatusProcessing, db.MediaStatusUnknown)
+	if err != nil {
 		t.Fatalf("CreateMedia() returned error: %v", err)
 	}
 
@@ -61,6 +183,9 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	if tracked.Status == nil || *tracked.Status != db.MediaStatusProcessing {
 		t.Errorf("tracked movie Status = %v, want processing", tracked.Status)
 	}
+	if tracked.MediaID == nil || *tracked.MediaID != trackedMedia.ID {
+		t.Errorf("tracked movie MediaID = %v, want %d (#93 needs this for Report an Issue)", tracked.MediaID, trackedMedia.ID)
+	}
 
 	untracked, err := svc.GetMovieDetail(ctx, int(untrackedID), "")
 	if err != nil {
@@ -68,6 +193,9 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	}
 	if untracked.Status != nil {
 		t.Errorf("untracked movie Status = %v, want nil", untracked.Status)
+	}
+	if untracked.MediaID != nil {
+		t.Errorf("untracked movie MediaID = %v, want nil", untracked.MediaID)
 	}
 }
 
@@ -108,5 +236,34 @@ func TestMediaService_GetMediaByID_NotFound(t *testing.T) {
 	svc := media.NewService(nil, mediaRepo, reqRepo)
 	if _, err := svc.GetMediaByID(context.Background(), 999999999); !errors.Is(err, db.ErrMediaNotFound) {
 		t.Fatalf("GetMediaByID() for a nonexistent id = %v, want db.ErrMediaNotFound", err)
+	}
+}
+
+func TestMediaService_GetMediaStatusBatch(t *testing.T) {
+	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	ctx := context.Background()
+
+	trackedMovie, untrackedMovie := uniqueTMDBID(), uniqueTMDBID()+1
+	trackedTV := uniqueTMDBID() + 2
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedMovie, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (movie) returned error: %v", err)
+	}
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeTV, trackedTV, nil, db.MediaStatusProcessing, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (tv) returned error: %v", err)
+	}
+
+	svc := media.NewService(nil, mediaRepo, reqRepo)
+	resp, err := svc.GetMediaStatusBatch(ctx, []int64{trackedMovie, untrackedMovie}, []int64{trackedTV})
+	if err != nil {
+		t.Fatalf("GetMediaStatusBatch() returned error: %v", err)
+	}
+	if got, want := resp.Movie[trackedMovie], db.MediaStatusAvailable; got != want {
+		t.Errorf("resp.Movie[trackedMovie] = %v, want %v", got, want)
+	}
+	if _, ok := resp.Movie[untrackedMovie]; ok {
+		t.Errorf("resp.Movie contains untrackedMovie, want it absent")
+	}
+	if got, want := resp.TV[trackedTV], db.MediaStatusProcessing; got != want {
+		t.Errorf("resp.TV[trackedTV] = %v, want %v", got, want)
 	}
 }

@@ -124,6 +124,38 @@ func (r *MediaRepository) GetMediaByTMDBID(ctx context.Context, tmdbID int64, me
 	return scanMedia(row)
 }
 
+// GetMediaStatusBatch returns the status of every id in tmdbIDs that Castrarium actually tracks
+// for mediaType, keyed by tmdb id, in a single query regardless of how many ids are requested --
+// the batch lookup #89's discover/search/browse cards use for status badges, so a whole page of
+// results doesn't cost one query per card. An id with no Media row is simply absent from the
+// result, not an error -- "not tracked yet" is the normal case for most of a discover page.
+func (r *MediaRepository) GetMediaStatusBatch(ctx context.Context, mediaType MediaType, tmdbIDs []int64) (map[int64]MediaStatus, error) {
+	result := make(map[int64]MediaStatus, len(tmdbIDs))
+	if len(tmdbIDs) == 0 {
+		return result, nil
+	}
+
+	stmt := `SELECT tmdb_id, status FROM media WHERE media_type = $1 AND tmdb_id = ANY($2)`
+	rows, err := r.pool.Query(ctx, stmt, mediaType, tmdbIDs)
+	if err != nil {
+		return nil, fmt.Errorf("querying media status batch: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var tmdbID int64
+		var status MediaStatus
+		if err := rows.Scan(&tmdbID, &status); err != nil {
+			return nil, fmt.Errorf("scanning media status row: %w", err)
+		}
+		result[tmdbID] = status
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading media status rows: %w", err)
+	}
+	return result, nil
+}
+
 // UpdateMediaStatus sets both status tracks for id and returns the updated row. Returns
 // ErrMediaNotFound if id doesn't exist.
 func (r *MediaRepository) UpdateMediaStatus(ctx context.Context, id int64, status, status4k MediaStatus) (*Media, error) {

@@ -55,7 +55,12 @@ func (h *IssueHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	views, err := h.Issues.ViewIssues(r.Context(), list)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, views)
 }
 
 // Get handles GET /issue/{id}.
@@ -65,7 +70,16 @@ func (h *IssueHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	issue, err := h.Issues.GetIssue(r.Context(), requester, issueID)
-	writeIssueResult(w, http.StatusOK, issue, err)
+	if err != nil {
+		writeIssueResult(w, http.StatusOK, issue, err)
+		return
+	}
+	views, err := h.Issues.ViewIssues(r.Context(), []*db.Issue{issue})
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, views[0])
 }
 
 // Resolve handles PUT /issue/{id}/resolve.
@@ -113,7 +127,12 @@ func (h *IssueHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 	default:
-		writeJSON(w, http.StatusCreated, comment)
+		views, err := h.Issues.ViewComments(r.Context(), []*db.IssueComment{comment})
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusCreated, views[0])
 	}
 }
 
@@ -132,7 +151,12 @@ func (h *IssueHandler) ListComments(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 	default:
-		writeJSON(w, http.StatusOK, comments)
+		views, err := h.Issues.ViewComments(r.Context(), comments)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusOK, views)
 	}
 }
 

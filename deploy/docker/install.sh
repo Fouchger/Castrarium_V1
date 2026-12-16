@@ -249,6 +249,35 @@ generate_env() {
   log "Wrote .env -- edit it by hand afterward for anything optional (SMTP, Jellyfin, app URL)."
 }
 
+# Postgres only applies POSTGRES_PASSWORD from its own entrypoint on a first-ever start, when it
+# initializes the data volume -- re-running generate_env (or hand-editing POSTGRES_PASSWORD in an
+# existing .env) leaves an already-initialized volume on the *old* password, and every later
+# start then fails SASL auth against the *new* one in .env. This is the exact fix confirmed by
+# hand against a real deployment: bring postgres (and redis, so the rest of the stack has
+# everything it depends_on) up on their own first, force postgres onto whatever .env currently
+# says, then start everything else. Idempotent and harmless on a brand-new volume too, where the
+# password already matches -- the ALTER USER is then just a no-op rewrite of the same value.
+sync_postgres_password() {
+  log "Starting postgres and redis first, to sync the database password with .env ..."
+  docker compose up -d --wait postgres redis
+
+  local pg_password
+  pg_password="$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-)"
+  if [ -z "$pg_password" ]; then
+    err "POSTGRES_PASSWORD is empty in .env -- fix that before continuing."
+    exit 1
+  fi
+
+  # :'pass' is psql's own safe-quoting substitution for a scripting variable -- handles any
+  # quotes/special characters in the password correctly, unlike splicing it into the SQL text.
+  # That substitution only happens for a script psql actually parses (-f), not for a -c command
+  # string (confirmed directly -- -c passes ":'pass'" straight to Postgres as literal syntax, a
+  # syntax error) -- so this reads the one-line script from stdin instead.
+  echo "ALTER USER castrarium WITH PASSWORD :'pass';" |
+    docker compose exec -T postgres psql -U castrarium -d castrarium -v pass="$pg_password" -f - >/dev/null
+  log "Postgres password is in sync with .env."
+}
+
 main() {
   check_platform
   ensure_docker
@@ -274,6 +303,7 @@ main() {
     exit 0
   fi
 
+  sync_postgres_password
   docker compose up -d
   log "Castrarium is starting. Check 'docker compose ps', and once healthy, open"
   log "http://localhost:${CASTRARIUM_HTTP_PORT:-6949} (sign in with Plex or a Jellyfin admin"

@@ -64,6 +64,7 @@ type QuotaConfig struct {
 type Service struct {
 	media         *db.MediaRepository
 	reqs          *db.RequestRepository
+	users         *db.UserRepository
 	servers       *db.MediaServerRepository
 	tmdb          *metadata.TMDBClient
 	quota         QuotaConfig
@@ -74,9 +75,10 @@ type Service struct {
 // NewService builds a Service. settings' EnableSpecialEpisodes is read fresh on every "request
 // all seasons" call (#49) -- a changed setting takes effect immediately, no restart or
 // re-construction needed. notifier may be nil (no notifications sent) -- most unit/integration
-// tests don't need one.
-func NewService(media *db.MediaRepository, reqs *db.RequestRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig, settings *db.GeneralSettingsRepository, notifier *notifications.Manager) *Service {
-	return &Service{media: media, reqs: reqs, servers: servers, tmdb: tmdb, quota: quota, settings: settings, notifications: notifier}
+// tests don't need one. users is only used by ViewRequests (#91's list-enrichment) -- every
+// other method here predates it and doesn't touch it.
+func NewService(media *db.MediaRepository, reqs *db.RequestRepository, users *db.UserRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig, settings *db.GeneralSettingsRepository, notifier *notifications.Manager) *Service {
+	return &Service{media: media, reqs: reqs, users: users, servers: servers, tmdb: tmdb, quota: quota, settings: settings, notifications: notifier}
 }
 
 func canRequestMovie(permissions int64, is4k bool) bool {

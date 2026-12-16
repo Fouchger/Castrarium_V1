@@ -511,3 +511,28 @@ func TestImportFromJellyfin_CreatesOnlyRequestedUsers(t *testing.T) {
 		t.Errorf("re-importing already-imported users created %d more, want 0", len(createdAgain))
 	}
 }
+
+// TestListUsers_ListsEveryAccount pins down #94's admin user list: every account, not just the
+// caller's own.
+func TestListUsers_ListsEveryAccount(t *testing.T) {
+	users, svc := newUserManagementTestDeps(t)
+	ctx := context.Background()
+
+	owner := createRawUser(t, users, "list-users-owner", int64(auth.PermissionAdmin))
+	other := createRawUser(t, users, "list-users-other", 0)
+
+	list, err := svc.ListUsers(ctx)
+	if err != nil {
+		t.Fatalf("ListUsers() returned error: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("ListUsers() = %d users, want 2", len(list))
+	}
+	ids := map[int64]bool{}
+	for _, u := range list {
+		ids[u.ID] = true
+	}
+	if !ids[owner.ID] || !ids[other.ID] {
+		t.Errorf("ListUsers() = %+v, want both %d and %d", list, owner.ID, other.ID)
+	}
+}

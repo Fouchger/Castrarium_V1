@@ -5,6 +5,48 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
+## [0.1.4] - 2026-12-17
+
+Epic #40 (Frontend: Web UI) is now complete: every planned Seerr-equivalent screen exists and is
+wired to the real backend, not just Discover/Search/Login from the first slice.
+
+### Added
+
+- **Media detail pages (#90)**: `/movies/:id` and `/series/:id` — backdrop + poster hero,
+  overview, genres, cast, (for TV) the season list, and the Request button that drives the whole
+  point of a request portal, reflecting pending/already-requested/available status.
+- **Watchlist page (#92)**: `/discover/watchlist` — the signed-in user's synced Plex watchlist,
+  reusing the same poster-card treatment as discover/search.
+- **Issue reporting & management (#93)**: a "Report an Issue" action on media detail pages, and
+  `/issues` + `/issues/:id` for the list/detail/comment/resolve/reopen workflow.
+- **Admin: users & blocklist (#94)**: `/admin/users` (list, create a local account, import Plex
+  users, edit, delete) and `/admin/blocklist` (search-and-block, unblock).
+- **Admin: settings (#95)**: `/admin/settings` — General app settings, Radarr/Sonarr connection
+  management (add, test, remove), and notification agent configuration with a new
+  send-test-notification action for Discord/Slack/Telegram/webhook.
+- **My Profile and password reset (#96)**: `/profile` (account overview, request stats, recent
+  requests, watchlist, an inline display-name edit) and the full forgot-password /
+  reset-password flow for local accounts, linked from the sign-in page.
+
+### Fixed
+
+- **#100**: `ApproveRequest` no longer leaves a request stuck in `Approved` status with no way
+  back if the TMDB lookup or the Radarr/Sonarr send fails partway through — the status now only
+  flips once the send actually succeeds, so a failed approval is simply retryable.
+- `install.sh` now auto-heals a `.env` `POSTGRES_PASSWORD` that drifted from what the already-
+  initialized Postgres volume was created with, instead of leaving the stack unable to start.
+
+### Known limitations
+
+- No person detail pages yet — there is no `GET /person/{id}` backend route.
+- Requesting a TV show always requests every season; there is no per-season picker.
+- Importing Jellyfin users has no discovery UI — the backend endpoint takes explicit user ids
+  with nothing yet to list candidate accounts from the Jellyfin server.
+- Admin settings' General tab, and the admin/profile edit forms, cover the fields this backend
+  actually persists today, not the full field set a real Seerr instance's own settings/permissions
+  UI has (e.g. per-user discover/streaming region and language preferences, a full granular
+  permissions editor) — tracked as further scope, not silently dropped.
+
 ## [0.1.3] - 2026-12-16
 
 ### Added
@@ -102,6 +144,7 @@ against your own Radarr/Sonarr instances. This is an early, testing-focused rele
 - The production image's GHCR publishing pipeline is newly fixed as of this release; treat the
   `:dev` and `:0.1.0`/`:latest` tags as early and report any pull/run issues.
 
+[0.1.4]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.2
 [0.1.1]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.1

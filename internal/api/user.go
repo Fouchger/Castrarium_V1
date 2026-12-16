@@ -19,6 +19,16 @@ type UserHandler struct {
 	JellyfinServer auth.JellyfinServerConfig
 }
 
+// List handles GET /user.
+func (h *UserHandler) List(w http.ResponseWriter, r *http.Request) {
+	users, err := h.Auth.ListUsers(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, users)
+}
+
 type createUserRequest struct {
 	Email    string `json:"email"`
 	Username string `json:"username"`

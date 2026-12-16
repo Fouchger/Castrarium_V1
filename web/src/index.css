@@ -1,14 +1,70 @@
-:root {
-  --bg: #0f1216;
-  --bg-elevated: #171b21;
-  --border: #272c33;
-  --text: #e8eaed;
-  --text-dim: #9aa1ab;
-  --accent: #4f8cff;
-  --accent-hover: #6ea0ff;
-  --danger: #ff6b6b;
+/* Castrarium's actual brand identity (#87), not an invented placeholder theme: ported from the
+   design tokens already established and documented in the project's earlier (V2) prototype
+   (D:\Castrarium_dev\web\src\index.css at the time of porting) -- same accent/background/text
+   colors (#7C3AED / #0F1419 / #F5F2EC), spacing/radius/font scale, and button/focus-visible
+   primitives. That prototype's own *pages* are a different, earlier product concept and aren't
+   reused here -- only the brand identity itself, which belongs to this project regardless of
+   which concept it ends up shipping. */
+:root,
+[data-theme='dark'] {
+  --color-accent: #7c3aed;
+  --color-accent-strong: #6425d0;
+  --color-accent-contrast: #ffffff;
+
+  --color-bg: #0f1419;
+  --color-bg-raised: #161b22;
+  --color-fg: #f5f2ec;
+  --color-fg-muted: #9aa4b2;
+  --color-surface: #1a1f26;
+  --color-surface-hover: #222934;
+  --color-border: #2c333d;
+
+  --color-danger: #ff6369;
+  --color-danger-bg: #2c1316;
+  --color-danger-solid: #c22a30;
+
   color-scheme: dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+[data-theme='light'] {
+  --color-accent: #7c3aed;
+  --color-accent-strong: #6425d0;
+  --color-accent-contrast: #ffffff;
+
+  --color-bg: #ffffff;
+  --color-bg-raised: #ffffff;
+  --color-fg: #16181d;
+  --color-fg-muted: #5b6471;
+  --color-surface: #f5f5f7;
+  --color-surface-hover: #ebebef;
+  --color-border: #d6d6dc;
+
+  --color-danger: #c22a30;
+  --color-danger-bg: #fbe9ea;
+  --color-danger-solid: #c22a30;
+
+  color-scheme: light;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  --header-bg: var(--color-accent);
+  --header-fg: #ffffff;
+  /* The logo mark itself is purple, so it washes out directly on the purple header -- it sits on
+     its own small dark chip instead (same treatment as the V2 reference). */
+  --logo-chip-bg: #0f1419;
 }
 
 * {
@@ -23,12 +79,13 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
 }
 
 a {
-  color: var(--accent);
+  color: var(--color-accent);
 }
 
 button {
@@ -40,43 +97,130 @@ input {
   font-family: inherit;
 }
 
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Sidebar shell (replacing the earlier top-nav layout): matches Seerr's own real layout --
+   verified against its actual rendered UI, not guessed -- a permanent left sidebar for primary
+   navigation, a top bar for search + the user menu. */
 .app-shell {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 240px 1fr;
   min-height: 100%;
 }
 
-.top-nav {
+.sidebar {
+  background: var(--color-bg-raised);
+  border-right: 1px solid var(--color-border);
+  padding: var(--space-4) var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.sidebar .brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--color-fg);
+  text-decoration: none;
+  padding: 0 var(--space-2);
+}
+
+.sidebar .brand .logo-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.sidebar .brand .logo-chip img {
+  width: 18px;
+  height: 18px;
+  filter: brightness(0) invert(1);
+}
+
+.sidebar-nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sidebar-nav a,
+.sidebar-nav span {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--color-fg);
+  text-decoration: none;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.sidebar-nav a:hover {
+  background: var(--color-surface-hover);
+}
+
+.sidebar-nav a.active {
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+
+.sidebar-nav-disabled span {
+  color: var(--color-fg-muted);
+  cursor: not-allowed;
+  font-weight: 500;
+}
+
+.app-shell-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top-bar {
   display: flex;
   align-items: center;
   gap: 1.5rem;
   padding: 0.75rem 1.5rem;
-  background: var(--bg-elevated);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--color-border);
 }
 
-.top-nav .brand {
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.top-nav .search-form {
+.top-bar .search-form {
   flex: 1;
   max-width: 32rem;
 }
 
-.top-nav .search-form input {
+.top-bar .search-form input {
   width: 100%;
 }
 
-.top-nav .user-menu {
+.top-bar .user-menu {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
+}
+
+.top-bar .user-menu a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.top-bar .user-menu a:hover {
+  text-decoration: underline;
 }
 
 .main-content {
@@ -86,54 +230,83 @@ input {
 
 .text-input {
   padding: 0.55rem 0.75rem;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-fg);
   font-size: 0.95rem;
 }
 
-.text-input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
+.text-input:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .btn {
   padding: 0.55rem 1rem;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-fg);
   font-size: 0.95rem;
+  font-weight: 600;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  background: var(--color-surface-hover);
 }
 
 .btn:disabled {
-  opacity: 0.6;
-  cursor: default;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent-contrast);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--color-accent-strong);
+  border-color: var(--color-accent-strong);
+}
+
+.btn-secondary {
+  background: #1f8a4c;
+  border-color: #1f8a4c;
+  color: #fff;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #176b3a;
+  border-color: #176b3a;
+}
+
+.btn-danger {
+  background: #c22a30;
+  border-color: #c22a30;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #9e2226;
+  border-color: #9e2226;
 }
 
 .login-page {
   max-width: 24rem;
   margin: 4rem auto;
   padding: 2rem;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.login-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-4);
 }
 
 .login-page h1 {
@@ -152,7 +325,7 @@ input {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.85rem;
   margin: 1.25rem 0;
 }
@@ -162,7 +335,7 @@ input {
   content: '';
   flex: 1;
   height: 1px;
-  background: var(--border);
+  background: var(--color-border);
 }
 
 .sso-buttons {
@@ -172,13 +345,13 @@ input {
 }
 
 .error-text {
-  color: var(--danger);
+  color: var(--color-danger);
   font-size: 0.85rem;
   margin: 0;
 }
 
 .setup-hint {
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.85rem;
   margin: -0.5rem 0 1rem;
 }
@@ -190,32 +363,171 @@ input {
 }
 
 .result-card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  color: inherit;
+  text-decoration: none;
+}
+
+.result-card .poster-frame {
+  position: relative;
 }
 
 .result-card .poster {
   width: 100%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
-  background: var(--bg);
+  background: var(--color-bg);
 }
 
 .result-card .poster-placeholder {
   width: 100%;
   aspect-ratio: 2 / 3;
-  background: var(--bg);
+  background: var(--color-bg);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.8rem;
   text-align: center;
   padding: 0.5rem;
+}
+
+/* Per-card badges (#89): a media-type tag top-left, an availability status pill top-right --
+   matching Seerr's own real card treatment (verified against its live UI). */
+.media-type-badge {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  background: rgba(15, 20, 25, 0.75);
+  color: var(--color-fg);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm);
+}
+
+.status-badge {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  color: #fff;
+}
+
+.status-badge-available {
+  background: #1f8a4c;
+}
+
+.status-badge-partial {
+  background: #b8650a;
+}
+
+.status-badge-requested {
+  background: var(--color-accent);
+}
+
+/* Requests page (#91): the same four pill colors, inline rather than absolutely-positioned over
+   a poster -- a request's own approval status (pending/approved/declined/...), not the
+   underlying media's availability (that's .status-badge, above, on discover/search/browse
+   cards). */
+.status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  color: #fff;
+  white-space: nowrap;
+  align-self: flex-start;
+}
+
+.status-pill-available {
+  background: #1f8a4c;
+}
+
+.status-pill-partial {
+  background: #b8650a;
+}
+
+.status-pill-requested {
+  background: var(--color-accent);
+}
+
+.status-pill-declined {
+  background: #c22a30;
+}
+
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* .issue-row (#93) shares this exact row treatment with .request-row (#91) -- the only
+   difference is that an issue row is itself a link to the issue's detail page, so it also needs
+   the same link-reset .result-card already uses. */
+.request-row,
+.issue-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+}
+
+.issue-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+.issue-row:hover {
+  border-color: var(--color-accent);
+}
+
+.request-poster {
+  width: 60px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.request-poster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+  color: var(--color-fg-muted);
+  font-size: 0.7rem;
+  text-align: center;
+  padding: 0.25rem;
+}
+
+.request-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.request-title {
+  font-weight: 600;
+  margin: 0 0 0.2rem;
+}
+
+.request-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
 }
 
 .result-card .result-info {
@@ -230,9 +542,17 @@ input {
 
 .result-card .result-meta {
   font-size: 0.78rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   margin: 0;
   text-transform: capitalize;
+}
+
+/* Same small-muted-line treatment as .result-card .result-meta, just not scoped to a poster
+   card -- for a row-based layout like the Requests page (#91). */
+.meta-text {
+  font-size: 0.78rem;
+  color: var(--color-fg-muted);
+  margin: 0;
 }
 
 .tmdb-attribution {
@@ -240,7 +560,7 @@ input {
   align-items: center;
   gap: 0.6rem;
   margin: 2rem 0 0.5rem;
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   font-size: 0.75rem;
 }
 
@@ -250,7 +570,367 @@ input {
 }
 
 .empty-state {
-  color: var(--text-dim);
+  color: var(--color-fg-muted);
   text-align: center;
   margin-top: 3rem;
+}
+
+/* Discover home (#89): a stack of horizontally-scrolling carousel rows, matching Seerr's own
+   actual rendered layout (verified directly against its live UI), not a vertical wall of grids. */
+.discover-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.discover-row h2 {
+  font-size: 1.2rem;
+  margin: 0 0 var(--space-3);
+}
+
+.carousel {
+  display: flex;
+  gap: var(--space-3);
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  scroll-snap-type: x proximity;
+}
+
+.carousel .result-card {
+  flex: 0 0 160px;
+  scroll-snap-align: start;
+}
+
+/* Genre/category tiles (#89): a row of distinctly-colored clickable tiles, matching Seerr's own
+   genre-browsing treatment -- Castrarium's own color cycle, not a copy of their specific hues. */
+.tile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 140px;
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-md);
+  color: #ffffff;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+
+.tile:hover {
+  filter: brightness(1.1);
+}
+
+/* A fixed cycle of distinct, readable-on-white-text colors -- enough variety that adjacent tiles
+   are never the same color for a typical genre list (movie genres: ~19; the cycle repeats past
+   that, same as any fixed palette would). */
+.tile-color-0 { background: #7c3aed; }
+.tile-color-1 { background: #0f6a9e; }
+.tile-color-2 { background: #c22a30; }
+.tile-color-3 { background: #1f8a4c; }
+.tile-color-4 { background: #b8650a; }
+.tile-color-5 { background: #a01f7a; }
+.tile-color-6 { background: #2d5f8a; }
+.tile-color-7 { background: #6b7a1f; }
+.tile-color-8 { background: #8a3a1f; }
+.tile-color-9 { background: #4a3a8a; }
+
+/* Browse pages (/movies, /series, #89): a dedicated full grid with a sort control, matching
+   Seerr's own real "Movies"/"Series" pages. */
+.browse-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.browse-header h1 {
+  margin: 0;
+}
+
+/* Media detail pages (/movie/:id, /tv/:id, #90): a backdrop banner behind a poster + info hero,
+   then cast and (for TV) season rows below -- matching Seerr's own real detail-page layout
+   (verified against its live UI), not an invented one. */
+.detail-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* Negative-offsets .main-content's own 1.5rem padding so the backdrop reaches the edges of the
+   content column, without needing to know the sidebar's width or escape into the viewport. */
+.detail-backdrop {
+  position: absolute;
+  top: -1.5rem;
+  left: -1.5rem;
+  right: -1.5rem;
+  height: 320px;
+  background-size: cover;
+  background-position: center 20%;
+  z-index: -1;
+}
+
+.detail-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(15, 20, 25, 0.35), var(--color-bg) 92%);
+}
+
+.detail-hero {
+  display: flex;
+  gap: var(--space-5);
+  align-items: flex-end;
+  padding-top: var(--space-5);
+}
+
+.detail-poster {
+  width: 220px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.detail-poster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-raised);
+  color: var(--color-fg-muted);
+  text-align: center;
+  padding: var(--space-3);
+}
+
+.detail-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.detail-info h1 {
+  margin: 0 0 var(--space-2);
+}
+
+.detail-year {
+  color: var(--color-fg-muted);
+  font-weight: 400;
+}
+
+.detail-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.genre-chip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.detail-overview {
+  max-width: 60ch;
+  line-height: 1.5;
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+.detail-request {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cast-card {
+  flex: 0 0 120px;
+  scroll-snap-align: start;
+  text-align: center;
+}
+
+.cast-photo {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+}
+
+.cast-photo-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-fg-muted);
+  font-size: 0.75rem;
+  border: 1px solid var(--color-border);
+}
+
+.cast-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+  margin: var(--space-2) 0 0.1rem;
+}
+
+.season-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.season-row {
+  display: flex;
+  justify-content: space-between;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.season-name {
+  font-weight: 600;
+}
+
+/* Issue detail page (#93): the comment-thread reply form. */
+.comment-form {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.comment-form .text-input {
+  flex: 1;
+}
+
+/* Media detail page's "Report an Issue" entry point (#93). */
+.detail-report-issue {
+  margin-top: var(--space-3);
+}
+
+.issue-report-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  max-width: 40rem;
+  margin-bottom: var(--space-4);
+}
+
+.issue-report-form-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Admin users page (#94): the inline per-row edit form. */
+.user-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.permission-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.permission-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+}
+
+/* Admin settings page (#95). */
+.settings-tabs {
+  display: flex;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: var(--space-4);
+}
+
+.settings-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-fg-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-tab-active {
+  color: var(--color-fg);
+  border-bottom-color: var(--color-accent);
+}
+
+/* The label/badge + control + helper-text row pattern (the issue's own suggestion), one per
+   setting, reused for every field rather than repeating the markup. */
+.setting-row {
+  max-width: 32rem;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.setting-row-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.server-form {
+  max-width: 48rem;
+  margin: var(--space-4) 0 var(--space-6);
+}
+
+.server-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.agent-settings {
+  max-width: 32rem;
+  margin-bottom: var(--space-6);
+}
+
+/* My Profile page (#96): the three request-count stat cards. */
+.profile-stats {
+  display: flex;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-6);
+}
+
+.profile-stat-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.profile-stat-value {
+  font-size: 2rem;
+  font-weight: 700;
 }

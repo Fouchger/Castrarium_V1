@@ -13,24 +13,32 @@ name: castrarium-platform-dev
 #
 # Data lives under ../../appdata/ (bind mounts, not named Docker volumes) specifically so it's
 # easy to back up -- it's just a folder on the host. /appdata is gitignored; never commit it.
+#
+# Postgres is pinned to 19.0-alpine3.25 (#116), verified against the actual upstream Dockerfile:
+# https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/alpine3.25/Dockerfile.
+# !! MAJOR VERSION UPGRADE, NOT JUST A TAG BUMP !! 16-era appdata/postgres is not compatible --
+# pg_dump/pg_upgrade across the boundary, or wipe this throwaway dev data and let it reinit (the
+# usual case here, since this is just local dev/test fixtures, not anything to preserve). Postgres
+# 18+ also moved its own default PGDATA/VOLUME from /var/lib/postgresql/data to
+# /var/lib/postgresql (pg_ctlcluster's layout) -- this file's bind mount follows that now; don't
+# reintroduce a .../data-suffixed mount or a custom PGDATA override, both are the pre-18 pattern.
+#
+# Redis is pinned to 8.12.2 (#116), the Debian-based image (no -alpine suffix), verified against
+# https://github.com/redis/docker-library-redis/blob/ae96fe2ac06329a341cbb410ee722c05b4061566/debian/Dockerfile.
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19.0-alpine3.25
     container_name: castrarium-platform-dev-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: castrarium
       POSTGRES_DB: castrarium
-      # Bind-mounting straight onto /var/lib/postgresql/data makes initdb see a non-empty
-      # directory (a hidden mount marker) and refuse to start -- point PGDATA at a subdirectory
-      # of the mount instead, the standard workaround for this exact gotcha.
-      PGDATA: /var/lib/postgresql/data/pgdata
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - ../../appdata/postgres:/var/lib/postgresql/data
+      - ../../appdata/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
       interval: 5s
@@ -38,7 +46,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.12.2
     container_name: castrarium-platform-dev-redis
     restart: unless-stopped
     ports:

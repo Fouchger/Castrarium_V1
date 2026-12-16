@@ -39,3 +39,284 @@ export interface SearchResponse {
   results: SearchResult[]
   attribution: string
 }
+
+export interface Genre {
+  id: number
+  name: string
+}
+
+// internal/metadata.CastMember/CrewMember/Video -- a movie/TV detail page's credits (#90).
+export interface CastMember {
+  id: number
+  name: string
+  character: string
+  profilePath?: string
+}
+
+export interface CrewMember {
+  id: number
+  name: string
+  job: string
+}
+
+export interface Video {
+  key: string
+  site: string
+  type: string
+  official: boolean
+}
+
+// internal/metadata.TVSeasonSummary -- one season's basic info on a TV show's detail page.
+export interface TVSeasonSummary {
+  seasonNumber: number
+  episodeCount: number
+  name: string
+  posterPath?: string
+}
+
+// GET /movie/{id}'s shape (#90): internal/media.MovieDetailResponse, TMDB's full movie detail
+// overlaid with Castrarium's own tracked status (absent/undefined if not tracked at all).
+export interface MovieDetail {
+  tmdbId: number
+  // Castrarium's own internal Media id (not the TMDB id above) -- absent if untracked. #93's
+  // "Report an issue" action needs this: POST /issue takes a Media id, not a TMDB id.
+  mediaId?: number
+  imdbId?: string
+  title: string
+  overview?: string
+  posterPath?: string
+  backdropPath?: string
+  releaseDate?: string
+  runtime?: number
+  voteAverage?: number
+  genres: Genre[]
+  cast: CastMember[]
+  crew: CrewMember[]
+  videos: Video[]
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+// GET /tv/{id}'s shape (#90): internal/media.TVShowDetailResponse.
+export interface TVShowDetail {
+  tmdbId: number
+  mediaId?: number
+  tvdbId?: number
+  imdbId?: string
+  name: string
+  overview?: string
+  posterPath?: string
+  backdropPath?: string
+  firstAirDate?: string
+  voteAverage?: number
+  numberOfSeasons?: number
+  numberOfEpisodes?: number
+  genres: Genre[]
+  networks: string[]
+  seasons: TVSeasonSummary[]
+  cast: CastMember[]
+  crew: CrewMember[]
+  videos: Video[]
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+// Numeric values mirror internal/db.MediaStatus exactly -- kept in sync there, not renumbered.
+// A plain const object + derived type, not `enum`: this project's tsconfig has
+// erasableSyntaxOnly set, which real TS enums violate.
+export const MediaStatus = {
+  Unknown: 1,
+  Pending: 2,
+  Processing: 3,
+  PartiallyAvailable: 4,
+  Available: 5,
+  Blocklisted: 6,
+  Deleted: 7,
+} as const
+export type MediaStatus = (typeof MediaStatus)[keyof typeof MediaStatus]
+
+// The bulk status lookup (#89) -- an id with no entry in either map means Castrarium isn't
+// tracking it yet (not an error, and not the same as MediaStatus.Unknown).
+export interface MediaStatusBatchResponse {
+  movie: Record<number, MediaStatus>
+  tv: Record<number, MediaStatus>
+}
+
+// Numeric values mirror internal/db.MediaRequestStatus exactly.
+export const RequestStatus = {
+  Pending: 1,
+  Approved: 2,
+  Declined: 3,
+  Failed: 4,
+  Completed: 5,
+} as const
+export type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus]
+
+export interface UserSummary {
+  id: number
+  displayName: string
+}
+
+// GET /request's own shape (#91) -- internal/requests.RequestView, a db.MediaRequest flattened
+// together (Go's anonymous-embedding JSON behavior) with its enriched media/requestedBy/
+// modifiedBy fields. Only the fields RequestsPage actually reads are declared here.
+export interface RequestView {
+  id: number
+  mediaType: MediaType
+  status: RequestStatus
+  is4k: boolean
+  createdAt: string
+  updatedAt: string
+  media: SearchResult
+  requestedBy: UserSummary
+  modifiedBy?: UserSummary
+}
+
+// GET /watchlist's shape (#92) -- internal/watchlist.Page/Item. Item carries no poster/overview
+// (just tmdbId/mediaType/title), unlike SearchResult -- a real gap in what the backend returns,
+// not something this page's own mapping can add back.
+export interface WatchlistItem {
+  tmdbId: number
+  tvdbId?: number
+  mediaType: MediaType
+  title: string
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+export interface WatchlistPage {
+  page: number
+  totalPages: number
+  totalResults: number
+  results: WatchlistItem[]
+}
+
+// Numeric values mirror internal/db.IssueType exactly.
+export const IssueType = {
+  Video: 1,
+  Audio: 2,
+  Subtitles: 3,
+  Other: 4,
+} as const
+export type IssueType = (typeof IssueType)[keyof typeof IssueType]
+
+// Numeric values mirror internal/db.IssueStatus exactly.
+export const IssueStatus = {
+  Open: 1,
+  Resolved: 2,
+} as const
+export type IssueStatus = (typeof IssueStatus)[keyof typeof IssueStatus]
+
+// GET /issue, GET /issue/{id}'s shape (#93) -- internal/issues.IssueView, a db.Issue flattened
+// together (Go's anonymous-embedding JSON behavior) with its enriched media/reportedBy/
+// modifiedBy fields. Only the fields IssuesPage/IssueDetailPage actually read are declared here.
+export interface IssueView {
+  id: number
+  issueType: IssueType
+  status: IssueStatus
+  problemSeason: number
+  problemEpisode: number
+  mediaId: number
+  createdAt: string
+  updatedAt: string
+  media: SearchResult
+  reportedBy: UserSummary
+  modifiedBy?: UserSummary
+}
+
+// GET /issue/{id}/comment's shape (#93) -- internal/issues.CommentView.
+export interface CommentView {
+  id: number
+  issueId: number
+  message: string
+  createdAt: string
+  user: UserSummary
+}
+
+// GET /blocklist's shape (#94) -- internal/db.BlocklistEntry. Title is whatever the blocking
+// admin's client supplied at block time (usually from a search result) -- there is no server-side
+// TMDB enrichment here, unlike requests/issues.
+export interface BlocklistEntry {
+  id: number
+  tmdbId: number
+  mediaType: MediaType
+  title?: string
+  blockedById: number
+  createdAt: string
+}
+
+// POST /user's response (#94) -- internal/api.createUserResponse. generatedPassword is set only
+// when the request didn't supply an explicit password -- already emailed to the new user, shown
+// here once so the admin can also hand it over directly if email isn't configured.
+export interface CreateUserResponse extends User {
+  generatedPassword?: string
+}
+
+// GET/PUT /settings/general's shape (#95) -- internal/db.GeneralSettings. Only the fields this
+// backend actually persists -- Seerr's own real General tab has many more (API key, discover/
+// streaming region+language chips, blocklist tag rules, YouTube URL, ...) with no backing column
+// here yet; see this PR's own description for the full disclosed list.
+export interface GeneralSettings {
+  applicationTitle: string
+  discoverRegion: string
+  originalLanguage: string
+  locale: string
+  hideAvailable: boolean
+  hideRequested: boolean
+  enableSpecialEpisodes: boolean
+  updatedAt: string
+}
+
+// GET/POST /settings/radarr's shape (#95) -- internal/db.RadarrServer. apiKey is write-only
+// (the backend never returns a saved one back, json:"-") -- re-entered on every edit/test.
+export interface RadarrServer {
+  id: number
+  name: string
+  hostname: string
+  port: number
+  useSsl: boolean
+  urlBase?: string
+  is4k: boolean
+  isDefault: boolean
+  qualityProfileId: number
+  rootFolder: string
+  minimumAvailability: string
+  tags?: number[]
+}
+
+// GET/POST /settings/sonarr's shape (#95) -- internal/db.SonarrServer.
+export interface SonarrServer {
+  id: number
+  name: string
+  hostname: string
+  port: number
+  useSsl: boolean
+  urlBase?: string
+  is4k: boolean
+  isDefault: boolean
+  qualityProfileId: number
+  languageProfileId?: number
+  rootFolder: string
+  seriesType: string
+  seasonFolder: boolean
+  tags?: number[]
+}
+
+// internal/db.NotificationAgentType -- matches #50's actually-built agents, not Seerr's own
+// larger provider list (Pushover, Pushbullet, Gotify, etc. have no agent here).
+export type NotificationAgentType = 'discord' | 'slack' | 'telegram' | 'webhook'
+
+// GET/PUT /settings/notifications/{type}'s shape (#95) -- internal/db.NotificationAgentConfig.
+// Options' keys vary by type (see internal/notifications/manager.go's buildAgent): discord/slack
+// want webhookUrl (+ username for discord), telegram wants botToken+chatId, webhook wants
+// url+authHeader.
+export interface NotificationAgentConfig {
+  type: NotificationAgentType
+  enabled: boolean
+  options: Record<string, string>
+}
+
+export interface TestResult {
+  ok: boolean
+  error?: string
+}

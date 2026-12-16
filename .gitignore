@@ -44,3 +44,8 @@ docker-compose.override.yml
 !/appdata/*/
 /appdata/*/*
 !/appdata/*/.gitkeep
+
+# Same thing for the production compose profile's own appdata/ (#114) -- only relevant if someone
+# runs docker-compose.yml from within a full repo checkout rather than a bare install directory,
+# since Compose resolves its bind-mount paths relative to this file's own location.
+/deploy/docker/appdata/

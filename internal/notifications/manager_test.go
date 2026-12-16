@@ -1,6 +1,11 @@
 package notifications
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -33,5 +38,33 @@ func TestBuildAgent(t *testing.T) {
 				t.Error("buildAgent() returned ok = true with a nil agent")
 			}
 		})
+	}
+}
+
+func TestManager_SendTest(t *testing.T) {
+	var gotBody webhookPayload
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	m := NewManager(nil, nil)
+	err := m.SendTest(context.Background(), db.NotificationAgentConfig{
+		Type: db.NotificationAgentWebhook, Options: map[string]string{"url": server.URL},
+	})
+	if err != nil {
+		t.Fatalf("SendTest() returned error: %v", err)
+	}
+	if gotBody.NotificationType != string(EventTest) {
+		t.Errorf("NotificationType = %q, want %q", gotBody.NotificationType, EventTest)
+	}
+}
+
+func TestManager_SendTest_NotConfigured(t *testing.T) {
+	m := NewManager(nil, nil)
+	err := m.SendTest(context.Background(), db.NotificationAgentConfig{Type: db.NotificationAgentDiscord, Options: map[string]string{}})
+	if !errors.Is(err, ErrAgentNotConfigured) {
+		t.Errorf("SendTest() with no webhook url = %v, want ErrAgentNotConfigured", err)
 	}
 }

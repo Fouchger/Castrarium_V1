@@ -1,8 +1,6 @@
-// Castrarium's own implementation of Plex's PIN-based OAuth flow (the same flow Overseerr's
-// frontend uses, re-implemented fresh against Plex's public API -- plex.tv itself, not any
-// Overseerr/Seerr code, is what this talks to). The browser calls plex.tv directly; this
-// backend never sees the user's Plex password, only the resulting auth token, which it then
-// hands to our own POST /auth/plex (internal/api/auth.go).
+// Castrarium's own implementation of Plex's PIN-based OAuth flow. The browser calls plex.tv
+// directly; this backend never sees the user's Plex password, only the resulting auth token,
+// which it then hands to our own POST /auth/plex (internal/api/auth.go).
 //
 // Identifies itself as "Castrarium" throughout (X-Plex-Product, the OAuth popup's product
 // context) -- never "Seerr", per AGENTS.md's trademark rules.
@@ -41,9 +39,23 @@ function getOrCreatePlexClientId(): string {
   return id
 }
 
+// Not ported -- Seerr detects this via the `bowser` library, a dependency this project doesn't
+// have. These values only populate Plex's "authorize this app" prompt cosmetically (e.g. "Castrarium
+// on Windows"); Plex doesn't validate them, so a coarse User-Agent sniff is enough.
+function detectPlatform(): string {
+  const ua = navigator.userAgent
+  if (/Windows/.test(ua)) return 'Windows'
+  if (/Mac OS X/.test(ua)) return 'macOS'
+  if (/Android/.test(ua)) return 'Android'
+  if (/iPhone|iPad|iPod/.test(ua)) return 'iOS'
+  if (/Linux/.test(ua)) return 'Linux'
+  return 'Unknown'
+}
+
 interface PlexPin {
   id: number
   code: string
+  expiresAt?: string
 }
 
 async function requestPin(clientId: string): Promise<PlexPin> {
@@ -63,6 +75,10 @@ async function requestPin(clientId: string): Promise<PlexPin> {
   return res.json()
 }
 
+// Returns the auth token once Plex reports one, null while still pending. A 404 here is normal
+// in the first second or two after requestPin() -- Plex hasn't finished provisioning the pin yet
+// -- so it's treated the same as "still pending", not a hard failure (ported from Seerr's own
+// pinPoll's identical tolerance for this, see the file-level attribution below).
 async function checkPin(pinId: number, clientId: string): Promise<string | null> {
   const res = await fetch(`https://plex.tv/api/v2/pins/${pinId}`, {
     headers: {
@@ -70,11 +86,48 @@ async function checkPin(pinId: number, clientId: string): Promise<string | null>
       'X-Plex-Client-Identifier': clientId,
     },
   })
+  if (res.status === 404) {
+    return null
+  }
   if (!res.ok) {
     throw new Error('could not check the Plex sign-in PIN')
   }
   const body = await res.json()
   return body.authToken || null
+}
+
+// Ported from seerr-team/seerr (https://github.com/seerr-team/seerr), file src/utils/plex.ts
+// (the PlexOAuth.login() auth-URL construction), commit a60e1da63d94d28c417141ce49eeb25faaaf4b5a.
+// Originally licensed under MIT. Ported/modified on 2026-12-16.
+// See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// Modifications: translated from a class method to a plain function; browser/platform detection
+// uses a local User-Agent sniff (detectPlatform above) instead of Seerr's `bowser` dependency;
+// 'Seerr' replaced with 'Castrarium' throughout per AGENTS.md's trademark rules.
+//
+// This exact param set and the `/auth/#!?` URL format (not plain `/auth#...`) are load-bearing:
+// without the `#!` hashbang, Plex's own client-side router doesn't recognize the fragment as the
+// "authorize this app" view at all and silently falls through to its normal logged-in home page
+// instead -- confirmed as the actual failure mode this fixes, not a guess.
+function buildPlexAuthURL(clientId: string, code: string): string {
+  const platform = detectPlatform()
+  const params: Record<string, string> = {
+    clientID: clientId,
+    code,
+    'context[device][product]': 'Castrarium',
+    'context[device][version]': 'Plex OAuth',
+    'context[device][platform]': platform,
+    'context[device][platformVersion]': 'Unknown',
+    'context[device][device]': platform,
+    'context[device][deviceName]': `Castrarium (${platform})`,
+    'context[device][model]': 'Plex OAuth',
+    'context[device][screenResolution]': `${window.screen.width}x${window.screen.height}`,
+    'context[device][layout]': 'desktop',
+  }
+  const query = Object.entries(params)
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join('&')
+  return `https://app.plex.tv/auth/#!?${query}`
 }
 
 /**
@@ -88,14 +141,11 @@ export function signInWithPlex(timeoutMs = 2 * 60 * 1000): Promise<string> {
   return requestPin(clientId).then(
     (pin) =>
       new Promise<string>((resolve, reject) => {
-        const authUrl = new URL('https://app.plex.tv/auth')
-        authUrl.hash = new URLSearchParams({
-          clientID: clientId,
-          code: pin.code,
-          'context[device][product]': 'Castrarium',
-        }).toString()
-
-        const popup = window.open(authUrl.toString(), 'castrarium-plex-auth', 'width=480,height=720')
+        const popup = window.open(
+          buildPlexAuthURL(clientId, pin.code),
+          'castrarium-plex-auth',
+          'width=480,height=720',
+        )
         if (!popup) {
           reject(new Error('the sign-in popup was blocked -- allow popups for this site and try again'))
           return

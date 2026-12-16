@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { ApiError, apiGet } from '../api/client'
 import { useAuth } from '../auth/authCtx'
 import { signInWithPlex } from '../auth/plexAuth'
@@ -86,6 +86,9 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
+      <div className="login-logo">
+        <img src="/castrarium-logo.svg" alt="Castrarium" height={28} />
+      </div>
       <h1>{needsSetup ? 'Set up Castrarium' : 'Sign in to Castrarium'}</h1>
       {needsSetup && (
         <p className="setup-hint">
@@ -148,6 +151,11 @@ export function LoginPage() {
           <button className="btn btn-primary" type="submit" disabled={submitting}>
             {submitting ? (needsSetup ? 'Creating admin account…' : 'Signing in…') : needsSetup ? 'Create admin account' : 'Sign in'}
           </button>
+          {!needsSetup && (
+            <p className="meta-text">
+              <Link to="/forgot-password">Forgot password?</Link>
+            </p>
+          )}
         </form>
       ) : (
         <form className="login-form" onSubmit={handleJellyfinSubmit}>

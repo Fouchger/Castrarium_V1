@@ -5,6 +5,9 @@ package integration
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/issues"
+	"github.com/Fouchger/Castrarium/internal/metadata"
 )
 
 func newIssueTestDeps(t *testing.T) (*db.UserRepository, *db.MediaRepository, *issues.Service) {
@@ -30,8 +34,21 @@ func newIssueTestDeps(t *testing.T) (*db.UserRepository, *db.MediaRepository, *i
 
 	users := db.NewUserRepository(pool)
 	mediaRepo := db.NewMediaRepository(pool)
-	svc := issues.NewService(db.NewIssueRepository(pool), mediaRepo)
+	tmdbClient := metadata.NewTMDBClientWithBaseURL(newFakeTMDBServer(t).URL, "test-key")
+	svc := issues.NewService(db.NewIssueRepository(pool), mediaRepo, users, tmdbClient)
 	return users, mediaRepo, svc
+}
+
+// newFakeTMDBServer serves a minimal, always-404 TMDB stand-in -- good enough for the
+// issue-workflow tests in this file, none of which assert on ViewIssues/ViewComments' TMDB-
+// enriched Media field, only on the plain db.Issue fields.
+func newFakeTMDBServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 func newIssueTestUser(t *testing.T, users *db.UserRepository, label string, permissions int64) *db.User {
@@ -174,5 +191,83 @@ func TestListIssues_OwnVsAll(t *testing.T) {
 	}
 	if len(allList) < 2 {
 		t.Errorf("ListIssues() (manager) = %d, want at least 2 (both users' reports)", len(allList))
+	}
+}
+
+// TestViewIssuesAndComments_Enriches pins down #93's enrichment: a list UI needs the underlying
+// title/poster and the reporter/commenter's display name without a fan-out of its own per-row
+// calls.
+func TestViewIssuesAndComments_Enriches(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	if err != nil {
+		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		t.Fatalf("Migrate() returned error: %v", err)
+	}
+
+	tmdbID := uniqueTMDBID()
+	tmdbIDStr := strconv.FormatInt(tmdbID, 10)
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/movie/"+tmdbIDStr {
+			_, _ = w.Write([]byte(`{"id":` + tmdbIDStr + `,"title":"Issue Test Movie"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer tmdb.Close()
+
+	users := db.NewUserRepository(pool)
+	mediaRepo := db.NewMediaRepository(pool)
+	svc := issues.NewService(db.NewIssueRepository(pool), mediaRepo, users, metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"))
+
+	m, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, tmdbID, nil, db.MediaStatusAvailable, db.MediaStatusUnknown)
+	if err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+	reporter := newIssueTestUser(t, users, "issue-view-reporter", int64(auth.PermissionCreateIssues))
+	manager := newIssueTestUser(t, users, "issue-view-manager", int64(auth.PermissionManageIssues))
+
+	issue, err := svc.ReportIssue(ctx, reporter, m.ID, db.IssueTypeVideo, 0, 0)
+	if err != nil {
+		t.Fatalf("ReportIssue() returned error: %v", err)
+	}
+	resolved, err := svc.ResolveIssue(ctx, manager, issue.ID)
+	if err != nil {
+		t.Fatalf("ResolveIssue() returned error: %v", err)
+	}
+	comment, err := svc.AddComment(ctx, reporter, issue.ID, "still broken")
+	if err != nil {
+		t.Fatalf("AddComment() returned error: %v", err)
+	}
+
+	views, err := svc.ViewIssues(ctx, []*db.Issue{resolved})
+	if err != nil {
+		t.Fatalf("ViewIssues() returned error: %v", err)
+	}
+	if len(views) != 1 {
+		t.Fatalf("ViewIssues() = %d views, want 1", len(views))
+	}
+	if views[0].Media.Title != "Issue Test Movie" {
+		t.Errorf("ViewIssues() Media.Title = %q, want %q", views[0].Media.Title, "Issue Test Movie")
+	}
+	if views[0].ReportedBy.ID != reporter.ID {
+		t.Errorf("ViewIssues() ReportedBy = %+v, want reporter %d", views[0].ReportedBy, reporter.ID)
+	}
+	if views[0].ModifiedBy == nil || views[0].ModifiedBy.ID != manager.ID {
+		t.Errorf("ViewIssues() ModifiedBy = %v, want manager %d", views[0].ModifiedBy, manager.ID)
+	}
+
+	commentViews, err := svc.ViewComments(ctx, []*db.IssueComment{comment})
+	if err != nil {
+		t.Fatalf("ViewComments() returned error: %v", err)
+	}
+	if len(commentViews) != 1 || commentViews[0].User.ID != reporter.ID {
+		t.Errorf("ViewComments() = %+v, want 1 comment from reporter %d", commentViews, reporter.ID)
 	}
 }

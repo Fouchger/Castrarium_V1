@@ -382,3 +382,49 @@ func TestRequestRepository_SeasonRequestDuplicateNumberRejected(t *testing.T) {
 		t.Fatal("second CreateSeasonRequest() with the same season number succeeded, want a unique-constraint error")
 	}
 }
+
+func TestMediaRepository_GetMediaStatusBatch(t *testing.T) {
+	_, mediaRepo, _ := newMediaTestDeps(t)
+	ctx := context.Background()
+
+	trackedMovie, untrackedMovie := uniqueTMDBID(), uniqueTMDBID()+1
+	trackedTV := uniqueTMDBID() + 2
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedMovie, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (movie) returned error: %v", err)
+	}
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeTV, trackedTV, nil, db.MediaStatusPending, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (tv) returned error: %v", err)
+	}
+
+	movies, err := mediaRepo.GetMediaStatusBatch(ctx, db.MediaTypeMovie, []int64{trackedMovie, untrackedMovie})
+	if err != nil {
+		t.Fatalf("GetMediaStatusBatch() (movie) returned error: %v", err)
+	}
+	if got, want := movies[trackedMovie], db.MediaStatusAvailable; got != want {
+		t.Errorf("movies[trackedMovie] = %v, want %v", got, want)
+	}
+	if _, ok := movies[untrackedMovie]; ok {
+		t.Errorf("movies contains untrackedMovie %d, want it absent (not tracked)", untrackedMovie)
+	}
+
+	// A tv id looked up under MediaTypeMovie must not surface the tv row -- the pair is a
+	// compound key, not just the tmdb id.
+	tv, err := mediaRepo.GetMediaStatusBatch(ctx, db.MediaTypeTV, []int64{trackedTV, trackedMovie})
+	if err != nil {
+		t.Fatalf("GetMediaStatusBatch() (tv) returned error: %v", err)
+	}
+	if got, want := tv[trackedTV], db.MediaStatusPending; got != want {
+		t.Errorf("tv[trackedTV] = %v, want %v", got, want)
+	}
+	if _, ok := tv[trackedMovie]; ok {
+		t.Errorf("tv lookup contains trackedMovie's id %d, want it absent (wrong media type)", trackedMovie)
+	}
+
+	empty, err := mediaRepo.GetMediaStatusBatch(ctx, db.MediaTypeMovie, nil)
+	if err != nil {
+		t.Fatalf("GetMediaStatusBatch() (empty ids) returned error: %v", err)
+	}
+	if len(empty) != 0 {
+		t.Errorf("GetMediaStatusBatch() (empty ids) = %v, want empty map, no query", empty)
+	}
+}
