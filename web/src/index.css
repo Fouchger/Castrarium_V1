@@ -845,3 +845,59 @@ input {
   gap: 0.35rem;
   font-size: 0.85rem;
 }
+
+/* Admin settings page (#95). */
+.settings-tabs {
+  display: flex;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: var(--space-4);
+}
+
+.settings-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-fg-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-tab-active {
+  color: var(--color-fg);
+  border-bottom-color: var(--color-accent);
+}
+
+/* The label/badge + control + helper-text row pattern (the issue's own suggestion), one per
+   setting, reused for every field rather than repeating the markup. */
+.setting-row {
+  max-width: 32rem;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.setting-row-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.server-form {
+  max-width: 48rem;
+  margin: var(--space-4) 0 var(--space-6);
+}
+
+.server-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.agent-settings {
+  max-width: 32rem;
+  margin-bottom: var(--space-6);
+}

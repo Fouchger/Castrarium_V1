@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authCtx'
-import { hasAnyPermission, PermissionManageBlocklist, PermissionManageUsers, PermissionViewBlocklist } from '../auth/permissions'
+import {
+  hasAnyPermission,
+  PermissionManageBlocklist,
+  PermissionManageSettings,
+  PermissionManageUsers,
+  PermissionViewBlocklist,
+} from '../auth/permissions'
 
 /** The authenticated shell #40's acceptance criteria asks for: a persistent sidebar nav (matching
  * Seerr's own real layout -- verified against its actual rendered UI, not guessed), a top search
@@ -67,14 +73,11 @@ export function Layout() {
               <NavLink to="/admin/users">Users</NavLink>
             </li>
           )}
-        </ul>
-        {/* The real Castrarium module this maps to (#95) isn't built yet -- kept visible but
-            disabled, same convention as the V2 reference, rather than a dead link pretending to
-            work (AGENTS.md: "a stub presented as working behavior is not" fine). */}
-        <ul className="sidebar-nav sidebar-nav-disabled">
-          <li>
-            <span aria-disabled="true">Settings</span>
-          </li>
+          {hasAnyPermission(user.permissions, PermissionManageSettings) && (
+            <li>
+              <NavLink to="/admin/settings">Settings</NavLink>
+            </li>
+          )}
         </ul>
       </nav>
       <div className="app-shell-content">
