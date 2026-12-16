@@ -1,12 +1,6 @@
+import { TMDB_POSTER_BASE } from '../api/tmdb'
 import { MediaStatus, type SearchResult } from '../api/types'
 import { useMediaStatusBatch } from '../hooks/useMediaStatusBatch'
-
-// TMDB's own image CDN -- public, no API key needed for image delivery, just the configured
-// base URL + size (w342 is a reasonable poster size for a grid of cards). Posters are served
-// directly from TMDB's CDN, never proxied or re-hosted by Castrarium. Not exported: nothing
-// outside this component needs these yet, and co-exporting plain values/functions alongside a
-// component breaks Fast Refresh.
-const TMDB_POSTER_BASE = 'https://image.tmdb.org/t/p/w342'
 
 function resultTitle(result: SearchResult): string {
   return result.title || result.name || 'Untitled'

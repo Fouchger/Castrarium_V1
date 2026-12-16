@@ -65,3 +65,33 @@ export interface MediaStatusBatchResponse {
   movie: Record<number, MediaStatus>
   tv: Record<number, MediaStatus>
 }
+
+// Numeric values mirror internal/db.MediaRequestStatus exactly.
+export const RequestStatus = {
+  Pending: 1,
+  Approved: 2,
+  Declined: 3,
+  Failed: 4,
+  Completed: 5,
+} as const
+export type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus]
+
+export interface UserSummary {
+  id: number
+  displayName: string
+}
+
+// GET /request's own shape (#91) -- internal/requests.RequestView, a db.MediaRequest flattened
+// together (Go's anonymous-embedding JSON behavior) with its enriched media/requestedBy/
+// modifiedBy fields. Only the fields RequestsPage actually reads are declared here.
+export interface RequestView {
+  id: number
+  mediaType: MediaType
+  status: RequestStatus
+  is4k: boolean
+  createdAt: string
+  updatedAt: string
+  media: SearchResult
+  requestedBy: UserSummary
+  modifiedBy?: UserSummary
+}

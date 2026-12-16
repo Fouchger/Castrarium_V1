@@ -66,9 +66,15 @@ func (s *Service) ViewRequests(ctx context.Context, reqs []*db.MediaRequest) ([]
 				fetched, err = s.tmdb.GetTVShow(ctx, int(m.TMDBID), "")
 			}
 			if err != nil {
-				return nil, fmt.Errorf("looking up tmdb title for request %d: %w", req.ID, err)
+				// One title's TMDB lookup failing (removed from TMDB, a transient rate limit,
+				// etc.) must not take the whole admin queue down for every request in it --
+				// fall back to an empty title/poster for just this row rather than erroring the
+				// entire response. The frontend already has to handle a result with no
+				// posterPath (#89's placeholder card), so this degrades the same way.
+				result = metadata.SearchResult{ID: int(m.TMDBID), MediaType: metadata.MediaType(m.MediaType)}
+			} else {
+				result = *fetched
 			}
-			result = *fetched
 			mediaCache[key] = result
 		}
 

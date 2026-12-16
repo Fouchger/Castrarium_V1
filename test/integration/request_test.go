@@ -599,3 +599,40 @@ func TestDeleteRequest_NotFound(t *testing.T) {
 		t.Fatalf("DeleteRequest() for a nonexistent id = %v, want db.ErrMediaRequestNotFound", err)
 	}
 }
+
+func TestViewRequests_SurvivesOneBadTMDBLookup(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "view-requests-bad-tmdb", int64(auth.PermissionRequestMovie))
+
+	good, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() (good) returned error: %v", err)
+	}
+	// 9999999 has no stub on the fake TMDB server (falls through to its 404 default case) --
+	// simulates a title removed from TMDB, or a transient lookup failure.
+	media, err := deps.media.CreateMedia(ctx, db.MediaTypeMovie, 9999999, nil, db.MediaStatusPending, db.MediaStatusUnknown)
+	if err != nil {
+		t.Fatalf("CreateMedia() (bad tmdb id) returned error: %v", err)
+	}
+	bad, err := deps.reqs.CreateMediaRequest(ctx, db.MediaRequest{
+		MediaID: media.ID, RequestedByID: requester.ID, MediaType: db.MediaTypeMovie, Status: db.MediaRequestStatusPending,
+	})
+	if err != nil {
+		t.Fatalf("CreateMediaRequest() (bad tmdb id) returned error: %v", err)
+	}
+
+	views, err := svc.ViewRequests(ctx, []*db.MediaRequest{good, bad})
+	if err != nil {
+		t.Fatalf("ViewRequests() returned error: %v, want a graceful fallback instead of failing the whole list", err)
+	}
+	if len(views) != 2 {
+		t.Fatalf("ViewRequests() = %d views, want 2", len(views))
+	}
+	if views[0].Media.Title != "Test Movie" {
+		t.Errorf("views[0].Media.Title = %q, want %q (the good lookup shouldn't be affected)", views[0].Media.Title, "Test Movie")
+	}
+	if views[1].Media.Title != "" || views[1].Media.ID != 9999999 {
+		t.Errorf("views[1].Media = %+v, want an empty title with ID 9999999 (the graceful fallback)", views[1].Media)
+	}
+}
