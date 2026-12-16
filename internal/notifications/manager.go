@@ -15,10 +15,15 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/Fouchger/Castrarium/internal/db"
 )
+
+// ErrAgentNotConfigured is returned by SendTest when cfg's options don't have what that agent
+// type needs (the same check buildAgent already makes before Send is ever attempted).
+var ErrAgentNotConfigured = errors.New("this agent is missing required configuration")
 
 // Manager fans a Notification out to every enabled, configured agent.
 type Manager struct {
@@ -53,6 +58,22 @@ func (m *Manager) Send(ctx context.Context, n Notification) {
 			m.logger.Error("sending notification", "agentType", cfg.Type, "event", n.Event, "error", err)
 		}
 	}
+}
+
+// SendTest builds an agent directly from cfg's options (without requiring it be saved or
+// enabled first) and sends one test notification through it -- the admin settings UI's "send
+// test notification" action (#95), using the EventTest event agent.go's own doc comment already
+// reserved for this. Returns ErrAgentNotConfigured if cfg's options are incomplete for its type.
+func (m *Manager) SendTest(ctx context.Context, cfg db.NotificationAgentConfig) error {
+	agent, ok := buildAgent(&cfg)
+	if !ok {
+		return ErrAgentNotConfigured
+	}
+	return agent.Send(ctx, Notification{
+		Event:   EventTest,
+		Subject: "Test Notification",
+		Message: "This is a test notification from Castrarium.",
+	})
 }
 
 func buildAgent(cfg *db.NotificationAgentConfig) (Agent, bool) {

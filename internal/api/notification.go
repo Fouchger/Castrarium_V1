@@ -10,13 +10,15 @@ import (
 	"net/http"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
-// NotificationAgentHandler exposes #50's per-agent settings over HTTP. Both methods must be
+// NotificationAgentHandler exposes #50's per-agent settings over HTTP. Every method must be
 // registered wrapped in RequirePermission(..., auth.PermissionManageSettings) -- it never
 // checks that itself.
 type NotificationAgentHandler struct {
-	Agents *db.NotificationAgentRepository
+	Agents   *db.NotificationAgentRepository
+	Notifier *notifications.Manager
 }
 
 // Get handles GET /settings/notifications/{type}.
@@ -54,4 +56,24 @@ func (h *NotificationAgentHandler) Update(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// Test handles POST /settings/notifications/{type}/test -- sends a single test notification
+// through the given (not-necessarily-saved) options, the same test-before-save posture
+// #43's Radarr/Sonarr test-connection endpoints already have.
+func (h *NotificationAgentHandler) Test(w http.ResponseWriter, r *http.Request) {
+	agentType := db.NotificationAgentType(r.PathValue("type"))
+
+	var req updateNotificationAgentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	err := h.Notifier.SendTest(r.Context(), db.NotificationAgentConfig{Type: agentType, Options: req.Options})
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
