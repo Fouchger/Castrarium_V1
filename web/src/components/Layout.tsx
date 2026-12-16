@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authCtx'
+import type { User } from '../api/types'
 import {
   hasAnyPermission,
   PermissionManageBlocklist,
@@ -91,17 +92,87 @@ export function Layout() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </form>
-          <div className="user-menu">
-            <Link to="/profile">{user.username ?? user.email}</Link>
-            <button className="btn" onClick={() => logout()}>
-              Log out
-            </button>
-          </div>
+          <UserMenu user={user} onLogout={logout} />
         </header>
         <main className="main-content">
           <Outlet />
         </main>
       </div>
+    </div>
+  )
+}
+
+/** Account menu modeled on Seerr's own real header (avatar + name/email dropdown with
+ * Profile/Requests/Settings/Sign Out) -- the interaction pattern, not any of its actual code or
+ * assets, same "verified against its rendered UI, not guessed" approach as the sidebar above. */
+function UserMenu({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const displayName = user.username ?? user.email
+  const showEmailSeparately = displayName !== user.email
+  const initial = displayName.charAt(0).toUpperCase()
+
+  useEffect(() => {
+    if (!open) return
+    function onPointerDown(e: PointerEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div className="user-menu" ref={rootRef}>
+      <button
+        type="button"
+        className="avatar-btn"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="avatar">{initial}</span>
+      </button>
+      {open && (
+        <div className="user-dropdown" role="menu">
+          <div className="user-dropdown-header">
+            <span className="avatar avatar-lg">{initial}</span>
+            <div className="user-dropdown-identity">
+              <div className="user-dropdown-name">{displayName}</div>
+              {showEmailSeparately && <div className="user-dropdown-email">{user.email}</div>}
+            </div>
+          </div>
+          <Link to="/profile" role="menuitem" onClick={() => setOpen(false)}>
+            Profile
+          </Link>
+          <Link to="/requests" role="menuitem" onClick={() => setOpen(false)}>
+            Requests
+          </Link>
+          {hasAnyPermission(user.permissions, PermissionManageSettings) && (
+            <Link to="/admin/settings" role="menuitem" onClick={() => setOpen(false)}>
+              Settings
+            </Link>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              onLogout()
+            }}
+          >
+            Sign Out
+          </button>
+        </div>
+      )}
     </div>
   )
 }
