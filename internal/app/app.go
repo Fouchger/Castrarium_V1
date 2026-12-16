@@ -187,7 +187,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
-	requestService := requests.NewService(mediaRepo, requestRepo, mediaServers, tmdbClient, requests.QuotaConfig{
+	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, requests.QuotaConfig{
 		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
 		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
 	}, generalSettings, notificationManager)
@@ -199,6 +199,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	}
 	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
 	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
+	mux.HandleFunc("DELETE /request/{id}", manageRequests(requestHandler.Delete))
 
 	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
 	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}
