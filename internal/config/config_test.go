@@ -34,6 +34,18 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.JellyfinIsEmby {
 		t.Error("JellyfinIsEmby default = true, want false")
 	}
+	if cfg.PlexServerHostname != "" {
+		t.Errorf("PlexServerHostname default = %q, want empty", cfg.PlexServerHostname)
+	}
+	if cfg.PlexServerPort != 32400 {
+		t.Errorf("PlexServerPort default = %d, want 32400", cfg.PlexServerPort)
+	}
+	if cfg.PlexServerUseSSL {
+		t.Error("PlexServerUseSSL default = true, want false")
+	}
+	if cfg.PlexServerToken != "" {
+		t.Errorf("PlexServerToken default = %q, want empty", cfg.PlexServerToken)
+	}
 	if cfg.AppURL != "" {
 		t.Errorf("AppURL default = %q, want empty", cfg.AppURL)
 	}
@@ -67,6 +79,10 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_JELLYFIN_URL_BASE", "/jf")
 	t.Setenv("CASTRARIUM_JELLYFIN_USE_SSL", "true")
 	t.Setenv("CASTRARIUM_JELLYFIN_IS_EMBY", "true")
+	t.Setenv("CASTRARIUM_PLEX_SERVER_HOSTNAME", "plex.example")
+	t.Setenv("CASTRARIUM_PLEX_SERVER_PORT", "32401")
+	t.Setenv("CASTRARIUM_PLEX_SERVER_USE_SSL", "true")
+	t.Setenv("CASTRARIUM_PLEX_SERVER_TOKEN", "server-token")
 	t.Setenv("CASTRARIUM_APP_URL", "https://castrarium.example")
 	t.Setenv("CASTRARIUM_SMTP_HOST", "smtp.example.com")
 	t.Setenv("CASTRARIUM_SMTP_PORT", "2525")
@@ -118,6 +134,18 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if !cfg.JellyfinIsEmby {
 		t.Error("JellyfinIsEmby = false, want true")
+	}
+	if cfg.PlexServerHostname != "plex.example" {
+		t.Errorf("PlexServerHostname = %q, want plex.example", cfg.PlexServerHostname)
+	}
+	if cfg.PlexServerPort != 32401 {
+		t.Errorf("PlexServerPort = %d, want 32401", cfg.PlexServerPort)
+	}
+	if !cfg.PlexServerUseSSL {
+		t.Error("PlexServerUseSSL = false, want true")
+	}
+	if cfg.PlexServerToken != "server-token" {
+		t.Errorf("PlexServerToken = %q, want server-token", cfg.PlexServerToken)
 	}
 	if cfg.AppURL != "https://castrarium.example" {
 		t.Errorf("AppURL = %q, want https://castrarium.example", cfg.AppURL)

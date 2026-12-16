@@ -92,6 +92,40 @@ function GenreTiles({ title, path, browseBase }: { title: string; path: string; 
   )
 }
 
+/** Recently Added (#123): items added to the configured Plex server's libraries recently --
+ * empty (not an error) when no Plex server is configured, same as every other row here that can
+ * legitimately have nothing to show. */
+function RecentlyAddedRow() {
+  const { loading, error, data } = useApiGet<SearchResponse>('/discover/recently-added')
+
+  if (loading) {
+    return (
+      <section className="discover-row">
+        <h2>Recently Added</h2>
+        <p className="empty-state">Loading…</p>
+      </section>
+    )
+  }
+  if (error) {
+    return (
+      <section className="discover-row">
+        <h2>Recently Added</h2>
+        <p className="error-text">{error}</p>
+      </section>
+    )
+  }
+  if (!data || data.results.length === 0) {
+    return null
+  }
+
+  return (
+    <section className="discover-row">
+      <h2>Recently Added</h2>
+      <ResultsGrid results={data.results} variant="carousel" />
+    </section>
+  )
+}
+
 // Same small mapping ProfilePage.tsx/WatchlistPage.tsx each already have -- duplicated here
 // rather than shared, same reasoning as ProfilePage's own comment on this: a few lines, and
 // these pages have no other reason to depend on each other.
@@ -250,6 +284,7 @@ export function DiscoverPage() {
 
   return (
     <div className="discover-page">
+      <RecentlyAddedRow />
       {ROWS.slice(0, 3).map((row) => (
         <DiscoverRow key={row.path} {...row} />
       ))}
