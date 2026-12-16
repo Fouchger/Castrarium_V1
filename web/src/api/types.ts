@@ -232,3 +232,22 @@ export interface CommentView {
   createdAt: string
   user: UserSummary
 }
+
+// GET /blocklist's shape (#94) -- internal/db.BlocklistEntry. Title is whatever the blocking
+// admin's client supplied at block time (usually from a search result) -- there is no server-side
+// TMDB enrichment here, unlike requests/issues.
+export interface BlocklistEntry {
+  id: number
+  tmdbId: number
+  mediaType: MediaType
+  title?: string
+  blockedById: number
+  createdAt: string
+}
+
+// POST /user's response (#94) -- internal/api.createUserResponse. generatedPassword is set only
+// when the request didn't supply an explicit password -- already emailed to the new user, shown
+// here once so the admin can also hand it over directly if email isn't configured.
+export interface CreateUserResponse extends User {
+  generatedPassword?: string
+}

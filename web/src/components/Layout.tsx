@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authCtx'
+import { hasAnyPermission, PermissionManageBlocklist, PermissionManageUsers, PermissionViewBlocklist } from '../auth/permissions'
 
 /** The authenticated shell #40's acceptance criteria asks for: a persistent sidebar nav (matching
  * Seerr's own real layout -- verified against its actual rendered UI, not guessed), a top search
@@ -56,17 +57,21 @@ export function Layout() {
           <li>
             <NavLink to="/issues">Issues</NavLink>
           </li>
+          {hasAnyPermission(user.permissions, PermissionManageBlocklist, PermissionViewBlocklist) && (
+            <li>
+              <NavLink to="/admin/blocklist">Blocklist</NavLink>
+            </li>
+          )}
+          {hasAnyPermission(user.permissions, PermissionManageUsers) && (
+            <li>
+              <NavLink to="/admin/users">Users</NavLink>
+            </li>
+          )}
         </ul>
-        {/* The real Castrarium modules these map to (#94/#95) aren't built yet -- kept visible
-            but disabled, same convention as the V2 reference, rather than a dead link pretending
-            to work (AGENTS.md: "a stub presented as working behavior is not" fine). */}
+        {/* The real Castrarium module this maps to (#95) isn't built yet -- kept visible but
+            disabled, same convention as the V2 reference, rather than a dead link pretending to
+            work (AGENTS.md: "a stub presented as working behavior is not" fine). */}
         <ul className="sidebar-nav sidebar-nav-disabled">
-          <li>
-            <span aria-disabled="true">Blocklist</span>
-          </li>
-          <li>
-            <span aria-disabled="true">Users</span>
-          </li>
           <li>
             <span aria-disabled="true">Settings</span>
           </li>
