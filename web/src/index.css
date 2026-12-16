@@ -814,9 +814,34 @@ input {
   gap: var(--space-2);
   align-items: center;
   max-width: 40rem;
+  margin-bottom: var(--space-4);
 }
 
 .issue-report-form-actions {
   display: flex;
   gap: var(--space-2);
+}
+
+/* Admin users page (#94): the inline per-row edit form. */
+.user-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+
+.permission-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.permission-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
 }

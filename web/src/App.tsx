@@ -2,12 +2,14 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
 import { DiscoverPage } from './pages/DiscoverPage'
+import { BlocklistPage } from './pages/BlocklistPage'
 import { BrowsePage } from './pages/BrowsePage'
 import { IssueDetailPage } from './pages/IssueDetailPage'
 import { IssuesPage } from './pages/IssuesPage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
 import { RequestsPage } from './pages/RequestsPage'
 import { SearchPage } from './pages/SearchPage'
+import { UsersPage } from './pages/UsersPage'
 import { WatchlistPage } from './pages/WatchlistPage'
 import { AuthProvider } from './auth/AuthContext'
 
@@ -39,6 +41,11 @@ export function App() {
                 this page's detail view fetches from; same routing-collision avoidance as above. */}
             <Route path="/issues" element={<IssuesPage />} />
             <Route path="/issues/:id" element={<IssueDetailPage />} />
+            {/* /admin/users, /admin/blocklist -- not /user or /blocklist, which are already the
+                real backend API routes (GET /user, GET /blocklist) these pages fetch from. Same
+                routing-collision avoidance as the rest of this slice's own frontend routes. */}
+            <Route path="/admin/users" element={<UsersPage />} />
+            <Route path="/admin/blocklist" element={<BlocklistPage />} />
             <Route path="/search" element={<SearchPage />} />
           </Route>
         </Routes>

@@ -219,6 +219,12 @@ func (s *Service) DeleteUser(ctx context.Context, requesterID, targetID int64) (
 	return target, nil
 }
 
+// ListUsers lists every account, most recently created first -- #94's admin user list.
+// Authorization (PermissionManageUsers) is the HTTP layer's job, same posture as CreateUser.
+func (s *Service) ListUsers(ctx context.Context) ([]*db.User, error) {
+	return s.users.ListUsers(ctx)
+}
+
 // ImportFromPlex creates (or links) local Castrarium accounts from the Plex server's own
 // shared-user list, using the owner account's stored Plex token -- no separate per-user
 // authentication is needed. Ported from upstream's POST /user/import-from-plex. If plexIDs is
