@@ -19,11 +19,18 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 			"id": 42, "imdb_id": "tt1234567", "title": "Test Movie", "overview": "An overview",
 			"release_date": "2020-05-01", "runtime": 120, "vote_average": 7.5,
 			"genres": [{"id": 28, "name": "Action"}],
+			"status": "Released", "budget": 1000000, "revenue": 5000000, "original_language": "en",
+			"production_countries": [{"name": "United States of America"}],
+			"production_companies": [{"name": "Test Studio"}],
 			"credits": {
 				"cast": [{"id": 1, "name": "Actor One", "character": "Hero", "profile_path": "/p1.jpg"}],
-				"crew": [{"id": 2, "name": "Director One", "job": "Director"}]
+				"crew": [
+					{"id": 2, "name": "Director One", "job": "Director"},
+					{"id": 3, "name": "Gaffer One", "job": "Gaffer"}
+				]
 			},
-			"videos": {"results": [{"key": "abc123", "site": "YouTube", "type": "Trailer", "official": true}]}
+			"videos": {"results": [{"key": "abc123", "site": "YouTube", "type": "Trailer", "official": true}]},
+			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 99, "title": "Similar Movie"}]}
 		}`))
 	}))
 	defer srv.Close()
@@ -33,8 +40,8 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMovieDetails() returned error: %v", err)
 	}
-	if gotAppend != "credits,videos" {
-		t.Errorf("append_to_response = %q, want credits,videos", gotAppend)
+	if gotAppend != "credits,videos,recommendations" {
+		t.Errorf("append_to_response = %q, want credits,videos,recommendations", gotAppend)
 	}
 	if detail.Title != "Test Movie" || detail.IMDBID != "tt1234567" || detail.Runtime != 120 {
 		t.Errorf("GetMovieDetails() = %+v", detail)
@@ -46,10 +53,22 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 		t.Errorf("Cast = %+v", detail.Cast)
 	}
 	if len(detail.Crew) != 1 || detail.Crew[0].Job != "Director" {
-		t.Errorf("Crew = %+v", detail.Crew)
+		t.Errorf("Crew = %+v, want only the Director (Gaffer isn't a key job)", detail.Crew)
 	}
 	if len(detail.Videos) != 1 || detail.Videos[0].Key != "abc123" {
 		t.Errorf("Videos = %+v", detail.Videos)
+	}
+	if detail.TMDBStatus != "Released" || detail.Budget != 1000000 || detail.Revenue != 5000000 || detail.OriginalLanguage != "en" {
+		t.Errorf("sidebar fields = %+v", detail)
+	}
+	if len(detail.ProductionCountries) != 1 || detail.ProductionCountries[0] != "United States of America" {
+		t.Errorf("ProductionCountries = %+v", detail.ProductionCountries)
+	}
+	if len(detail.ProductionCompanies) != 1 || detail.ProductionCompanies[0] != "Test Studio" {
+		t.Errorf("ProductionCompanies = %+v", detail.ProductionCompanies)
+	}
+	if len(detail.Recommendations) != 1 || detail.Recommendations[0].Title != "Similar Movie" || detail.Recommendations[0].MediaType != MediaTypeMovie {
+		t.Errorf("Recommendations = %+v", detail.Recommendations)
 	}
 }
 
@@ -85,19 +104,22 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 			t.Errorf("path = %q, want /tv/100", r.URL.Path)
 		}
 		appendParam := r.URL.Query().Get("append_to_response")
-		if appendParam != "external_ids,credits,videos" {
-			t.Errorf("append_to_response = %q, want external_ids,credits,videos", appendParam)
+		if appendParam != "external_ids,credits,videos,recommendations" {
+			t.Errorf("append_to_response = %q, want external_ids,credits,videos,recommendations", appendParam)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
 			"id": 100, "name": "Test Show", "overview": "A show", "first_air_date": "2019-01-01",
 			"vote_average": 8.1, "number_of_seasons": 3, "number_of_episodes": 30,
 			"genres": [{"id": 18, "name": "Drama"}],
+			"status": "Returning Series", "original_language": "en",
+			"production_countries": [{"name": "United Kingdom"}],
 			"networks": [{"name": "Test Network"}],
 			"seasons": [{"season_number": 1, "episode_count": 10, "name": "Season 1"}],
 			"external_ids": {"tvdb_id": 9999, "imdb_id": "tt9999999"},
 			"credits": {"cast": [], "crew": []},
-			"videos": {"results": []}
+			"videos": {"results": []},
+			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 88, "name": "Similar Show"}]}
 		}`))
 	}))
 	defer srv.Close()
@@ -118,5 +140,14 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 	}
 	if len(detail.Seasons) != 1 || detail.Seasons[0].Name != "Season 1" {
 		t.Errorf("Seasons = %+v", detail.Seasons)
+	}
+	if detail.TMDBStatus != "Returning Series" || detail.OriginalLanguage != "en" {
+		t.Errorf("sidebar fields = %+v", detail)
+	}
+	if len(detail.ProductionCountries) != 1 || detail.ProductionCountries[0] != "United Kingdom" {
+		t.Errorf("ProductionCountries = %+v", detail.ProductionCountries)
+	}
+	if len(detail.Recommendations) != 1 || detail.Recommendations[0].Name != "Similar Show" || detail.Recommendations[0].MediaType != MediaTypeTV {
+		t.Errorf("Recommendations = %+v", detail.Recommendations)
 	}
 }

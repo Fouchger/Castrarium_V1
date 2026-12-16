@@ -93,6 +93,15 @@ export interface MovieDetail {
   cast: CastMember[]
   crew: CrewMember[]
   videos: Video[]
+  // #124's info sidebar -- tmdbStatus (TMDB's own "Released"/"Post Production"/etc.), not to be
+  // confused with status below (Castrarium's own tracked availability).
+  tmdbStatus?: string
+  budget?: number
+  revenue?: number
+  originalLanguage?: string
+  productionCountries: string[]
+  productionCompanies: string[]
+  recommendations: SearchResult[]
   status?: MediaStatus
   status4k?: MediaStatus
 }
@@ -117,6 +126,10 @@ export interface TVShowDetail {
   cast: CastMember[]
   crew: CrewMember[]
   videos: Video[]
+  tmdbStatus?: string
+  originalLanguage?: string
+  productionCountries: string[]
+  recommendations: SearchResult[]
   status?: MediaStatus
   status4k?: MediaStatus
 }

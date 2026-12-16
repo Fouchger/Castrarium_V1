@@ -50,6 +50,16 @@ type TVShowDetail struct {
 	Cast             []CastMember      `json:"cast"`
 	Crew             []CrewMember      `json:"crew"`
 	Videos           []Video           `json:"videos"`
+	// TMDBStatus/OriginalLanguage/ProductionCountries (#124's info sidebar) are plain top-level
+	// fields TMDB's base /tv/{id} response already includes -- see MovieDetail's own comment on
+	// why this is TMDBStatus, not Status (TVShowDetailResponse already has its own
+	// Status *db.MediaStatus with the same json tag). TV has no budget/revenue (not a TMDB TV
+	// field at all) and uses Networks above in place of a movie's production companies --
+	// Seerr's own real sidebar does the same.
+	TMDBStatus          string         `json:"tmdbStatus,omitempty"`
+	OriginalLanguage    string         `json:"originalLanguage,omitempty"`
+	ProductionCountries []string       `json:"productionCountries"`
+	Recommendations     []SearchResult `json:"recommendations"`
 }
 
 type tvDetailRaw struct {
@@ -63,22 +73,28 @@ type tvDetailRaw struct {
 	NumberOfSeasons  int     `json:"number_of_seasons"`
 	NumberOfEpisodes int     `json:"number_of_episodes"`
 	Genres           []Genre `json:"genres"`
+	Status           string  `json:"status"`
+	OriginalLanguage string  `json:"original_language"`
 	Networks         []struct {
 		Name string `json:"name"`
 	} `json:"networks"`
+	ProductionCountries []struct {
+		Name string `json:"name"`
+	} `json:"production_countries"`
 	Seasons     []tvSeasonSummaryRaw `json:"seasons"`
 	ExternalIDs struct {
 		TVDBID int64  `json:"tvdb_id"`
 		IMDBID string `json:"imdb_id"`
 	} `json:"external_ids"`
-	Credits creditsRaw `json:"credits"`
-	Videos  videosRaw  `json:"videos"`
+	Credits         creditsRaw    `json:"credits"`
+	Videos          videosRaw     `json:"videos"`
+	Recommendations tmdbSearchRaw `json:"recommendations"`
 }
 
 // GetTVShowDetails fetches a TV show's full detail page.
-// GET /tv/{id}?append_to_response=external_ids,credits,videos.
+// GET /tv/{id}?append_to_response=external_ids,credits,videos,recommendations.
 func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language string) (*TVShowDetail, error) {
-	params := url.Values{"append_to_response": {"external_ids,credits,videos"}}
+	params := url.Values{"append_to_response": {"external_ids,credits,videos,recommendations"}}
 	if language != "" {
 		params.Set("language", language)
 	}
@@ -92,6 +108,10 @@ func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language stri
 	for i, n := range raw.Networks {
 		networks[i] = n.Name
 	}
+	countries := make([]string, len(raw.ProductionCountries))
+	for i, pc := range raw.ProductionCountries {
+		countries[i] = pc.Name
+	}
 	seasons := make([]TVSeasonSummary, len(raw.Seasons))
 	for i, s := range raw.Seasons {
 		seasons[i] = TVSeasonSummary{SeasonNumber: s.SeasonNumber, EpisodeCount: s.EpisodeCount, Name: s.Name, PosterPath: s.PosterPath}
@@ -104,5 +124,7 @@ func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language stri
 		NumberOfSeasons: raw.NumberOfSeasons, NumberOfEpisodes: raw.NumberOfEpisodes,
 		Genres: raw.Genres, Networks: networks, Seasons: seasons,
 		Cast: raw.Credits.toCast(), Crew: raw.Credits.toCrew(), Videos: raw.Videos.toVideos(),
+		TMDBStatus: raw.Status, OriginalLanguage: raw.OriginalLanguage, ProductionCountries: countries,
+		Recommendations: raw.Recommendations.toResponse(MediaTypeTV).Results,
 	}, nil
 }
