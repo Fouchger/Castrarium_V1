@@ -31,8 +31,8 @@ piped into `bash` — that way the script's own
 install/start prompts can actually read your answer; see `deploy/docker/README.md` if you'd rather
 not use `sudo`.) See
 [`deploy/docker/README.md`](deploy/docker/README.md) for what each `.env` value does, the Windows
-PowerShell equivalent, and first-run details (there's no sign-up form — the first sign-in via Plex
-or a Jellyfin admin account becomes the admin account).
+PowerShell equivalent, and first-run details (the very first account becomes the admin, whether
+via Plex, a Jellyfin admin account, or a local email/password account created directly).
 
 ## What it does (target feature set)
 
@@ -95,7 +95,7 @@ go build -o bin/castrarium ./cmd/castrarium
 ./bin/castrarium
 
 # 3. Confirm it's actually up and talking to both dependencies:
-curl http://localhost:8080/healthz
+curl http://localhost:6949/healthz
 ```
 
 The web UI (`web/`) needs a separate build step (`npm install && npm run build` inside `web/`)

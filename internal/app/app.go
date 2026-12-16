@@ -137,6 +137,8 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /watchlist", api.RequireAuth(authService, watchlistHandler.Get))
 
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("POST /auth/register", authHandler.Register)
+	mux.HandleFunc("GET /auth/setup-status", authHandler.SetupStatus)
 	mux.HandleFunc("POST /auth/plex", authHandler.LoginPlex)
 	mux.HandleFunc("POST /auth/jellyfin", authHandler.LoginJellyfin)
 	mux.HandleFunc("POST /auth/jellyfin/quickconnect/initiate", authHandler.QuickConnectInitiate)

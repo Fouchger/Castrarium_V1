@@ -28,9 +28,9 @@ services:
     #     dockerfile: deploy/docker/Dockerfile
     restart: unless-stopped
     ports:
-      - "${CASTRARIUM_HTTP_PORT:-8080}:8080"
+      - "${CASTRARIUM_HTTP_PORT:-6949}:6949"
     environment:
-      CASTRARIUM_HTTP_ADDR: ":8080"
+      CASTRARIUM_HTTP_ADDR: ":6949"
       CASTRARIUM_DATABASE_URL: "postgres://castrarium:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/castrarium?sslmode=disable"
       CASTRARIUM_REDIS_ADDR: "redis:6379"
       CASTRARIUM_TMDB_API_KEY: "${CASTRARIUM_TMDB_API_KEY:?set CASTRARIUM_TMDB_API_KEY in .env}"
@@ -52,7 +52,7 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O-", "http://localhost:8080/healthz"]
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:6949/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3

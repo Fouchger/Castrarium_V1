@@ -276,7 +276,7 @@ main() {
 
   docker compose up -d
   log "Castrarium is starting. Check 'docker compose ps', and once healthy, open"
-  log "http://localhost:${CASTRARIUM_HTTP_PORT:-8080} (sign in with Plex or a Jellyfin admin"
+  log "http://localhost:${CASTRARIUM_HTTP_PORT:-6949} (sign in with Plex or a Jellyfin admin"
   log "account to create the first/admin account -- see deploy/docker/README.md)."
 }
 

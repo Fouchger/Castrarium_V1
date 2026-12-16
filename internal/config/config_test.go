@@ -7,8 +7,8 @@ func TestLoad_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() returned error: %v", err)
 	}
-	if cfg.HTTPAddr != ":8080" {
-		t.Errorf("HTTPAddr default = %q, want :8080", cfg.HTTPAddr)
+	if cfg.HTTPAddr != ":6949" {
+		t.Errorf("HTTPAddr default = %q, want :6949", cfg.HTTPAddr)
 	}
 	if cfg.RedisDB != 0 {
 		t.Errorf("RedisDB default = %d, want 0", cfg.RedisDB)

@@ -24,6 +24,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(await apiPost<User>('/auth/local', { email, password }))
   }, [])
 
+  const registerFirstAdmin = useCallback(async (email: string, password: string) => {
+    setUser(await apiPost<User>('/auth/register', { email, password }))
+  }, [])
+
   const loginPlex = useCallback(async (authToken: string) => {
     setUser(await apiPost<User>('/auth/plex', { authToken }))
   }, [])
@@ -38,7 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginLocal, loginPlex, loginJellyfin, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading, loginLocal, registerFirstAdmin, loginPlex, loginJellyfin, logout }}
+    >
       {children}
     </AuthContext.Provider>
   )
