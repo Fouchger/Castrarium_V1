@@ -123,7 +123,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /media/status", api.RequireAuth(authService, mediaDetailHandler.Status))
 	mux.HandleFunc("GET /media/{id}", api.RequireAuth(authService, mediaDetailHandler.Media))
 
-	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool))
+	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool), users, tmdbClient)
 	issueHandler := &api.IssueHandler{Issues: issueService}
 	mux.HandleFunc("POST /issue", api.RequireAuth(authService, issueHandler.Create))
 	mux.HandleFunc("GET /issue", api.RequireAuth(authService, issueHandler.List))

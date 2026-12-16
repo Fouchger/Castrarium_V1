@@ -53,16 +53,16 @@ export function Layout() {
           <li>
             <NavLink to="/requests">Requests</NavLink>
           </li>
+          <li>
+            <NavLink to="/issues">Issues</NavLink>
+          </li>
         </ul>
-        {/* The real Castrarium modules these map to (#93/#94/#95) aren't built yet -- kept
-            visible but disabled, same convention as the V2 reference, rather than a dead link
-            pretending to work (AGENTS.md: "a stub presented as working behavior is not" fine). */}
+        {/* The real Castrarium modules these map to (#94/#95) aren't built yet -- kept visible
+            but disabled, same convention as the V2 reference, rather than a dead link pretending
+            to work (AGENTS.md: "a stub presented as working behavior is not" fine). */}
         <ul className="sidebar-nav sidebar-nav-disabled">
           <li>
             <span aria-disabled="true">Blocklist</span>
-          </li>
-          <li>
-            <span aria-disabled="true">Issues</span>
           </li>
           <li>
             <span aria-disabled="true">Users</span>

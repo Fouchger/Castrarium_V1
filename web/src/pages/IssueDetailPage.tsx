@@ -1,0 +1,163 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useParams } from 'react-router-dom'
+import { apiPost, apiPut, ApiError } from '../api/client'
+import { TMDB_POSTER_BASE } from '../api/tmdb'
+import { IssueStatus, IssueType, type CommentView, type IssueView, type UserSummary } from '../api/types'
+import { useAuth } from '../auth/authCtx'
+import { hasAnyPermission, PermissionManageIssues } from '../auth/permissions'
+import { useApiGet } from '../hooks/useApiGet'
+
+function issueTitle(issue: IssueView): string {
+  return issue.media.title || issue.media.name || 'Untitled'
+}
+
+function issueTypeLabel(t: IssueType): string {
+  switch (t) {
+    case IssueType.Video:
+      return 'Video'
+    case IssueType.Audio:
+      return 'Audio'
+    case IssueType.Subtitles:
+      return 'Subtitles'
+    default:
+      return 'Other'
+  }
+}
+
+/** One issue's detail/comment thread (#93): title/poster, status, the reporter/resolver, the
+ * full comment thread, a form to add a comment (anyone who can view the issue -- the server
+ * re-checks this, see internal/issues.Service.AddComment), and Resolve/Reopen (ManageIssues
+ * only, same UI-gating-is-not-enforcement posture as #91's approve/decline buttons). */
+export function IssueDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  const { user } = useAuth()
+  const { loading, error, data } = useApiGet<IssueView>(id ? `/issue/${id}` : null)
+  const commentsState = useApiGet<CommentView[]>(id ? `/issue/${id}/comment` : null)
+
+  const [issue, setIssue] = useState<IssueView | null>(null)
+  const [comments, setComments] = useState<CommentView[]>([])
+  const [draft, setDraft] = useState('')
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    setIssue(data)
+  }, [data])
+  useEffect(() => {
+    setComments(commentsState.data ?? [])
+  }, [commentsState.data])
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !issue) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  const canManage = user !== null && hasAnyPermission(user.permissions, PermissionManageIssues)
+
+  function selfSummary(): UserSummary {
+    return { id: user?.id ?? 0, displayName: user?.username || user?.email || 'you' }
+  }
+
+  async function setStatus(action: 'resolve' | 'reopen') {
+    setBusy(true)
+    setActionError(null)
+    try {
+      await apiPut(`/issue/${id}/${action}`)
+      setIssue((prev) =>
+        prev && { ...prev, status: action === 'resolve' ? IssueStatus.Resolved : IssueStatus.Open, modifiedBy: selfSummary() },
+      )
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function submitComment(e: FormEvent) {
+    e.preventDefault()
+    if (!draft.trim()) {
+      return
+    }
+    setBusy(true)
+    setActionError(null)
+    try {
+      const comment = await apiPost<CommentView>(`/issue/${id}/comment`, { message: draft.trim() })
+      setComments((prev) => [...prev, comment])
+      setDraft('')
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <h1>{issueTitle(issue)}</h1>
+      <div className="request-row">
+        {issue.media.posterPath ? (
+          <img className="request-poster" src={`${TMDB_POSTER_BASE}${issue.media.posterPath}`} alt={issueTitle(issue)} />
+        ) : (
+          <div className="request-poster request-poster-placeholder">No poster</div>
+        )}
+        <div className="request-info">
+          <p className="meta-text">{issueTypeLabel(issue.issueType)} issue</p>
+          <p className="meta-text">Reported by {issue.reportedBy.displayName}</p>
+          {issue.modifiedBy && <p className="meta-text">Last updated by {issue.modifiedBy.displayName}</p>}
+        </div>
+        <span className={issue.status === IssueStatus.Resolved ? 'status-pill status-pill-available' : 'status-pill status-pill-requested'}>
+          {issue.status === IssueStatus.Resolved ? 'Resolved' : 'Open'}
+        </span>
+        {canManage && (
+          <div className="request-actions">
+            {issue.status === IssueStatus.Open ? (
+              <button className="btn btn-secondary" disabled={busy} onClick={() => setStatus('resolve')}>
+                Resolve
+              </button>
+            ) : (
+              <button className="btn" disabled={busy} onClick={() => setStatus('reopen')}>
+                Reopen
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {actionError && <p className="error-text">{actionError}</p>}
+
+      <section className="discover-row">
+        <h2>Comments</h2>
+        {commentsState.loading && <p className="empty-state">Loading…</p>}
+        {commentsState.error && <p className="error-text">{commentsState.error}</p>}
+        {!commentsState.loading && !commentsState.error && comments.length === 0 && (
+          <p className="empty-state">No comments yet.</p>
+        )}
+        {!commentsState.loading && comments.length > 0 && (
+          <div className="request-list">
+            {comments.map((c) => (
+              <div className="request-row" key={c.id}>
+                <div className="request-info">
+                  <p className="request-title">{c.user.displayName}</p>
+                  <p>{c.message}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <form className="comment-form" onSubmit={submitComment}>
+          <input
+            className="text-input"
+            placeholder="Add a comment"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={busy}
+          />
+          <button className="btn btn-primary" type="submit" disabled={busy || !draft.trim()}>
+            Comment
+          </button>
+        </form>
+      </section>
+    </div>
+  )
+}
