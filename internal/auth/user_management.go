@@ -225,6 +225,14 @@ func (s *Service) ListUsers(ctx context.Context) ([]*db.User, error) {
 	return s.users.ListUsers(ctx)
 }
 
+// GetUserByID looks up a single account by id -- for an admin-only endpoint that needs another
+// user's own record (e.g. that user's Plex watchlist, #122), not just the full list. Returns
+// db.ErrUserNotFound if none matches. Authorization is the HTTP layer's job, same posture as
+// ListUsers.
+func (s *Service) GetUserByID(ctx context.Context, id int64) (*db.User, error) {
+	return s.users.GetByID(ctx, id)
+}
+
 // ImportFromPlex creates (or links) local Castrarium accounts from the Plex server's own
 // shared-user list, using the owner account's stored Plex token -- no separate per-user
 // authentication is needed. Ported from upstream's POST /user/import-from-plex. If plexIDs is
