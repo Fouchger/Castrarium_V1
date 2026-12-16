@@ -167,3 +167,22 @@ export interface RequestView {
   requestedBy: UserSummary
   modifiedBy?: UserSummary
 }
+
+// GET /watchlist's shape (#92) -- internal/watchlist.Page/Item. Item carries no poster/overview
+// (just tmdbId/mediaType/title), unlike SearchResult -- a real gap in what the backend returns,
+// not something this page's own mapping can add back.
+export interface WatchlistItem {
+  tmdbId: number
+  tvdbId?: number
+  mediaType: MediaType
+  title: string
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+export interface WatchlistPage {
+  page: number
+  totalPages: number
+  totalResults: number
+  results: WatchlistItem[]
+}

@@ -6,6 +6,7 @@ import { BrowsePage } from './pages/BrowsePage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
 import { RequestsPage } from './pages/RequestsPage'
 import { SearchPage } from './pages/SearchPage'
+import { WatchlistPage } from './pages/WatchlistPage'
 import { AuthProvider } from './auth/AuthContext'
 
 export function App() {
@@ -26,6 +27,11 @@ export function App() {
                 fallback (internal/webui) -- a real bug this avoids, not a style choice. */}
             <Route path="/movies/:id" element={<MediaDetailPage mediaType="movie" />} />
             <Route path="/series/:id" element={<MediaDetailPage mediaType="tv" />} />
+            {/* /discover/watchlist, not /watchlist: the latter is already the real backend API
+                route (GET /watchlist) this page fetches from -- same routing-collision bug (and
+                same fix) as #90's /movies/:id, /series/:id. This also happens to mirror
+                upstream Seerr's own src/pages/discover/watchlist.tsx path. */}
+            <Route path="/discover/watchlist" element={<WatchlistPage />} />
             <Route path="/requests" element={<RequestsPage />} />
             <Route path="/search" element={<SearchPage />} />
           </Route>

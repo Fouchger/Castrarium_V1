@@ -48,6 +48,9 @@ export function Layout() {
             <NavLink to="/series">Series</NavLink>
           </li>
           <li>
+            <NavLink to="/discover/watchlist">Watchlist</NavLink>
+          </li>
+          <li>
             <NavLink to="/requests">Requests</NavLink>
           </li>
         </ul>
