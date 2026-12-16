@@ -11,6 +11,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/metadata"
 )
 
 // ErrPermissionDenied is returned when the requester lacks CreateIssues (to report a problem)
@@ -21,11 +22,13 @@ var ErrPermissionDenied = errors.New("you do not have permission to perform this
 type Service struct {
 	issues *db.IssueRepository
 	media  *db.MediaRepository
+	users  *db.UserRepository
+	tmdb   *metadata.TMDBClient
 }
 
 // NewService builds a Service.
-func NewService(issues *db.IssueRepository, media *db.MediaRepository) *Service {
-	return &Service{issues: issues, media: media}
+func NewService(issues *db.IssueRepository, media *db.MediaRepository, users *db.UserRepository, tmdb *metadata.TMDBClient) *Service {
+	return &Service{issues: issues, media: media, users: users, tmdb: tmdb}
 }
 
 // ReportIssue creates a new issue against mediaID, requiring the reporter to hold CreateIssues.
