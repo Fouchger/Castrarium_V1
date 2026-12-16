@@ -17,10 +17,24 @@ name: castrarium
 # runs entirely inside gluetun's network namespace (network_mode: service:gluetun) and has no
 # ports of its own -- if gluetun's container is down or its VPN tunnel drops, qbittorrent has no
 # network path out at all, by construction, not by relying on gluetun's own kill-switch alone.
+#
+# Data layout (#114): every service's data lives under ./appdata/<service> -- a bind mount, not a
+# named Docker volume, so backing it up is just copying a folder, same reasoning #32 already
+# established for docker-compose.dev.yml. Relative to wherever this file actually sits: for a
+# normal install via install.sh that's the install directory (e.g. ~/castrarium/appdata/<service>).
+# Every service also gets an explicit, predictable container_name (castrarium-<service>) instead
+# of Compose's own castrarium-<service>-1 default.
+#
+# Upgrading an existing named-volume deployment: this is a breaking change for data location --
+# your old data stays in the named volumes (docker volume ls) and does not move itself. Stop the
+# stack, copy each volume's contents into the matching ./appdata/<service> directory (e.g.
+# `docker run --rm -v castrarium_postgres-data:/from -v "$PWD/appdata/postgres:/to" alpine cp -a
+# /from/. /to/`), then bring the stack back up with this file.
 
 services:
   castrarium:
     image: ghcr.io/fouchger/castrarium:${CASTRARIUM_VERSION:-latest}
+    container_name: castrarium-app
     # Building from a local checkout instead (e.g. to test an unreleased change): comment out
     # `image:` above and uncomment this instead --
     #   build:
@@ -60,13 +74,18 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    container_name: castrarium-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
       POSTGRES_DB: castrarium
+      # Bind-mounting straight onto /var/lib/postgresql/data makes initdb see a non-empty
+      # directory and refuse to start -- point PGDATA at a subdirectory of the mount instead,
+      # same workaround docker-compose.dev.yml already uses.
+      PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - ./appdata/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
       interval: 5s
@@ -75,9 +94,10 @@ services:
 
   redis:
     image: redis:7-alpine
+    container_name: castrarium-redis
     restart: unless-stopped
     volumes:
-      - redis-data:/data
+      - ./appdata/redis:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -86,6 +106,7 @@ services:
 
   gluetun:
     image: qmcgaw/gluetun:latest
+    container_name: castrarium-gluetun
     restart: unless-stopped
     cap_add:
       - NET_ADMIN
@@ -101,10 +122,11 @@ services:
       WIREGUARD_PRIVATE_KEY: "${WIREGUARD_PRIVATE_KEY:-}"
       TZ: "${TZ:-Etc/UTC}"
     volumes:
-      - gluetun-data:/gluetun
+      - ./appdata/gluetun:/gluetun
 
   qbittorrent:
     image: linuxserver/qbittorrent:latest
+    container_name: castrarium-qbittorrent
     restart: unless-stopped
     # No ports/networks of its own by design -- see the fail-closed note above.
     network_mode: "service:gluetun"
@@ -114,13 +136,7 @@ services:
       TZ: "${TZ:-Etc/UTC}"
       WEBUI_PORT: "8090"
     volumes:
-      - qbittorrent-config:/config
+      - ./appdata/qbittorrent:/config
       - ${DOWNLOADS_PATH:-./downloads}:/downloads
     depends_on:
       - gluetun
-
-volumes:
-  postgres-data:
-  redis-data:
-  gluetun-data:
-  qbittorrent-config:
