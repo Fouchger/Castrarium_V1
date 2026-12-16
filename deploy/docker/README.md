@@ -102,6 +102,30 @@ This pulls the published image (`ghcr.io/fouchger/castrarium`, see the `image:` 
 migrations at startup — nothing extra to do for that. The `castrarium` service's health check
 hits its own `/healthz`, which itself checks Postgres and Redis connectivity.
 
+### Data location and container names (#114)
+
+Every service's data lives under `./appdata/<service>` — a bind mount, not a named Docker
+volume, so backing it up is just copying a folder (`appdata/postgres`, `appdata/redis`,
+`appdata/gluetun`, `appdata/qbittorrent`). Relative to wherever `docker-compose.yml` itself sits:
+for a normal install via `install.sh` from an empty `castrarium/` directory, that's
+`~/castrarium/appdata/<service>` (or wherever you ran `mkdir ... && cd ...` above). Each
+container also gets a predictable `container_name`: `castrarium-app`, `castrarium-postgres`,
+`castrarium-redis`, `castrarium-gluetun`, `castrarium-qbittorrent`.
+
+**Upgrading an existing deployment that predates this**: your data is sitting in named Docker
+volumes (`docker volume ls`), which does not move itself. Stop the stack first
+(`docker compose down`), then copy each volume's contents into the matching
+`./appdata/<service>` directory before starting it back up, e.g. for Postgres:
+
+```bash
+docker run --rm -v castrarium_postgres-data:/from -v "$PWD/appdata/postgres:/to" alpine cp -a /from/. /to/
+```
+
+(repeat for `redis-data` → `appdata/redis`, `gluetun-data` → `appdata/gluetun`,
+`qbittorrent-config` → `appdata/qbittorrent` — the exact volume name Docker generated is
+whatever `docker volume ls` shows, usually `<project-name>_<volume-name>`). Starting a **fresh**
+install needs none of this — `docker compose up -d` creates the `appdata/` subfolders itself.
+
 ### First run: creating the admin account
 
 The very first account becomes the admin, whichever way you create it: sign in with **Plex**
