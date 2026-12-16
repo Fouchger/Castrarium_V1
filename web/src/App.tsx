@@ -3,6 +3,8 @@ import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { BrowsePage } from './pages/BrowsePage'
+import { IssueDetailPage } from './pages/IssueDetailPage'
+import { IssuesPage } from './pages/IssuesPage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
 import { RequestsPage } from './pages/RequestsPage'
 import { SearchPage } from './pages/SearchPage'
@@ -33,6 +35,10 @@ export function App() {
                 upstream Seerr's own src/pages/discover/watchlist.tsx path. */}
             <Route path="/discover/watchlist" element={<WatchlistPage />} />
             <Route path="/requests" element={<RequestsPage />} />
+            {/* /issues, /issues/:id (plural) -- GET /issue/{id} (singular) is the real API route
+                this page's detail view fetches from; same routing-collision avoidance as above. */}
+            <Route path="/issues" element={<IssuesPage />} />
+            <Route path="/issues/:id" element={<IssueDetailPage />} />
             <Route path="/search" element={<SearchPage />} />
           </Route>
         </Routes>

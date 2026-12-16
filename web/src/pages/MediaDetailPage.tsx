@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
-import { MediaStatus, type CastMember, type MovieDetail, type TVShowDetail } from '../api/types'
+import { IssueType, MediaStatus, type CastMember, type MovieDetail, type TVShowDetail } from '../api/types'
 import { useAuth } from '../auth/authCtx'
-import { hasAnyPermission, PermissionRequest, PermissionRequestMovie, PermissionRequestTV } from '../auth/permissions'
+import {
+  hasAnyPermission,
+  PermissionCreateIssues,
+  PermissionManageIssues,
+  PermissionRequest,
+  PermissionRequestMovie,
+  PermissionRequestTV,
+} from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
 
 type Detail = MovieDetail | TVShowDetail
@@ -63,6 +70,90 @@ function CastRow({ cast }: { cast: CastMember[] }) {
   )
 }
 
+// ReportIssueForm (#93): the "Report an issue" entry point the issue says lives on a media
+// detail page. Only rendered when mediaId is known (the title is tracked -- see
+// internal/media.MovieDetailResponse's own doc comment on why MediaID can be absent) and the
+// signed-in user holds CreateIssues/ManageIssues.
+function ReportIssueForm({ mediaId, mediaType }: { mediaId: number; mediaType: 'movie' | 'tv' }) {
+  const [open, setOpen] = useState(false)
+  const [issueType, setIssueType] = useState<IssueType>(IssueType.Video)
+  const [problemSeason, setProblemSeason] = useState('')
+  const [problemEpisode, setProblemEpisode] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+
+  if (submitted) {
+    return <p className="meta-text">Thanks -- your report has been submitted.</p>
+  }
+  if (!open) {
+    return (
+      <button className="btn" onClick={() => setOpen(true)}>
+        Report an Issue
+      </button>
+    )
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      await apiPost('/issue', {
+        mediaId,
+        issueType,
+        problemSeason: problemSeason ? Number(problemSeason) : undefined,
+        problemEpisode: problemEpisode ? Number(problemEpisode) : undefined,
+      })
+      setSubmitted(true)
+    } catch (err) {
+      setSubmitError(err instanceof ApiError ? err.message : 'something went wrong reporting this')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form className="issue-report-form" onSubmit={submit}>
+      <select className="text-input" value={issueType} onChange={(e) => setIssueType(Number(e.target.value) as IssueType)}>
+        <option value={IssueType.Video}>Video</option>
+        <option value={IssueType.Audio}>Audio</option>
+        <option value={IssueType.Subtitles}>Subtitles</option>
+        <option value={IssueType.Other}>Other</option>
+      </select>
+      {mediaType === 'tv' && (
+        <>
+          <input
+            className="text-input"
+            type="number"
+            min={0}
+            placeholder="Season (optional)"
+            value={problemSeason}
+            onChange={(e) => setProblemSeason(e.target.value)}
+          />
+          <input
+            className="text-input"
+            type="number"
+            min={0}
+            placeholder="Episode (optional)"
+            value={problemEpisode}
+            onChange={(e) => setProblemEpisode(e.target.value)}
+          />
+        </>
+      )}
+      <div className="issue-report-form-actions">
+        <button className="btn btn-primary" type="submit" disabled={submitting}>
+          {submitting ? 'Submitting…' : 'Submit'}
+        </button>
+        <button className="btn" type="button" onClick={() => setOpen(false)} disabled={submitting}>
+          Cancel
+        </button>
+      </div>
+      {submitError && <p className="error-text">{submitError}</p>}
+    </form>
+  )
+}
+
 /** Media detail pages (#90): a movie or TV show's poster/backdrop, overview, cast, (for TV) its
  * season structure, and the Request button that drives the whole point of a request portal.
  * Shared by /movie/:id and /tv/:id -- parameterized by mediaType, same reasoning as BrowsePage's
@@ -93,6 +184,7 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   const canRequest =
     user !== null &&
     hasAnyPermission(user.permissions, PermissionRequest, mediaType === 'movie' ? PermissionRequestMovie : PermissionRequestTV)
+  const canReportIssue = user !== null && hasAnyPermission(user.permissions, PermissionCreateIssues, PermissionManageIssues)
 
   const status = availability(data.status)
   const avail = justRequested && status === 'requestable' ? availability(MediaStatus.Pending) : status
@@ -159,6 +251,12 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             )}
             {requestError && <p className="error-text">{requestError}</p>}
           </div>
+
+          {data.mediaId !== undefined && canReportIssue && (
+            <div className="detail-report-issue">
+              <ReportIssueForm mediaId={data.mediaId} mediaType={mediaType} />
+            </div>
+          )}
         </div>
       </div>
 

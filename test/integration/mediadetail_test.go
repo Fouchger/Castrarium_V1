@@ -162,7 +162,8 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	trackedID := uniqueTMDBID()
 	untrackedID := trackedID + 1
 
-	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedID, nil, db.MediaStatusProcessing, db.MediaStatusUnknown); err != nil {
+	trackedMedia, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedID, nil, db.MediaStatusProcessing, db.MediaStatusUnknown)
+	if err != nil {
 		t.Fatalf("CreateMedia() returned error: %v", err)
 	}
 
@@ -182,6 +183,9 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	if tracked.Status == nil || *tracked.Status != db.MediaStatusProcessing {
 		t.Errorf("tracked movie Status = %v, want processing", tracked.Status)
 	}
+	if tracked.MediaID == nil || *tracked.MediaID != trackedMedia.ID {
+		t.Errorf("tracked movie MediaID = %v, want %d (#93 needs this for Report an Issue)", tracked.MediaID, trackedMedia.ID)
+	}
 
 	untracked, err := svc.GetMovieDetail(ctx, int(untrackedID), "")
 	if err != nil {
@@ -189,6 +193,9 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	}
 	if untracked.Status != nil {
 		t.Errorf("untracked movie Status = %v, want nil", untracked.Status)
+	}
+	if untracked.MediaID != nil {
+		t.Errorf("untracked movie MediaID = %v, want nil", untracked.MediaID)
 	}
 }
 

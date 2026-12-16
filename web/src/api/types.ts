@@ -78,6 +78,9 @@ export interface TVSeasonSummary {
 // overlaid with Castrarium's own tracked status (absent/undefined if not tracked at all).
 export interface MovieDetail {
   tmdbId: number
+  // Castrarium's own internal Media id (not the TMDB id above) -- absent if untracked. #93's
+  // "Report an issue" action needs this: POST /issue takes a Media id, not a TMDB id.
+  mediaId?: number
   imdbId?: string
   title: string
   overview?: string
@@ -97,6 +100,7 @@ export interface MovieDetail {
 // GET /tv/{id}'s shape (#90): internal/media.TVShowDetailResponse.
 export interface TVShowDetail {
   tmdbId: number
+  mediaId?: number
   tvdbId?: number
   imdbId?: string
   name: string
@@ -185,4 +189,46 @@ export interface WatchlistPage {
   totalPages: number
   totalResults: number
   results: WatchlistItem[]
+}
+
+// Numeric values mirror internal/db.IssueType exactly.
+export const IssueType = {
+  Video: 1,
+  Audio: 2,
+  Subtitles: 3,
+  Other: 4,
+} as const
+export type IssueType = (typeof IssueType)[keyof typeof IssueType]
+
+// Numeric values mirror internal/db.IssueStatus exactly.
+export const IssueStatus = {
+  Open: 1,
+  Resolved: 2,
+} as const
+export type IssueStatus = (typeof IssueStatus)[keyof typeof IssueStatus]
+
+// GET /issue, GET /issue/{id}'s shape (#93) -- internal/issues.IssueView, a db.Issue flattened
+// together (Go's anonymous-embedding JSON behavior) with its enriched media/reportedBy/
+// modifiedBy fields. Only the fields IssuesPage/IssueDetailPage actually read are declared here.
+export interface IssueView {
+  id: number
+  issueType: IssueType
+  status: IssueStatus
+  problemSeason: number
+  problemEpisode: number
+  mediaId: number
+  createdAt: string
+  updatedAt: string
+  media: SearchResult
+  reportedBy: UserSummary
+  modifiedBy?: UserSummary
+}
+
+// GET /issue/{id}/comment's shape (#93) -- internal/issues.CommentView.
+export interface CommentView {
+  id: number
+  issueId: number
+  message: string
+  createdAt: string
+  user: UserSummary
 }

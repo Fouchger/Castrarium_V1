@@ -463,7 +463,11 @@ input {
   gap: 0.75rem;
 }
 
-.request-row {
+/* .issue-row (#93) shares this exact row treatment with .request-row (#91) -- the only
+   difference is that an issue row is itself a link to the issue's detail page, so it also needs
+   the same link-reset .result-card already uses. */
+.request-row,
+.issue-row {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -471,6 +475,15 @@ input {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 0.75rem;
+}
+
+.issue-row {
+  color: inherit;
+  text-decoration: none;
+}
+
+.issue-row:hover {
+  border-color: var(--color-accent);
 }
 
 .request-poster {
@@ -777,4 +790,33 @@ input {
 
 .season-name {
   font-weight: 600;
+}
+
+/* Issue detail page (#93): the comment-thread reply form. */
+.comment-form {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.comment-form .text-input {
+  flex: 1;
+}
+
+/* Media detail page's "Report an Issue" entry point (#93). */
+.detail-report-issue {
+  margin-top: var(--space-3);
+}
+
+.issue-report-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  max-width: 40rem;
+}
+
+.issue-report-form-actions {
+  display: flex;
+  gap: var(--space-2);
 }
