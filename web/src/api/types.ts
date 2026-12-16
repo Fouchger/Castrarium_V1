@@ -320,3 +320,11 @@ export interface TestResult {
   ok: boolean
   error?: string
 }
+
+// GET /settings/about's shape (#125): internal/api.AboutInfo.
+export interface AboutInfo {
+  version: string
+  goVersion: string
+  repoUrl: string
+  licenseUrl: string
+}

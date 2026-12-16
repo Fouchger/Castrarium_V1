@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { apiDelete, apiPost, apiPut, ApiError } from '../api/client'
 import type {
+  AboutInfo,
   GeneralSettings,
   NotificationAgentConfig,
   NotificationAgentType,
@@ -10,7 +11,14 @@ import type {
 } from '../api/types'
 import { useApiGet } from '../hooks/useApiGet'
 
-type Tab = 'general' | 'services' | 'notifications'
+type Tab = 'general' | 'services' | 'notifications' | 'about'
+
+const TAB_LABELS: Record<Tab, string> = {
+  general: 'General',
+  services: 'Services',
+  notifications: 'Notifications',
+  about: 'About',
+}
 
 /** One labeled setting: a bold label (with an optional badge), the control, and an optional
  * muted helper line underneath -- the issue's own suggestion, used for every field on this page
@@ -438,10 +446,47 @@ function NotificationsSettingsTab() {
   )
 }
 
-/** Admin settings (#95): General | Services (Radarr/Sonarr) | Notifications -- Castrarium's own
- * equivalent only needs the tabs its own backend actually supports (the issue's own scoping
- * note), not a dead tab for every one of Seerr's own real integrations it doesn't have (Plex,
- * Network, Metadata Providers, Logs, Jobs & Cache, About). */
+/** About (#125): version/build info and project links -- the one settings tab with no real
+ * upstream Seerr equivalent worth adapting (its own About tab also covers update-check state and
+ * other fields Castrarium doesn't have); just enough for an admin to see what's actually running. */
+function AboutSettingsTab() {
+  const { loading, error, data } = useApiGet<AboutInfo>('/settings/about')
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !data) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  return (
+    <div>
+      <SettingRow label="Version">
+        <span>{data.version}</span>
+      </SettingRow>
+      <SettingRow label="Go Version">
+        <span>{data.goVersion}</span>
+      </SettingRow>
+      <SettingRow label="Source & License">
+        <p>
+          <a href={data.repoUrl} target="_blank" rel="noreferrer">
+            {data.repoUrl}
+          </a>
+        </p>
+        <p>
+          <a href={data.licenseUrl} target="_blank" rel="noreferrer">
+            GNU General Public License v3.0
+          </a>
+        </p>
+      </SettingRow>
+    </div>
+  )
+}
+
+/** Admin settings (#95, #125): General | Services (Radarr/Sonarr) | Notifications | About --
+ * Castrarium's own equivalent only needs the tabs its own backend actually supports (the issue's
+ * own scoping note), not a dead tab for every one of Seerr's own real integrations it doesn't
+ * have (Plex, Network, Metadata Providers, Logs, Jobs & Cache -- each its own tracked follow-up). */
 export function SettingsPage() {
   const [tab, setTab] = useState<Tab>('general')
 
@@ -449,20 +494,21 @@ export function SettingsPage() {
     <div>
       <h1>Settings</h1>
       <div className="settings-tabs">
-        {(['general', 'services', 'notifications'] as Tab[]).map((t) => (
+        {(['general', 'services', 'notifications', 'about'] as Tab[]).map((t) => (
           <button
             key={t}
             className={`settings-tab${tab === t ? ' settings-tab-active' : ''}`}
             onClick={() => setTab(t)}
             type="button"
           >
-            {t === 'general' ? 'General' : t === 'services' ? 'Services' : 'Notifications'}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </div>
       {tab === 'general' && <GeneralSettingsTab />}
       {tab === 'services' && <ServicesSettingsTab />}
       {tab === 'notifications' && <NotificationsSettingsTab />}
+      {tab === 'about' && <AboutSettingsTab />}
     </div>
   )
 }
