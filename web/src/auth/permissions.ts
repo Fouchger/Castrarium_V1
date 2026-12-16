@@ -3,6 +3,9 @@
 // only so the UI doesn't show a button that would just come back 403.
 export const PermissionAdmin = 1 << 0
 export const PermissionManageRequests = 1 << 4
+export const PermissionRequest = 1 << 3
+export const PermissionRequestMovie = 1 << 5
+export const PermissionRequestTV = 1 << 6
 
 export function hasAnyPermission(granted: number, ...required: number[]): boolean {
   if ((granted & PermissionAdmin) !== 0) {

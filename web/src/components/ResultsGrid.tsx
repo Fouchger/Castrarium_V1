@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { TMDB_POSTER_BASE } from '../api/tmdb'
 import { MediaStatus, type SearchResult } from '../api/types'
 import { useMediaStatusBatch } from '../hooks/useMediaStatusBatch'
@@ -9,6 +10,12 @@ function resultTitle(result: SearchResult): string {
 function resultYear(result: SearchResult): string {
   const date = result.releaseDate || result.firstAirDate
   return date ? date.slice(0, 4) : ''
+}
+
+// The frontend detail-page routes are /movies/:id and /series/:id (plural) -- deliberately not
+// /movie/:id or /tv/:id, which are already the real backend API paths (#90).
+function resultDetailPath(result: SearchResult): string {
+  return result.mediaType === 'movie' ? `/movies/${result.id}` : `/series/${result.id}`
 }
 
 // Maps a tracked MediaStatus to the pill Seerr's own real cards show -- Unknown/Blocklisted/
@@ -32,7 +39,8 @@ function statusBadge(status: MediaStatus | undefined): { label: string; classNam
  * one place for the card markup so all four stay visually consistent. variant 'grid' (default)
  * wraps in a responsive wall of cards (search/browse pages); 'carousel' wraps in a horizontally
  * scrolling row (Seerr's own actual discover-home treatment -- verified against its live UI, not
- * guessed). No link yet: media detail pages (#90) don't exist yet, so there's nowhere to link to. */
+ * guessed). Each card links to its detail page (#90); person results have no detail page yet
+ * (no GET /person/{id} route), so they're filtered out below, same as before #90. */
 export function ResultsGrid({
   results,
   variant = 'grid',
@@ -52,7 +60,7 @@ export function ResultsGrid({
           const badge = statusBadge(status)
 
           return (
-            <div className="result-card" key={`${result.mediaType}-${result.id}`}>
+            <Link className="result-card" to={resultDetailPath(result)} key={`${result.mediaType}-${result.id}`}>
               <div className="poster-frame">
                 {result.posterPath ? (
                   <img className="poster" src={`${TMDB_POSTER_BASE}${result.posterPath}`} alt={resultTitle(result)} />
@@ -69,7 +77,7 @@ export function ResultsGrid({
                   {resultYear(result) ? ` · ${resultYear(result)}` : ''}
                 </p>
               </div>
-            </div>
+            </Link>
           )
         })}
     </div>
