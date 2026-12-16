@@ -1,11 +1,18 @@
 # Castrarium's CI pipeline (#41). Runs on every pull request into dev (per
 # docs/release-and-branch-strategy.md's "Required status checks" section) and on every push to
-# dev or main, so a merge always has a passing run behind it.
+# dev or a version tag, so a merge always has a passing run behind it.
+#
+# `main` is deliberately NOT a push trigger (#77): main only ever receives commits via the
+# documented release process (release/x.y cut from dev, already tested there, then promoted),
+# and that merge is always immediately followed by a vX.Y.Z tag -- so triggering on both the
+# merge-to-main push AND the tag push ran this whole pipeline (tests + Docker build + SBOM +
+# GHCR push) twice for the literal same commit. The tag push alone is the one point a release
+# actually needs to publish from.
 #
 # Jobs: backend (build, vet, unit tests, full integration suite against real ephemeral
 # Postgres/Redis service containers -- never mocked, matching AGENTS.md's testing rules),
 # frontend (typecheck, lint, build), and image (build the production Docker image -- and, only
-# on dev/main/a version tag, push it to GHCR + generate an SBOM for it). See
+# on dev or a version tag, push it to GHCR + generate an SBOM for it). See
 # docs/release-and-branch-strategy.md's "Versioning and image tagging" section for the tagging
 # scheme this implements.
 name: CI
@@ -14,7 +21,7 @@ on:
   pull_request:
     branches: [dev]
   push:
-    branches: [dev, main]
+    branches: [dev]
     tags: ["v*"]
 
 permissions:
@@ -108,11 +115,12 @@ jobs:
           tags="ghcr.io/$repo:${{ github.sha }}"
           if [ "${{ github.ref }}" = "refs/heads/dev" ]; then
             tags="$tags,ghcr.io/$repo:dev"
-          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
-            tags="$tags,ghcr.io/$repo:latest"
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             version="${{ github.ref_name }}"
-            tags="$tags,ghcr.io/$repo:${version#v}"
+            # A tagged release moves :latest too (docs/release-and-branch-strategy.md) -- both in
+            # this one run, not a separate push-to-main run. Assumes every tag pushed is the
+            # newest release; an older line's hotfix tag would need this reconsidered.
+            tags="$tags,ghcr.io/$repo:${version#v},ghcr.io/$repo:latest"
           fi
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
 
