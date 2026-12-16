@@ -134,7 +134,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /issue/{id}/comment", api.RequireAuth(authService, issueHandler.ListComments))
 
 	watchlistService := watchlist.NewService(db.NewMediaRepository(pool))
-	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService}
+	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService, Auth: authService}
 	mux.HandleFunc("GET /watchlist", api.RequireAuth(authService, watchlistHandler.Get))
 
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
@@ -160,6 +160,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("DELETE /user/{id}", manageUsers(userHandler.Delete))
 	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
 	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
+	mux.HandleFunc("GET /user/{id}/watchlist", manageUsers(watchlistHandler.GetForUser))
 
 	mediaServers := db.NewMediaServerRepository(pool)
 	mediaServerHandler := &api.MediaServerHandler{Servers: mediaServers}
