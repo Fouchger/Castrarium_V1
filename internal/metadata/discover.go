@@ -63,6 +63,7 @@ type DiscoverMoviesOptions struct {
 	Page                  int
 	Language              string
 	Genre                 string // comma-separated TMDB genre ids, matching upstream
+	Company               int    // TMDB company (studio) id, 0 means unfiltered -- #123
 	PrimaryReleaseDateGte string // YYYY-MM-DD
 	PrimaryReleaseDateLte string
 	SortBy                string // e.g. "popularity.desc"; empty uses TMDB's own default
@@ -77,6 +78,9 @@ func (c *TMDBClient) GetDiscoverMovies(ctx context.Context, opts DiscoverMoviesO
 	}
 	if opts.Genre != "" {
 		params.Set("with_genres", opts.Genre)
+	}
+	if opts.Company != 0 {
+		params.Set("with_companies", strconv.Itoa(opts.Company))
 	}
 	if opts.PrimaryReleaseDateGte != "" {
 		params.Set("primary_release_date.gte", opts.PrimaryReleaseDateGte)

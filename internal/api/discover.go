@@ -36,6 +36,7 @@ func (h *DiscoverHandler) Movies(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	resp, err := h.Discover.DiscoverMovies(r.Context(), metadata.DiscoverMoviesOptions{
 		Page: queryInt(r, "page", 1), Language: q.Get("language"), Genre: q.Get("genre"),
+		Company:               queryInt(r, "company", 0),
 		PrimaryReleaseDateGte: q.Get("primaryReleaseDateGte"), PrimaryReleaseDateLte: q.Get("primaryReleaseDateLte"),
 		SortBy: q.Get("sortBy"),
 	})
