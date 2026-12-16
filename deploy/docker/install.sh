@@ -2,7 +2,10 @@
 # Castrarium installer: checks for Docker + the Compose plugin, offers to install them if
 # missing, fetches docker-compose.yml + .env.example if they aren't already here, and tells you
 # what to fill in before starting -- it never starts the stack with placeholder values. Safe to
-# re-run: every step is idempotent.
+# re-run: every step is idempotent, and re-running it on an already-set-up host also pulls
+# whatever image the compose file's `image:` tag currently resolves to on the registry (e.g. to
+# pick up a new release) -- `docker compose up -d` alone does NOT do this; it only starts
+# whatever image is already cached locally under that tag.
 #
 # Usage:
 #   sudo bash -c "$(curl -fsSL https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/install.sh)"
@@ -299,10 +302,13 @@ main() {
   fi
 
   if ! confirm "Start Castrarium now with 'docker compose up -d'? [Y/n] " "y"; then
-    log "Not starting. Run 'docker compose up -d' in $INSTALL_DIR when you're ready."
+    log "Not starting. Run 'docker compose pull && docker compose up -d' in $INSTALL_DIR when"
+    log "you're ready."
     exit 0
   fi
 
+  log "Pulling current images (ghcr.io/fouchger/castrarium and friends) ..."
+  docker compose pull
   sync_postgres_password
   docker compose up -d
   log "Castrarium is starting. Check 'docker compose ps', and once healthy, open"
