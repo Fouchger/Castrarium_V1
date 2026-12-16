@@ -5,7 +5,7 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
-## [0.2.0] - 2026-12-17
+## [0.1.4] - 2026-12-17
 
 Epic #40 (Frontend: Web UI) is now complete: every planned Seerr-equivalent screen exists and is
 wired to the real backend, not just Discover/Search/Login from the first slice.
@@ -144,7 +144,7 @@ against your own Radarr/Sonarr instances. This is an early, testing-focused rele
 - The production image's GHCR publishing pipeline is newly fixed as of this release; treat the
   `:dev` and `:0.1.0`/`:latest` tags as early and report any pull/run issues.
 
-[0.2.0]: https://github.com/Fouchger/Castrarium/releases/tag/v0.2.0
+[0.1.4]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.2
 [0.1.1]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.1
