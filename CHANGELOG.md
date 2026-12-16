@@ -5,10 +5,7 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
-## [Unreleased]
-
-Everything below is merged to `dev` but not yet cut as a release; collected here now so the next
-release's changelog entry doesn't have to reconstruct it from commit history.
+## [0.1.3] - 2026-12-16
 
 ### Added
 
@@ -105,6 +102,7 @@ against your own Radarr/Sonarr instances. This is an early, testing-focused rele
 - The production image's GHCR publishing pipeline is newly fixed as of this release; treat the
   `:dev` and `:0.1.0`/`:latest` tags as early and report any pull/run issues.
 
+[0.1.3]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.2
 [0.1.1]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.1
 [0.1.0]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.0
