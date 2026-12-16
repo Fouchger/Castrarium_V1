@@ -88,12 +88,15 @@ hits its own `/healthz`, which itself checks Postgres and Redis connectivity.
 
 ### First run: creating the admin account
 
-There is no sign-up form. The very first sign-in bootstraps that account as the admin —
-sign in with **Plex** (recommended — this is also how real Overseerr/Seerr-style setups work),
-or with a **Jellyfin account that is an administrator on its own server** (the login form also
-asks for an email the first time, since Castrarium needs one to create the account). After that
-first sign-in, the admin can create local email/password accounts for everyone else from the
-settings area.
+The very first account becomes the admin, whichever way you create it: sign in with **Plex**
+(this is also how real Overseerr/Seerr-style setups work), sign in with a **Jellyfin account that
+is an administrator on its own server** (the login form also asks for an email the first time,
+since Castrarium needs one to create the account), or **create a local admin account directly**
+with just an email and password — a Castrarium-specific option real Seerr doesn't have, for anyone
+who doesn't use Plex or Jellyfin at all. Whichever you pick, Castrarium shows only this setup
+screen until that first account exists — the normal sign-in page (no sign-up option) appears for
+everyone after that. After the first sign-in, the admin can create local email/password accounts
+for everyone else from the settings area.
 
 ### Building the image yourself instead
 
