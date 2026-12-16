@@ -30,7 +30,8 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 				]
 			},
 			"videos": {"results": [{"key": "abc123", "site": "YouTube", "type": "Trailer", "official": true}]},
-			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 99, "title": "Similar Movie"}]}
+			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 99, "title": "Similar Movie"}]},
+			"keywords": {"keywords": [{"id": 818, "name": "based on novel or book"}]}
 		}`))
 	}))
 	defer srv.Close()
@@ -40,8 +41,8 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMovieDetails() returned error: %v", err)
 	}
-	if gotAppend != "credits,videos,recommendations" {
-		t.Errorf("append_to_response = %q, want credits,videos,recommendations", gotAppend)
+	if gotAppend != "credits,videos,recommendations,keywords" {
+		t.Errorf("append_to_response = %q, want credits,videos,recommendations,keywords", gotAppend)
 	}
 	if detail.Title != "Test Movie" || detail.IMDBID != "tt1234567" || detail.Runtime != 120 {
 		t.Errorf("GetMovieDetails() = %+v", detail)
@@ -69,6 +70,9 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 	}
 	if len(detail.Recommendations) != 1 || detail.Recommendations[0].Title != "Similar Movie" || detail.Recommendations[0].MediaType != MediaTypeMovie {
 		t.Errorf("Recommendations = %+v", detail.Recommendations)
+	}
+	if len(detail.Keywords) != 1 || detail.Keywords[0].Name != "based on novel or book" {
+		t.Errorf("Keywords = %+v", detail.Keywords)
 	}
 }
 
@@ -104,8 +108,8 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 			t.Errorf("path = %q, want /tv/100", r.URL.Path)
 		}
 		appendParam := r.URL.Query().Get("append_to_response")
-		if appendParam != "external_ids,credits,videos,recommendations" {
-			t.Errorf("append_to_response = %q, want external_ids,credits,videos,recommendations", appendParam)
+		if appendParam != "external_ids,credits,videos,recommendations,keywords" {
+			t.Errorf("append_to_response = %q, want external_ids,credits,videos,recommendations,keywords", appendParam)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
@@ -119,7 +123,8 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 			"external_ids": {"tvdb_id": 9999, "imdb_id": "tt9999999"},
 			"credits": {"cast": [], "crew": []},
 			"videos": {"results": []},
-			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 88, "name": "Similar Show"}]}
+			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 88, "name": "Similar Show"}]},
+			"keywords": {"results": [{"id": 818, "name": "based on novel or book"}]}
 		}`))
 	}))
 	defer srv.Close()
@@ -149,5 +154,8 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 	}
 	if len(detail.Recommendations) != 1 || detail.Recommendations[0].Name != "Similar Show" || detail.Recommendations[0].MediaType != MediaTypeTV {
 		t.Errorf("Recommendations = %+v", detail.Recommendations)
+	}
+	if len(detail.Keywords) != 1 || detail.Keywords[0].Name != "based on novel or book" {
+		t.Errorf("Keywords = %+v", detail.Keywords)
 	}
 }

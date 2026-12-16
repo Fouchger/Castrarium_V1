@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
 import { IssueType, MediaStatus, type CastMember, type CrewMember, type MovieDetail, type TVShowDetail } from '../api/types'
@@ -320,6 +320,20 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             <p className="meta-text">{(data as MovieDetail).runtime} min</p>
           ) : null}
           <p className="detail-overview">{data.overview || 'No overview available.'}</p>
+
+          {data.keywords.length > 0 && (
+            <div className="detail-keywords">
+              {data.keywords.map((k) => (
+                <Link
+                  key={k.id}
+                  className="keyword-pill"
+                  to={`${mediaType === 'movie' ? '/movies' : '/series'}?keyword=${k.id}&keywordName=${encodeURIComponent(k.name)}`}
+                >
+                  {k.name}
+                </Link>
+              ))}
+            </div>
+          )}
 
           <div className="detail-request">
             {avail !== 'requestable' ? (

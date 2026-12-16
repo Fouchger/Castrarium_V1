@@ -64,6 +64,7 @@ type DiscoverMoviesOptions struct {
 	Language              string
 	Genre                 string // comma-separated TMDB genre ids, matching upstream
 	Company               int    // TMDB company (studio) id, 0 means unfiltered -- #123
+	Keyword               int    // TMDB keyword id, 0 means unfiltered -- #124
 	PrimaryReleaseDateGte string // YYYY-MM-DD
 	PrimaryReleaseDateLte string
 	SortBy                string // e.g. "popularity.desc"; empty uses TMDB's own default
@@ -81,6 +82,9 @@ func (c *TMDBClient) GetDiscoverMovies(ctx context.Context, opts DiscoverMoviesO
 	}
 	if opts.Company != 0 {
 		params.Set("with_companies", strconv.Itoa(opts.Company))
+	}
+	if opts.Keyword != 0 {
+		params.Set("with_keywords", strconv.Itoa(opts.Keyword))
 	}
 	if opts.PrimaryReleaseDateGte != "" {
 		params.Set("primary_release_date.gte", opts.PrimaryReleaseDateGte)
@@ -105,6 +109,7 @@ type DiscoverTVOptions struct {
 	Language        string
 	Genre           string
 	Network         int // TMDB network id, 0 means unfiltered
+	Keyword         int // TMDB keyword id, 0 means unfiltered -- #124
 	FirstAirDateGte string
 	FirstAirDateLte string
 	SortBy          string
@@ -121,6 +126,9 @@ func (c *TMDBClient) GetDiscoverTV(ctx context.Context, opts DiscoverTVOptions) 
 	}
 	if opts.Network != 0 {
 		params.Set("with_networks", strconv.Itoa(opts.Network))
+	}
+	if opts.Keyword != 0 {
+		params.Set("with_keywords", strconv.Itoa(opts.Keyword))
 	}
 	if opts.FirstAirDateGte != "" {
 		params.Set("first_air_date.gte", opts.FirstAirDateGte)
