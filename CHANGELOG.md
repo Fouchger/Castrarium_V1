@@ -5,6 +5,18 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
+## [0.1.5] - 2026-12-17
+
+### Fixed
+
+- `install.sh` never re-pulled the application image on re-run — `docker compose up -d` alone
+  only starts whatever image is already cached locally under the compose file's tag, so a host
+  that was already set up kept silently serving its original build even after a new release was
+  published and the installer was re-run. Found live during the `v0.1.4` smoke test: a re-run
+  still served a build predating the brand-identity work (#87). `install.sh` now runs
+  `docker compose pull` before starting the stack, and `deploy/docker/README.md` documents
+  `docker compose pull && docker compose up -d` as the supported way to move to a new release.
+
 ## [0.1.4] - 2026-12-17
 
 Epic #40 (Frontend: Web UI) is now complete: every planned Seerr-equivalent screen exists and is
@@ -144,6 +156,7 @@ against your own Radarr/Sonarr instances. This is an early, testing-focused rele
 - The production image's GHCR publishing pipeline is newly fixed as of this release; treat the
   `:dev` and `:0.1.0`/`:latest` tags as early and report any pull/run issues.
 
+[0.1.5]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.5
 [0.1.4]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Fouchger/Castrarium/releases/tag/v0.1.2
