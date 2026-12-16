@@ -20,6 +20,11 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   const [params] = useSearchParams()
   const genre = params.get('genre')
   const genreName = params.get('genreName')
+  // company (movies) / network (series) back the Studios/Networks rows on Discover (#123) --
+  // same "/movies or /series, pre-filtered" pattern as genre above.
+  const company = params.get('company')
+  const network = params.get('network')
+  const filterName = params.get('companyName') ?? params.get('networkName')
   const [sortBy, setSortBy] = useState(SORT_OPTIONS[0].value)
 
   const endpoint = mediaType === 'movie' ? '/discover/movies' : '/discover/tv'
@@ -27,9 +32,16 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   if (genre) {
     query.set('genre', genre)
   }
+  if (mediaType === 'movie' && company) {
+    query.set('company', company)
+  }
+  if (mediaType === 'tv' && network) {
+    query.set('network', network)
+  }
   const { loading, error, data } = useApiGet<SearchResponse>(`${endpoint}?${query.toString()}`)
 
-  const heading = genreName ? `${genreName} ${mediaType === 'movie' ? 'Movies' : 'Series'}` : mediaType === 'movie' ? 'Movies' : 'Series'
+  const filterLabel = genreName ?? filterName
+  const heading = filterLabel ? `${filterLabel} ${mediaType === 'movie' ? 'Movies' : 'Series'}` : mediaType === 'movie' ? 'Movies' : 'Series'
 
   return (
     <div>
