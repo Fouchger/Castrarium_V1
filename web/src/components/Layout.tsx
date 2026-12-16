@@ -92,7 +92,7 @@ export function Layout() {
             />
           </form>
           <div className="user-menu">
-            <span>{user.username ?? user.email}</span>
+            <Link to="/profile">{user.username ?? user.email}</Link>
             <button className="btn" onClick={() => logout()}>
               Log out
             </button>

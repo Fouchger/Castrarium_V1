@@ -4,10 +4,13 @@ import { LoginPage } from './pages/LoginPage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { BlocklistPage } from './pages/BlocklistPage'
 import { BrowsePage } from './pages/BrowsePage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { IssueDetailPage } from './pages/IssueDetailPage'
 import { IssuesPage } from './pages/IssuesPage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
+import { ProfilePage } from './pages/ProfilePage'
 import { RequestsPage } from './pages/RequestsPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SearchPage } from './pages/SearchPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { UsersPage } from './pages/UsersPage'
@@ -20,8 +23,11 @@ export function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
           <Route element={<Layout />}>
             <Route path="/" element={<DiscoverPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
             <Route path="/movies" element={<BrowsePage mediaType="movie" />} />
             <Route path="/series" element={<BrowsePage mediaType="tv" />} />
             {/* Frontend routes are deliberately /movies/:id and /series/:id (plural), not

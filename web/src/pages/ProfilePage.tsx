@@ -1,0 +1,153 @@
+import { useState, type FormEvent } from 'react'
+import { apiPut, ApiError } from '../api/client'
+import type { RequestView, SearchResult, User, WatchlistItem, WatchlistPage } from '../api/types'
+import { useAuth } from '../auth/authCtx'
+import { ResultsGrid } from '../components/ResultsGrid'
+import { useApiGet } from '../hooks/useApiGet'
+
+function requestToSearchResult(req: RequestView): SearchResult {
+  return req.media
+}
+
+// Same small mapping WatchlistPage (#92) uses -- internal/watchlist.Item carries no poster/
+// overview, just tmdbId/mediaType/title+status; duplicated here rather than shared, since it's a
+// few lines and the two pages have no other reason to depend on each other.
+function watchlistToSearchResult(item: WatchlistItem): SearchResult {
+  return {
+    id: item.tmdbId,
+    mediaType: item.mediaType,
+    title: item.mediaType === 'movie' ? item.title : undefined,
+    name: item.mediaType === 'tv' ? item.title : undefined,
+  }
+}
+
+function EditProfileForm({ user, onSaved, onCancel }: { user: User; onSaved: (u: User) => void; onCancel: () => void }) {
+  const [username, setUsername] = useState(user.username ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      onSaved(await apiPut<User>(`/user/${user.id}`, { username: username || null }))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="issue-report-form" onSubmit={save}>
+      <input className="text-input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Display name" />
+      <div className="issue-report-form-actions">
+        <button className="btn btn-primary" type="submit" disabled={saving}>
+          Save
+        </button>
+        <button className="btn" type="button" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+      {error && <p className="error-text">{error}</p>}
+    </form>
+  )
+}
+
+/** My Profile (#96): the signed-in user's own account view -- display name/email, join date,
+ * request stats, recent requests, and (for a Plex-linked account) their watchlist, reusing #89's
+ * ResultsGrid carousel for both rather than building new card markup, plus an inline edit of the
+ * one field PUT /user/{id} lets a user change about themselves (username; a permission change
+ * through this endpoint is refused server-side, #29's owner-only rule).
+ *
+ * Deliberately simplified from the issue's own "Real UI reference": no blurred-backdrop hero
+ * (nothing in this app currently tracks a "recent activity" image to source one from -- purely
+ * decorative, not a missing feature), no quota "Unlimited"/numeric display (no endpoint exposes
+ * the configured request-quota limits to the frontend yet), and "Edit Settings" is this page's
+ * own inline name field, not the full tabbed General/Password/Linked Accounts/Notifications/
+ * Permissions editor described there -- that's a materially bigger feature, and #94's own PR
+ * already deferred it for the same reason. */
+export function ProfilePage() {
+  const { user, setUser } = useAuth()
+  const [editing, setEditing] = useState(false)
+  const requests = useApiGet<RequestView[]>('/request')
+  const watchlist = useApiGet<WatchlistPage>('/watchlist')
+
+  if (!user) {
+    return null
+  }
+
+  // GET /request returns every request in the system for an admin (ManageRequests/RequestView),
+  // not just the signed-in user's own -- filter to this account regardless of which case applies.
+  const ownRequests = (requests.data ?? []).filter((r) => r.requestedBy.id === user.id)
+  const movieRequests = ownRequests.filter((r) => r.mediaType === 'movie').length
+  const tvRequests = ownRequests.filter((r) => r.mediaType === 'tv').length
+  const recentResults = ownRequests.slice(0, 10).map(requestToSearchResult)
+  const watchlistResults = (watchlist.data?.results ?? []).map(watchlistToSearchResult)
+
+  return (
+    <div>
+      <div className="browse-header">
+        <div>
+          <h1>{user.username || user.email}</h1>
+          <p className="meta-text">
+            {user.username ? `${user.email} · ` : ''}
+            Joined {new Date(user.createdAt).toLocaleDateString()} · User ID: {user.id}
+          </p>
+        </div>
+        {!editing && (
+          <button className="btn" onClick={() => setEditing(true)}>
+            Edit Settings
+          </button>
+        )}
+      </div>
+
+      {editing && (
+        <EditProfileForm
+          user={user}
+          onCancel={() => setEditing(false)}
+          onSaved={(updated) => {
+            setUser(updated)
+            setEditing(false)
+          }}
+        />
+      )}
+
+      <div className="profile-stats">
+        <div className="profile-stat-card">
+          <span className="profile-stat-value">{ownRequests.length}</span>
+          <span className="meta-text">Total Requests</span>
+        </div>
+        <div className="profile-stat-card">
+          <span className="profile-stat-value">{movieRequests}</span>
+          <span className="meta-text">Movie Requests</span>
+        </div>
+        <div className="profile-stat-card">
+          <span className="profile-stat-value">{tvRequests}</span>
+          <span className="meta-text">Series Requests</span>
+        </div>
+      </div>
+
+      <section className="discover-row">
+        <h2>Recent Requests</h2>
+        {requests.loading && <p className="empty-state">Loading…</p>}
+        {requests.error && <p className="error-text">{requests.error}</p>}
+        {!requests.loading && !requests.error && recentResults.length === 0 && (
+          <p className="empty-state">No requests yet.</p>
+        )}
+        {recentResults.length > 0 && <ResultsGrid results={recentResults} variant="carousel" />}
+      </section>
+
+      <section className="discover-row">
+        <h2>Plex Watchlist</h2>
+        {watchlist.loading && <p className="empty-state">Loading…</p>}
+        {watchlist.error && <p className="error-text">{watchlist.error}</p>}
+        {!watchlist.loading && !watchlist.error && watchlistResults.length === 0 && (
+          <p className="empty-state">Nothing on your watchlist, or this account has no linked Plex watchlist.</p>
+        )}
+        {watchlistResults.length > 0 && <ResultsGrid results={watchlistResults} variant="carousel" />}
+      </section>
+    </div>
+  )
+}
