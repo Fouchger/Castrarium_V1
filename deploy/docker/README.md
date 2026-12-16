@@ -69,6 +69,22 @@ optional (SMTP, Jellyfin, the app URL). Re-run the script (or just run `docker c
 yourself) once `.env` looks right to actually start the stack. Safe to re-run any time — an
 existing `.env` is left alone, and every other step only acts on what's actually missing.
 
+Every time the script actually starts the stack, it also syncs Postgres onto whatever
+`POSTGRES_PASSWORD` is currently in `.env` before starting Castrarium itself. Postgres only
+applies that variable once, the very first time its data volume is created — if you edit
+`POSTGRES_PASSWORD` in an existing `.env` later (or regenerate `.env` entirely), the already-
+initialized database is left on the *old* password, and Castrarium then fails to connect. Running
+`install.sh` again fixes this automatically; if you're starting the stack by hand instead (plain
+`docker compose up -d`, e.g. on Windows), and you change `POSTGRES_PASSWORD` after the first run,
+sync it yourself the same way:
+
+```bash
+docker compose up -d --wait postgres redis
+docker compose exec -T postgres psql -U castrarium -d castrarium \
+  -c "ALTER USER castrarium WITH PASSWORD '<the value currently in .env>';"
+docker compose up -d
+```
+
 ### Windows (PowerShell, with Docker Desktop already installed)
 
 ```powershell
