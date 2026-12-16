@@ -72,7 +72,13 @@ export function LoginPage() {
         <button className="btn" onClick={handlePlexClick} disabled={plexPending}>
           {plexPending ? 'Waiting for Plex…' : 'Sign in with Plex'}
         </button>
-        <button className="btn" onClick={() => setTab(tab === 'jellyfin' ? 'local' : 'jellyfin')}>
+        <button
+          className="btn"
+          onClick={() => {
+            setError(null)
+            setTab(tab === 'jellyfin' ? 'local' : 'jellyfin')
+          }}
+        >
           Sign in with Jellyfin
         </button>
       </div>

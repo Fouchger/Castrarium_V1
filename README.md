@@ -95,7 +95,7 @@ go build -o bin/castrarium ./cmd/castrarium
 ./bin/castrarium
 
 # 3. Confirm it's actually up and talking to both dependencies:
-curl http://localhost:8080/healthz
+curl http://localhost:6949/healthz
 ```
 
 The web UI (`web/`) needs a separate build step (`npm install && npm run build` inside `web/`)
