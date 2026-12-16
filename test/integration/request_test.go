@@ -52,6 +52,9 @@ type requestTestDeps struct {
 	blocklist          *db.BlocklistRepository
 	radarrGotAdd       bool
 	sonarrGotAdd       bool
+	// radarrShouldFail makes the fake Radarr server's add-movie endpoint return 500 -- set by a
+	// test (#100) to simulate a Radarr-side failure during ApproveRequest without touching TMDB.
+	radarrShouldFail bool
 }
 
 func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
@@ -116,6 +119,10 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		case r.URL.Path == "/api/v3/movie/lookup":
 			_, _ = w.Write([]byte(`[{"id":0,"title":"Test Movie","tmdbId":42}]`))
 		case r.URL.Path == "/api/v3/movie" && r.Method == http.MethodPost:
+			if deps.radarrShouldFail {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
 			deps.radarrGotAdd = true
 			_, _ = w.Write([]byte(`{"id":500,"title":"Test Movie","tmdbId":42,"titleSlug":"test-movie-500"}`))
 		default:
@@ -406,6 +413,45 @@ func TestApproveRequest_AlreadyDecidedRejected(t *testing.T) {
 
 	if _, err := svc.ApproveRequest(context.Background(), admin.ID, req.ID); !errors.Is(err, requests.ErrAlreadyDecided) {
 		t.Fatalf("ApproveRequest() on an already-declined request = %v, want ErrAlreadyDecided", err)
+	}
+}
+
+// TestApproveRequest_FailedSendLeavesRequestPendingForRetry pins down #100: a request whose
+// Radarr/Sonarr send fails must stay Pending (and so be retryable with a plain ApproveRequest
+// call) rather than getting stuck in Approved with no way back.
+func TestApproveRequest_FailedSendLeavesRequestPendingForRetry(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	requester := newRequestTestUser(t, deps, "approve-retry-requester", int64(auth.PermissionRequestMovie))
+	admin := newRequestTestUser(t, deps, "approve-retry-admin", int64(auth.PermissionManageRequests))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+
+	deps.radarrShouldFail = true
+	if _, err := svc.ApproveRequest(context.Background(), admin.ID, req.ID); err == nil {
+		t.Fatal("ApproveRequest() with radarr failing = nil error, want an error")
+	}
+
+	stuck, err := deps.reqs.GetMediaRequestByID(context.Background(), req.ID)
+	if err != nil {
+		t.Fatalf("GetMediaRequestByID() returned error: %v", err)
+	}
+	if stuck.Status != db.MediaRequestStatusPending {
+		t.Fatalf("Status after a failed send = %v, want still pending (#100)", stuck.Status)
+	}
+
+	deps.radarrShouldFail = false
+	approved, err := svc.ApproveRequest(context.Background(), admin.ID, req.ID)
+	if err != nil {
+		t.Fatalf("retrying ApproveRequest() after the transient failure clears returned error: %v", err)
+	}
+	if approved.Status != db.MediaRequestStatusApproved {
+		t.Errorf("Status = %v, want approved", approved.Status)
+	}
+	if !deps.radarrGotAdd {
+		t.Error("radarr never received the add-movie call on retry")
 	}
 }
 
