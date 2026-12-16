@@ -44,3 +44,24 @@ export interface Genre {
   id: number
   name: string
 }
+
+// Numeric values mirror internal/db.MediaStatus exactly -- kept in sync there, not renumbered.
+// A plain const object + derived type, not `enum`: this project's tsconfig has
+// erasableSyntaxOnly set, which real TS enums violate.
+export const MediaStatus = {
+  Unknown: 1,
+  Pending: 2,
+  Processing: 3,
+  PartiallyAvailable: 4,
+  Available: 5,
+  Blocklisted: 6,
+  Deleted: 7,
+} as const
+export type MediaStatus = (typeof MediaStatus)[keyof typeof MediaStatus]
+
+// The bulk status lookup (#89) -- an id with no entry in either map means Castrarium isn't
+// tracking it yet (not an error, and not the same as MediaStatus.Unknown).
+export interface MediaStatusBatchResponse {
+  movie: Record<number, MediaStatus>
+  tv: Record<number, MediaStatus>
+}
