@@ -120,6 +120,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
 	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))
+	mux.HandleFunc("GET /media/status", api.RequireAuth(authService, mediaDetailHandler.Status))
 	mux.HandleFunc("GET /media/{id}", api.RequireAuth(authService, mediaDetailHandler.Media))
 
 	issueService := issues.NewService(db.NewIssueRepository(pool), db.NewMediaRepository(pool))
