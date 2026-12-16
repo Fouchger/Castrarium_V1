@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
@@ -111,5 +112,82 @@ func TestDiscoverTrending_OverlaysMediaStatusForMixedTypes(t *testing.T) {
 	}
 	if resp.Results[1].Status == nil || *resp.Results[1].Status != db.MediaStatusProcessing {
 		t.Errorf("tv Status = %v, want processing", resp.Results[1].Status)
+	}
+}
+
+func TestRecentlyAdded_NoPlexServerConfiguredReturnsEmpty(t *testing.T) {
+	mediaRepo := newDiscoverTestDeps(t)
+	svc := discover.NewService(metadata.NewTMDBClientWithBaseURL("http://unused.invalid", "test-key"), mediaRepo)
+
+	resp, err := svc.RecentlyAdded(context.Background(), 72*time.Hour)
+	if err != nil {
+		t.Fatalf("RecentlyAdded() returned error: %v", err)
+	}
+	if resp.TotalResults != 0 || len(resp.Results) != 0 {
+		t.Errorf("RecentlyAdded() with no Plex server configured = %+v, want an empty page", resp)
+	}
+}
+
+func TestRecentlyAdded_CombinesLibrariesSkipsNoAgentOverlaysStatus(t *testing.T) {
+	mediaRepo := newDiscoverTestDeps(t)
+	ctx := context.Background()
+
+	movieID := uniqueTMDBID()
+	tvID := movieID + 1
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, movieID, nil, db.MediaStatusPending, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() (movie) returned error: %v", err)
+	}
+
+	plex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/library/sections":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Directory":[
+				{"key":"1","title":"Movies","type":"movie","agent":"tv.plex.agents.movie"},
+				{"key":"2","title":"Shows","type":"show","agent":"tv.plex.agents.series"},
+				{"key":"3","title":"Home Videos","type":"movie","agent":"com.plexapp.agents.none"}
+			]}}`))
+		case "/library/sections/1/all":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[
+				{"ratingKey":"100","type":"movie","title":"A Movie","addedAt":1700000000,"Guid":[{"id":"tmdb://` + strconv.FormatInt(movieID, 10) + `"}]}
+			]}}`))
+		case "/library/sections/2/all":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[
+				{"ratingKey":"200","type":"show","title":"A Show","addedAt":1700000100,"Guid":[{"id":"tmdb://` + strconv.FormatInt(tvID, 10) + `"}]}
+			]}}`))
+		case "/library/sections/3/all":
+			t.Error("library 3 has no metadata agent -- should have been skipped")
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer plex.Close()
+
+	svc := discover.NewService(
+		metadata.NewTMDBClientWithBaseURL("http://unused.invalid", "test-key"),
+		mediaRepo,
+		discover.WithPlexServerClient(auth.NewPlexServerClient(plex.URL, "server-token")),
+	)
+
+	resp, err := svc.RecentlyAdded(ctx, 72*time.Hour)
+	if err != nil {
+		t.Fatalf("RecentlyAdded() returned error: %v", err)
+	}
+	if len(resp.Results) != 2 {
+		t.Fatalf("RecentlyAdded() = %d results, want 2", len(resp.Results))
+	}
+	// Newest (the show, addedAt 1700000100) first.
+	if resp.Results[0].MediaType != metadata.MediaTypeTV || resp.Results[0].ID != int(tvID) {
+		t.Errorf("Results[0] = %+v, want the show first (newest)", resp.Results[0])
+	}
+	if resp.Results[1].MediaType != metadata.MediaTypeMovie || resp.Results[1].ID != int(movieID) {
+		t.Errorf("Results[1] = %+v, want the movie second", resp.Results[1])
+	}
+	if resp.Results[1].Status == nil || *resp.Results[1].Status != db.MediaStatusPending {
+		t.Errorf("movie Status = %v, want pending (overlaid from the existing Media record)", resp.Results[1].Status)
+	}
+	if resp.Results[0].Status != nil {
+		t.Errorf("show Status = %v, want nil (no Media record exists for it)", resp.Results[0].Status)
 	}
 }

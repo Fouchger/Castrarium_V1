@@ -21,6 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/discover"
 	"github.com/Fouchger/Castrarium/internal/issues"
 	"github.com/Fouchger/Castrarium/internal/media"
+	"github.com/Fouchger/Castrarium/internal/mediaservers"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/requests"
@@ -106,7 +107,12 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("GET /search", api.RequireAuth(authService, searchHandler.Search))
 
-	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool))
+	var discoverOpts []discover.Option
+	if cfg.PlexServerHostname != "" && cfg.PlexServerToken != "" {
+		plexServerBaseURL := mediaservers.ServerConfig{Hostname: cfg.PlexServerHostname, Port: cfg.PlexServerPort, UseSSL: cfg.PlexServerUseSSL}.BaseURL()
+		discoverOpts = append(discoverOpts, discover.WithPlexServerClient(auth.NewPlexServerClient(plexServerBaseURL, cfg.PlexServerToken)))
+	}
+	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool), discoverOpts...)
 	discoverHandler := &api.DiscoverHandler{Discover: discoverService}
 	mux.HandleFunc("GET /discover/movies", api.RequireAuth(authService, discoverHandler.Movies))
 	mux.HandleFunc("GET /discover/tv", api.RequireAuth(authService, discoverHandler.TV))
@@ -115,6 +121,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
 	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
 	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
+	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, discoverHandler.RecentlyAdded))
 
 	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool))
 	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}

@@ -103,6 +103,19 @@ func (h *DiscoverHandler) UpcomingTV(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// RecentlyAdded handles GET /discover/recently-added (#123). lookbackHours defaults to 72 --
+// generous enough that a Discover page visited a day or two apart still shows something, without
+// querying a Plex server's entire library history on every request.
+func (h *DiscoverHandler) RecentlyAdded(w http.ResponseWriter, r *http.Request) {
+	lookback := time.Duration(queryInt(r, "lookbackHours", 72)) * time.Hour
+	resp, err := h.Discover.RecentlyAdded(r.Context(), lookback)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // MovieGenres handles GET /discover/genres/movie.
 func (h *DiscoverHandler) MovieGenres(w http.ResponseWriter, r *http.Request) {
 	genres, err := h.Discover.MovieGenres(r.Context(), r.URL.Query().Get("language"))
