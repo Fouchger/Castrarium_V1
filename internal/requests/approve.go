@@ -116,3 +116,17 @@ func (s *Service) requestSubject(ctx context.Context, req *db.MediaRequest) (str
 func (s *Service) ListRequestsByUser(ctx context.Context, userID int64) ([]*db.MediaRequest, error) {
 	return s.reqs.ListMediaRequestsByUserID(ctx, userID)
 }
+
+// ListAllRequests lists every request in the system, most recent first -- the admin approve/
+// decline queue (#91). The HTTP layer is responsible for checking the caller holds
+// ManageRequests/RequestView before calling this; it isn't re-checked here.
+func (s *Service) ListAllRequests(ctx context.Context) ([]*db.MediaRequest, error) {
+	return s.reqs.ListAllMediaRequests(ctx)
+}
+
+// DeleteRequest removes requestID entirely. The HTTP layer is responsible for checking the
+// caller holds ManageRequests before calling this; it isn't re-checked here. Returns
+// db.ErrMediaRequestNotFound if requestID doesn't exist.
+func (s *Service) DeleteRequest(ctx context.Context, requestID int64) error {
+	return s.reqs.DeleteMediaRequest(ctx, requestID)
+}

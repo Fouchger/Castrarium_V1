@@ -128,6 +128,32 @@ func (r *RequestRepository) ListMediaRequestsByUserID(ctx context.Context, userI
 	return queryMediaRequests(ctx, r.pool, stmt, userID)
 }
 
+// ListAllMediaRequests lists every request in the system, most recent first -- the admin
+// approve/decline queue (#91). The caller (the HTTP/service layer) is responsible for checking
+// the requester actually holds ManageRequests/RequestView before calling this; it isn't
+// re-checked here.
+func (r *RequestRepository) ListAllMediaRequests(ctx context.Context) ([]*MediaRequest, error) {
+	stmt := `SELECT ` + mediaRequestColumns + ` FROM media_requests ORDER BY id DESC`
+	rows, err := r.pool.Query(ctx, stmt)
+	if err != nil {
+		return nil, fmt.Errorf("querying media requests: %w", err)
+	}
+	defer rows.Close()
+
+	var reqs []*MediaRequest
+	for rows.Next() {
+		req, err := scanMediaRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		reqs = append(reqs, req)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading media requests: %w", err)
+	}
+	return reqs, nil
+}
+
 // CountRecentRequestsByUser counts userID's requests of mediaType created at or after since,
 // excluding declined ones -- #44's request-quota check. A declined request doesn't count
 // against the user's quota, matching the intent of a quota (it limits how much a user has

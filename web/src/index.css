@@ -263,6 +263,28 @@ input {
   border-color: var(--color-accent-strong);
 }
 
+.btn-secondary {
+  background: #1f8a4c;
+  border-color: #1f8a4c;
+  color: #fff;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #176b3a;
+  border-color: #176b3a;
+}
+
+.btn-danger {
+  background: #c22a30;
+  border-color: #c22a30;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #9e2226;
+  border-color: #9e2226;
+}
+
 .login-page {
   max-width: 24rem;
   margin: 4rem auto;
@@ -403,6 +425,87 @@ input {
   background: var(--color-accent);
 }
 
+/* Requests page (#91): the same four pill colors, inline rather than absolutely-positioned over
+   a poster -- a request's own approval status (pending/approved/declined/...), not the
+   underlying media's availability (that's .status-badge, above, on discover/search/browse
+   cards). */
+.status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  color: #fff;
+  white-space: nowrap;
+  align-self: flex-start;
+}
+
+.status-pill-available {
+  background: #1f8a4c;
+}
+
+.status-pill-partial {
+  background: #b8650a;
+}
+
+.status-pill-requested {
+  background: var(--color-accent);
+}
+
+.status-pill-declined {
+  background: #c22a30;
+}
+
+.request-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.request-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+}
+
+.request-poster {
+  width: 60px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.request-poster-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+  color: var(--color-fg-muted);
+  font-size: 0.7rem;
+  text-align: center;
+  padding: 0.25rem;
+}
+
+.request-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.request-title {
+  font-weight: 600;
+  margin: 0 0 0.2rem;
+}
+
+.request-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
 .result-card .result-info {
   padding: 0.6rem 0.7rem;
 }
@@ -418,6 +521,14 @@ input {
   color: var(--color-fg-muted);
   margin: 0;
   text-transform: capitalize;
+}
+
+/* Same small-muted-line treatment as .result-card .result-meta, just not scoped to a poster
+   card -- for a row-based layout like the Requests page (#91). */
+.meta-text {
+  font-size: 0.78rem;
+  color: var(--color-fg-muted);
+  margin: 0;
 }
 
 .tmdb-attribution {

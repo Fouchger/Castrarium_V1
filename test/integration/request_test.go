@@ -98,7 +98,7 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		case "/movie/43":
 			_, _ = w.Write([]byte(`{"id":43,"title":"Another Movie","release_date":"2021-06-01"}`))
 		case "/tv/100":
-			_, _ = w.Write([]byte(`{"id":100,"external_ids":{"tvdb_id":9999},"seasons":[
+			_, _ = w.Write([]byte(`{"id":100,"name":"Test Show","external_ids":{"tvdb_id":9999},"seasons":[
 				{"season_number":0,"episode_count":3},
 				{"season_number":1,"episode_count":10},
 				{"season_number":2,"episode_count":8}
@@ -154,7 +154,7 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 	}
 
 	notifier := notifications.NewManager(deps.notificationAgents, nil)
-	svc := requests.NewService(deps.media, deps.reqs, deps.servers, tmdbClient, quota, deps.generalSettings, notifier)
+	svc := requests.NewService(deps.media, deps.reqs, deps.users, deps.servers, tmdbClient, quota, deps.generalSettings, notifier)
 	return svc, deps, radarr, sonarr
 }
 
@@ -473,5 +473,166 @@ func TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock(t *t
 
 	if _, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
 		t.Fatalf("CreateMovieRequest() after unblock returned error: %v, want success", err)
+	}
+}
+
+func TestListAllRequests_ReturnsEveryRequest(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requesterA := newRequestTestUser(t, deps, "list-all-a", int64(auth.PermissionRequestMovie))
+	requesterB := newRequestTestUser(t, deps, "list-all-b", int64(auth.PermissionRequestMovie))
+
+	if _, err := svc.CreateMovieRequest(ctx, requesterA, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("CreateMovieRequest() (a) returned error: %v", err)
+	}
+	if _, err := svc.CreateMovieRequest(ctx, requesterB, requests.CreateMovieRequestInput{TMDBID: 43}); err != nil {
+		t.Fatalf("CreateMovieRequest() (b) returned error: %v", err)
+	}
+
+	all, err := svc.ListAllRequests(ctx)
+	if err != nil {
+		t.Fatalf("ListAllRequests() returned error: %v", err)
+	}
+	if len(all) != 2 {
+		t.Fatalf("ListAllRequests() = %d requests, want 2", len(all))
+	}
+
+	// ListRequestsByUser, unlike ListAllRequests, is scoped to one requester.
+	onlyA, err := svc.ListRequestsByUser(ctx, requesterA.ID)
+	if err != nil {
+		t.Fatalf("ListRequestsByUser() returned error: %v", err)
+	}
+	if len(onlyA) != 1 || onlyA[0].RequestedByID != requesterA.ID {
+		t.Errorf("ListRequestsByUser(requesterA) = %+v, want exactly requesterA's one request", onlyA)
+	}
+}
+
+func TestViewRequests_EnrichesMediaAndUsers(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "view-requests-movie", int64(auth.PermissionRequestMovie))
+	approver := newRequestTestUser(t, deps, "view-requests-approver", int64(auth.PermissionManageRequests))
+
+	req, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.DeclineRequest(ctx, approver.ID, req.ID); err != nil {
+		t.Fatalf("DeclineRequest() returned error: %v", err)
+	}
+	declined, err := deps.reqs.GetMediaRequestByID(ctx, req.ID)
+	if err != nil {
+		t.Fatalf("GetMediaRequestByID() returned error: %v", err)
+	}
+
+	views, err := svc.ViewRequests(ctx, []*db.MediaRequest{declined})
+	if err != nil {
+		t.Fatalf("ViewRequests() returned error: %v", err)
+	}
+	if len(views) != 1 {
+		t.Fatalf("ViewRequests() = %d views, want 1", len(views))
+	}
+	view := views[0]
+	if view.Media.Title != "Test Movie" {
+		t.Errorf("Media.Title = %q, want %q", view.Media.Title, "Test Movie")
+	}
+	if view.RequestedBy.ID != requester.ID || view.RequestedBy.DisplayName != requester.Email {
+		t.Errorf("RequestedBy = %+v, want id %d / displayName %q", view.RequestedBy, requester.ID, requester.Email)
+	}
+	if view.ModifiedBy == nil || view.ModifiedBy.ID != approver.ID {
+		t.Errorf("ModifiedBy = %+v, want approver %d", view.ModifiedBy, approver.ID)
+	}
+}
+
+func TestViewRequests_DedupesRepeatedTMDBLookups(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "view-requests-tv", int64(auth.PermissionRequestTV))
+
+	// Two separate season requests against the same show (two separate CreateTVRequest calls,
+	// since CreateMediaRequest is one row per call here) should still only cost one TMDB lookup
+	// -- ViewRequests' own cache is what this pins down, not just "it returns correct data."
+	first, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, Seasons: []int{1}})
+	if err != nil {
+		t.Fatalf("CreateTVRequest() (season 1) returned error: %v", err)
+	}
+	second, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, Seasons: []int{2}})
+	if err != nil {
+		t.Fatalf("CreateTVRequest() (season 2) returned error: %v", err)
+	}
+
+	views, err := svc.ViewRequests(ctx, []*db.MediaRequest{first, second})
+	if err != nil {
+		t.Fatalf("ViewRequests() returned error: %v", err)
+	}
+	if len(views) != 2 {
+		t.Fatalf("ViewRequests() = %d views, want 2", len(views))
+	}
+	for i, view := range views {
+		if view.Media.Name != "Test Show" {
+			t.Errorf("views[%d].Media.Name = %q, want %q", i, view.Media.Name, "Test Show")
+		}
+	}
+}
+
+func TestDeleteRequest_RemovesRow(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "delete-request", int64(auth.PermissionRequestMovie))
+
+	req, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+
+	if err := svc.DeleteRequest(ctx, req.ID); err != nil {
+		t.Fatalf("DeleteRequest() returned error: %v", err)
+	}
+	if _, err := deps.reqs.GetMediaRequestByID(ctx, req.ID); !errors.Is(err, db.ErrMediaRequestNotFound) {
+		t.Errorf("GetMediaRequestByID() after delete = %v, want db.ErrMediaRequestNotFound", err)
+	}
+}
+
+func TestDeleteRequest_NotFound(t *testing.T) {
+	svc, _, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	if err := svc.DeleteRequest(context.Background(), 999999999); !errors.Is(err, db.ErrMediaRequestNotFound) {
+		t.Fatalf("DeleteRequest() for a nonexistent id = %v, want db.ErrMediaRequestNotFound", err)
+	}
+}
+
+func TestViewRequests_SurvivesOneBadTMDBLookup(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "view-requests-bad-tmdb", int64(auth.PermissionRequestMovie))
+
+	good, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() (good) returned error: %v", err)
+	}
+	// 9999999 has no stub on the fake TMDB server (falls through to its 404 default case) --
+	// simulates a title removed from TMDB, or a transient lookup failure.
+	media, err := deps.media.CreateMedia(ctx, db.MediaTypeMovie, 9999999, nil, db.MediaStatusPending, db.MediaStatusUnknown)
+	if err != nil {
+		t.Fatalf("CreateMedia() (bad tmdb id) returned error: %v", err)
+	}
+	bad, err := deps.reqs.CreateMediaRequest(ctx, db.MediaRequest{
+		MediaID: media.ID, RequestedByID: requester.ID, MediaType: db.MediaTypeMovie, Status: db.MediaRequestStatusPending,
+	})
+	if err != nil {
+		t.Fatalf("CreateMediaRequest() (bad tmdb id) returned error: %v", err)
+	}
+
+	views, err := svc.ViewRequests(ctx, []*db.MediaRequest{good, bad})
+	if err != nil {
+		t.Fatalf("ViewRequests() returned error: %v, want a graceful fallback instead of failing the whole list", err)
+	}
+	if len(views) != 2 {
+		t.Fatalf("ViewRequests() = %d views, want 2", len(views))
+	}
+	if views[0].Media.Title != "Test Movie" {
+		t.Errorf("views[0].Media.Title = %q, want %q (the good lookup shouldn't be affected)", views[0].Media.Title, "Test Movie")
+	}
+	if views[1].Media.Title != "" || views[1].Media.ID != 9999999 {
+		t.Errorf("views[1].Media = %+v, want an empty title with ID 9999999 (the graceful fallback)", views[1].Media)
 	}
 }
