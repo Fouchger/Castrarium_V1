@@ -30,6 +30,19 @@ name: castrarium
 # stack, copy each volume's contents into the matching ./appdata/<service> directory (e.g.
 # `docker run --rm -v castrarium_postgres-data:/from -v "$PWD/appdata/postgres:/to" alpine cp -a
 # /from/. /to/`), then bring the stack back up with this file.
+#
+# Postgres is pinned to 19.0-alpine3.25 (#116), verified against the actual upstream Dockerfile:
+# https://github.com/docker-library/postgres/blob/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/19/alpine3.25/Dockerfile.
+# !! THIS IS A MAJOR VERSION UPGRADE, NOT JUST A TAG BUMP !! Postgres 16 data is NOT compatible
+# on-disk with a 19 server -- starting 19 straight against existing 16-era appdata/postgres fails
+# outright. Coming from 16 (or earlier): pg_dump the old database (or run pg_upgrade) before
+# switching the image tag; a brand-new install needs none of this. Postgres 18+ also moved its
+# own default PGDATA/VOLUME from /var/lib/postgresql/data to /var/lib/postgresql (matching
+# pg_ctlcluster's directory structure) -- this file's bind mount follows that; don't reintroduce
+# a .../data-suffixed mount target or a custom PGDATA override, both are the pre-18 convention.
+#
+# Redis is pinned to 8.12.2 (#116), the Debian-based image (no -alpine suffix), verified against
+# https://github.com/redis/docker-library-redis/blob/ae96fe2ac06329a341cbb410ee722c05b4061566/debian/Dockerfile.
 
 services:
   castrarium:
@@ -73,19 +86,15 @@ services:
       start_period: 20s
 
   postgres:
-    image: postgres:16-alpine
+    image: postgres:19.0-alpine3.25
     container_name: castrarium-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
       POSTGRES_DB: castrarium
-      # Bind-mounting straight onto /var/lib/postgresql/data makes initdb see a non-empty
-      # directory and refuse to start -- point PGDATA at a subdirectory of the mount instead,
-      # same workaround docker-compose.dev.yml already uses.
-      PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
-      - ./appdata/postgres:/var/lib/postgresql/data
+      - ./appdata/postgres:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
       interval: 5s
@@ -93,7 +102,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:7-alpine
+    image: redis:8.12.2
     container_name: castrarium-redis
     restart: unless-stopped
     volumes:
