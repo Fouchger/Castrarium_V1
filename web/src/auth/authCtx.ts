@@ -11,6 +11,10 @@ export interface AuthState {
   loginPlex: (authToken: string) => Promise<void>
   loginJellyfin: (username: string, password: string, email?: string) => Promise<void>
   logout: () => Promise<void>
+  // setUser (#96): lets a page that just updated the signed-in user's own record (e.g. ProfilePage
+  // after PUT /user/{id}) reflect that everywhere this context is read (the top-bar username),
+  // without a full GET /auth/me round trip.
+  setUser: (user: User) => void
 }
 
 export const AuthContext = createContext<AuthState | null>(null)
