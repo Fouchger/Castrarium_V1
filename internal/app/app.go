@@ -153,6 +153,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	manageUsers := func(next http.HandlerFunc) http.HandlerFunc {
 		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageUsers))
 	}
+	mux.HandleFunc("GET /user", manageUsers(userHandler.List))
 	mux.HandleFunc("POST /user", manageUsers(userHandler.Create))
 	mux.HandleFunc("PUT /user", manageUsers(userHandler.UpdateBulk))
 	mux.HandleFunc("PUT /user/{id}", manageUsers(userHandler.Update))

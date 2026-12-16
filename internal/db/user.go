@@ -325,6 +325,37 @@ func (r *UserRepository) GetByIDs(ctx context.Context, ids []int64) ([]*User, er
 	return users, nil
 }
 
+// ListUsers lists every user, most recently created first -- #94's admin user list. There is no
+// pagination yet; a real gap once the user base is large, same posture #91/#93 already disclosed
+// for ListAllMediaRequests/ListAllIssues.
+func (r *UserRepository) ListUsers(ctx context.Context) ([]*User, error) {
+	const stmt = `
+		SELECT id, email, username, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		FROM users
+		ORDER BY id DESC`
+
+	rows, err := r.pool.Query(ctx, stmt)
+	if err != nil {
+		return nil, fmt.Errorf("querying users: %w", err)
+	}
+	defer rows.Close()
+
+	var users []*User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading users: %w", err)
+	}
+	return users, nil
+}
+
 // PromoteLocalUserToPlex converts a local-auth account that Plex import (#29) separately matched
 // by email into a Plex-linked one -- matches upstream's "if user.userType === LOCAL, promote it"
 // import behavior. The existing password_hash is left untouched, so the account can still fall
