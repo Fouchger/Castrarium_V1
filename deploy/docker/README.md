@@ -65,9 +65,12 @@ you through a few guided screens** instead of leaving you to hand-edit it:
   own config file this compose profile doesn't set up, and skips the credential prompts.
 
 Everything else keeps `.env.example`'s defaults — edit `.env` by hand afterward for anything
-optional (SMTP, Jellyfin, the app URL). Re-run the script (or just run `docker compose up -d`
-yourself) once `.env` looks right to actually start the stack. Safe to re-run any time — an
-existing `.env` is left alone, and every other step only acts on what's actually missing.
+optional (SMTP, Jellyfin, the app URL). Re-run the script (or just run
+`docker compose pull && docker compose up -d` yourself) once `.env` looks right to actually start
+the stack. Safe to re-run any time — an existing `.env` is left alone, and every other step only
+acts on what's actually missing; re-running it also pulls whatever image the registry currently
+has for the tag in `docker-compose.yml` (see "Upgrading to a new release" below), which
+`docker compose up -d` alone does not do.
 
 Every time the script actually starts the stack, it also syncs Postgres onto whatever
 `POSTGRES_PASSWORD` is currently in `.env` before starting Castrarium itself. Postgres only
@@ -92,6 +95,7 @@ mkdir castrarium; cd castrarium
 curl.exe -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/docker-compose.yml
 curl.exe -LO https://raw.githubusercontent.com/Fouchger/Castrarium/main/deploy/docker/.env.example
 copy .env.example .env   # then edit .env with your real values — see the comments in that file
+docker compose pull
 docker compose up -d
 ```
 
@@ -125,6 +129,23 @@ docker run --rm -v castrarium_postgres-data:/from -v "$PWD/appdata/postgres:/to"
 `qbittorrent-config` → `appdata/qbittorrent` — the exact volume name Docker generated is
 whatever `docker volume ls` shows, usually `<project-name>_<volume-name>`). Starting a **fresh**
 install needs none of this — `docker compose up -d` creates the `appdata/` subfolders itself.
+
+### Upgrading to a new release
+
+`docker-compose.yml`'s `castrarium` service tracks the `image:` tag it was set up with (`latest`
+by default). Docker does **not** check the registry for a newer build on its own —
+`docker compose up -d` only starts whatever image is already cached locally under that tag, even
+after a new version has been published. To actually pick up a new release:
+
+```bash
+cd ~/castrarium   # or wherever docker-compose.yml lives
+docker compose pull
+docker compose up -d
+```
+
+Re-running `install.sh` does this too (it leaves your existing `docker-compose.yml`/`.env` alone
+and pulls before starting). Your data is unaffected either way — it's on disk under
+`./appdata/<service>`, not inside the image.
 
 ### First run: creating the admin account
 
