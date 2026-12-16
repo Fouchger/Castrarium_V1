@@ -15,13 +15,19 @@ import (
 	"github.com/Fouchger/Castrarium/internal/server"
 )
 
+// version is overridden at build time via -ldflags "-X main.version=...", set from the real git
+// tag/sha by deploy/docker/Dockerfile's CASTRARIUM_VERSION build arg (itself derived in
+// .github/workflows/ci.yml the same way the image's own tags are) -- #125's About settings tab.
+// "dev" (unset) is correct for a plain `go build`/`go run` from a checkout.
+var version = "dev"
+
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	a, err := app.New(ctx, logger)
+	a, err := app.New(ctx, logger, version)
 	if err != nil {
 		logger.Error("startup failed", "error", err)
 		os.Exit(1)

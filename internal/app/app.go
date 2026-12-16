@@ -41,7 +41,7 @@ type App struct {
 
 // New loads config, connects to Postgres and Redis, runs migrations, and builds the HTTP server.
 // It does not start listening — call Server.ListenAndServe (or app.ListenAndServe) for that.
-func New(ctx context.Context, logger *slog.Logger) (*App, error) {
+func New(ctx context.Context, logger *slog.Logger, version string) (*App, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, fmt.Errorf("loading config: %w", err)
@@ -194,6 +194,9 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /settings/notifications/{type}", manageSettings(notificationAgentHandler.Get))
 	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
 	mux.HandleFunc("POST /settings/notifications/{type}/test", manageSettings(notificationAgentHandler.Test))
+
+	aboutHandler := &api.AboutHandler{Version: version}
+	mux.HandleFunc("GET /settings/about", manageSettings(aboutHandler.Get))
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
