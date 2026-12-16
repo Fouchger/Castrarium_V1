@@ -21,7 +21,7 @@ export function Layout() {
   function handleSearchSubmit(e: FormEvent) {
     e.preventDefault()
     if (query.trim()) {
-      navigate(`/?query=${encodeURIComponent(query.trim())}`)
+      navigate(`/search?query=${encodeURIComponent(query.trim())}`)
     }
   }
 

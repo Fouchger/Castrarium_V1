@@ -39,3 +39,8 @@ export interface SearchResponse {
   results: SearchResult[]
   attribution: string
 }
+
+export interface Genre {
+  id: number
+  name: string
+}
