@@ -9,6 +9,7 @@ import { IssuesPage } from './pages/IssuesPage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
 import { RequestsPage } from './pages/RequestsPage'
 import { SearchPage } from './pages/SearchPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { UsersPage } from './pages/UsersPage'
 import { WatchlistPage } from './pages/WatchlistPage'
 import { AuthProvider } from './auth/AuthContext'
@@ -46,6 +47,7 @@ export function App() {
                 routing-collision avoidance as the rest of this slice's own frontend routes. */}
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/admin/blocklist" element={<BlocklistPage />} />
+            <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/search" element={<SearchPage />} />
           </Route>
         </Routes>

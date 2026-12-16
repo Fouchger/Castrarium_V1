@@ -182,9 +182,10 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 
 	notificationAgents := db.NewNotificationAgentRepository(pool)
 	notificationManager := notifications.NewManager(notificationAgents, logger)
-	notificationAgentHandler := &api.NotificationAgentHandler{Agents: notificationAgents}
+	notificationAgentHandler := &api.NotificationAgentHandler{Agents: notificationAgents, Notifier: notificationManager}
 	mux.HandleFunc("GET /settings/notifications/{type}", manageSettings(notificationAgentHandler.Get))
 	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
+	mux.HandleFunc("POST /settings/notifications/{type}/test", manageSettings(notificationAgentHandler.Test))
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)

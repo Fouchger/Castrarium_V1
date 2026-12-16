@@ -251,3 +251,72 @@ export interface BlocklistEntry {
 export interface CreateUserResponse extends User {
   generatedPassword?: string
 }
+
+// GET/PUT /settings/general's shape (#95) -- internal/db.GeneralSettings. Only the fields this
+// backend actually persists -- Seerr's own real General tab has many more (API key, discover/
+// streaming region+language chips, blocklist tag rules, YouTube URL, ...) with no backing column
+// here yet; see this PR's own description for the full disclosed list.
+export interface GeneralSettings {
+  applicationTitle: string
+  discoverRegion: string
+  originalLanguage: string
+  locale: string
+  hideAvailable: boolean
+  hideRequested: boolean
+  enableSpecialEpisodes: boolean
+  updatedAt: string
+}
+
+// GET/POST /settings/radarr's shape (#95) -- internal/db.RadarrServer. apiKey is write-only
+// (the backend never returns a saved one back, json:"-") -- re-entered on every edit/test.
+export interface RadarrServer {
+  id: number
+  name: string
+  hostname: string
+  port: number
+  useSsl: boolean
+  urlBase?: string
+  is4k: boolean
+  isDefault: boolean
+  qualityProfileId: number
+  rootFolder: string
+  minimumAvailability: string
+  tags?: number[]
+}
+
+// GET/POST /settings/sonarr's shape (#95) -- internal/db.SonarrServer.
+export interface SonarrServer {
+  id: number
+  name: string
+  hostname: string
+  port: number
+  useSsl: boolean
+  urlBase?: string
+  is4k: boolean
+  isDefault: boolean
+  qualityProfileId: number
+  languageProfileId?: number
+  rootFolder: string
+  seriesType: string
+  seasonFolder: boolean
+  tags?: number[]
+}
+
+// internal/db.NotificationAgentType -- matches #50's actually-built agents, not Seerr's own
+// larger provider list (Pushover, Pushbullet, Gotify, etc. have no agent here).
+export type NotificationAgentType = 'discord' | 'slack' | 'telegram' | 'webhook'
+
+// GET/PUT /settings/notifications/{type}'s shape (#95) -- internal/db.NotificationAgentConfig.
+// Options' keys vary by type (see internal/notifications/manager.go's buildAgent): discord/slack
+// want webhookUrl (+ username for discord), telegram wants botToken+chatId, webhook wants
+// url+authHeader.
+export interface NotificationAgentConfig {
+  type: NotificationAgentType
+  enabled: boolean
+  options: Record<string, string>
+}
+
+export interface TestResult {
+  ok: boolean
+  error?: string
+}
