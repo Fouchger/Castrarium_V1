@@ -23,6 +23,7 @@ func TestApplyFilter(t *testing.T) {
 		{"trim", "  padded  ", Filter{Name: "trim"}, "padded"},
 		{"tolower", "MixedCase", Filter{Name: "tolower"}, "mixedcase"},
 		{"split", "a/b/c", Filter{Name: "split", Args: []string{"/", "1"}}, "b"},
+		{"split negative index", "a/b/c", Filter{Name: "split", Args: []string{"/", "-1"}}, "c"},
 		{"urldecode", "hello%20world", Filter{Name: "urldecode"}, "hello world"},
 		{"base64decode", "aGVsbG8=", Filter{Name: "base64decode"}, "hello"},
 		{"validfilename", `a<b>c:d"e`, Filter{Name: "validfilename"}, "a_b_c_d_e"},
@@ -57,6 +58,66 @@ func TestApplyFilter_AppendPrepend_Templated(t *testing.T) {
 	}
 	if got != "pre-base" {
 		t.Errorf("prepend = %q, want %q", got, "pre-base")
+	}
+}
+
+// TestApplyFilter_ReReplaceAndReplace_TemplatedReplacement is a regression test: the first
+// implementation of re_replace/replace passed Args[1] straight to the string/regex replace
+// without rendering it as a template first, so a definition using a conditional replacement (as
+// bigfangroup.yaml's own Cyrillic-stripping filter does) leaked the literal
+// "{{ if ... }}...{{ end }}" text into the output instead of evaluating it. Found via a real
+// live search against bigfangroup.org while translating #239's batch, not invented after the
+// fact.
+func TestApplyFilter_ReReplaceAndReplace_TemplatedReplacement(t *testing.T) {
+	ctx := templateContext{Config: map[string]string{}, Result: map[string]string{}}
+
+	got, err := applyFilter("Season 2 Episode 5", Filter{
+		Name: "re_replace",
+		Args: []string{`Season (\d+) Episode (\d+)`, "{{ if .Config.verbose }}long{{ else }}S${1}E${2}{{ end }}"},
+	}, ctx)
+	if err != nil {
+		t.Fatalf("re_replace returned error: %v", err)
+	}
+	if got != "S2E5" {
+		t.Errorf("re_replace with templated replacement = %q, want %q", got, "S2E5")
+	}
+
+	got, err = applyFilter("hello world", Filter{
+		Name: "replace",
+		Args: []string{"world", "{{ if .Config.name }}{{ .Config.name }}{{ else }}there{{ end }}"},
+	}, ctx)
+	if err != nil {
+		t.Fatalf("replace returned error: %v", err)
+	}
+	if got != "hello there" {
+		t.Errorf("replace with templated replacement = %q, want %q", got, "hello there")
+	}
+}
+
+// TestReReplace_CaptureGroupAdjacentToLetter_NeedsBraces documents a real Go regexp pitfall hit
+// while translating bigfangroup.yaml (#239): "$1E$2" doesn't mean "group 1, literal E, group 2"
+// -- Go's regexp.ReplaceAllString reads the longest run of letters/digits/underscores after $ as
+// the group name, so "$1E" is parsed as a single reference to a (nonexistent) group named "1E",
+// which silently expands to empty. The fix is "${1}E${2}", not a re_replace filter bug -- this
+// test exists so a future translation hits a failing test instead of silently-wrong output.
+func TestReReplace_CaptureGroupAdjacentToLetter_NeedsBraces(t *testing.T) {
+	ctx := emptyCtx()
+	f := Filter{Name: "re_replace", Args: []string{`Season (\d+) Episode (\d+)`, "S$1E$2"}}
+	got, err := applyFilter("Season 2 Episode 5", f, ctx)
+	if err != nil {
+		t.Fatalf("applyFilter() returned error: %v", err)
+	}
+	if got == "S2E5" {
+		t.Fatal("unbraced $1E$2 unexpectedly produced the intended result -- Go's regexp behavior may have changed; if so, this test (and the brace requirement it documents) can be removed")
+	}
+
+	braced := Filter{Name: "re_replace", Args: []string{`Season (\d+) Episode (\d+)`, "S${1}E${2}"}}
+	got, err = applyFilter("Season 2 Episode 5", braced, ctx)
+	if err != nil {
+		t.Fatalf("applyFilter() returned error: %v", err)
+	}
+	if got != "S2E5" {
+		t.Errorf("braced replacement = %q, want %q", got, "S2E5")
 	}
 }
 
@@ -112,6 +173,13 @@ func TestApplyDateParse(t *testing.T) {
 	// Unparseable input passes through unchanged rather than erroring.
 	if got := applyDateParse("not a date", "yyyy-MM-dd"); got != "not a date" {
 		t.Errorf("applyDateParse() on garbage = %q, want unchanged input", got)
+	}
+
+	// Go's own "PM" reference token only matches literal uppercase AM/PM -- a real site writing
+	// lowercase "am"/"pm" must still parse, not silently fail. Found live while translating
+	// mixtapetorrent.yaml (#239).
+	if got := applyDateParse("Jan 15 2024 - 6:25am", "MMM d yyyy - h:mmtt"); got != "2024-01-15T06:25:00Z" {
+		t.Errorf("applyDateParse() with lowercase am/pm = %q, want %q", got, "2024-01-15T06:25:00Z")
 	}
 }
 

@@ -18,7 +18,7 @@ links:
   - %s
 caps:
   categorymappings:
-    - {id: "movies", cat: 2000, desc: Movies}
+    - {id: "movies", cat: Movies, desc: Movies}
 search:
   paths:
     - path: /search
@@ -190,6 +190,123 @@ func newLoginTestServer(t *testing.T) *httptest.Server {
 	return httptest.NewServer(mux)
 }
 
+const headersAndConditionalPathYAML = `
+id: headerstest
+name: Headers Test
+description: a test site exercising a templated path and a custom request header
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: "{{ if .Query.Keywords }}search.html{{ else }}browse.html{{ end }}"
+      inputs:
+        q: "{{ .Query.Keywords }}"
+      headers:
+        Referer: "{{ .Config.sitelink }}"
+  rows:
+    selector: "tr.torrent"
+  fields:
+    title:
+      selector: "td.name"
+`
+
+const headersAndConditionalPathResponseHTML = `
+<html><body><table>
+<tr class="torrent"><td class="name">A Result</td></tr>
+</table></body></html>
+`
+
+func TestClient_Search_TemplatedPathAndHeaders(t *testing.T) {
+	var gotPath, gotReferer string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotReferer = r.Header.Get("Referer")
+		w.Write([]byte(headersAndConditionalPathResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(headersAndConditionalPathYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	if _, err := client.Search(context.Background(), Query{Keywords: "example"}); err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if gotPath != "/search.html" {
+		t.Errorf("server saw path %q, want %q (templated path with keywords present)", gotPath, "/search.html")
+	}
+	if gotReferer != srv.URL {
+		t.Errorf("server saw Referer %q, want %q (.Config.sitelink auto-populated)", gotReferer, srv.URL)
+	}
+
+	if _, err := client.Search(context.Background(), Query{}); err != nil {
+		t.Fatalf("Search() with no keywords returned error: %v", err)
+	}
+	if gotPath != "/browse.html" {
+		t.Errorf("server saw path %q, want %q (templated path with no keywords)", gotPath, "/browse.html")
+	}
+}
+
+const keywordsFiltersYAML = `
+id: keywordsfilterstest
+name: Keywords Filters Test
+description: a test site that transforms keywords before building the request
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /search
+      inputs:
+        q: "{{ .Query.Keywords }}"
+  keywordsfilters:
+    - name: replace
+      args: ["-", " "]
+    - name: trim
+  rows:
+    selector: "tr.torrent"
+  fields:
+    title:
+      selector: "td.name"
+`
+
+func TestClient_Search_KeywordsFilters(t *testing.T) {
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query().Get("q")
+		w.Write([]byte(`<html><body><table></table></body></html>`))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(keywordsFiltersYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	if _, err := client.Search(context.Background(), Query{Keywords: " foo-bar-baz "}); err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if gotQuery != "foo bar baz" {
+		t.Errorf("server saw q=%q, want %q (keywordsfilters should have run before the request was built)", gotQuery, "foo bar baz")
+	}
+}
+
 func TestClient_Login_Success(t *testing.T) {
 	srv := newLoginTestServer(t)
 	defer srv.Close()
@@ -346,6 +463,254 @@ func TestClient_Search_CrossReferencingTextField(t *testing.T) {
 	// Row 2 has title_optional, which wins over title_default.
 	if results[1].Title != "Full Title Two Unabridged" {
 		t.Errorf("results[1].Title = %q, want %q", results[1].Title, "Full Title Two Unabridged")
+	}
+}
+
+// defaultAfterEmptyFilterYAML is a regression test for a real bug found live against
+// limetorrents.fun (#239): its category field's regexp filter simply doesn't match the site's
+// current markup at all, reducing the value to "" -- Default is supposed to cover exactly this,
+// not just "the selector itself matched nothing," which is all it originally did.
+const defaultAfterEmptyFilterYAML = `
+id: defaultaftertest
+name: Default After Empty Filter Test
+description: a test site whose category regex never matches, exercising the Default fallback
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings:
+    - {id: "fallback-category", cat: Other, desc: "Other"}
+search:
+  paths:
+    - path: /search
+  rows:
+    selector: "tr.torrent"
+  fields:
+    title:
+      selector: "td.name"
+    category:
+      selector: "td.name"
+      optional: true
+      default: "fallback-category"
+      filters:
+        - name: regexp
+          args: "this pattern will never match anything in the cell"
+`
+
+const defaultAfterEmptyFilterResponseHTML = `
+<html><body><table>
+<tr class="torrent"><td class="name">Some Result</td></tr>
+</table></body></html>
+`
+
+func TestClient_Search_DefaultAppliesAfterFilterProducesEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(defaultAfterEmptyFilterResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(defaultAfterEmptyFilterYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	results, err := client.Search(context.Background(), Query{Keywords: "x"})
+	if err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("Search() returned %d results, want 1", len(results))
+	}
+	if len(results[0].Categories) != 1 || results[0].Categories[0] != 0 {
+		t.Errorf("Categories = %v, want [0] (Other, via the Default fallback)", results[0].Categories)
+	}
+}
+
+const rowsAfterYAML = `
+id: rowsaftertest
+name: Rows After Test
+description: a test site whose row selector also matches a leading header row
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /search
+  rows:
+    selector: "dl.results > dt"
+    after: 1
+  fields:
+    title:
+      selector: a
+`
+
+const rowsAfterResponseHTML = `
+<html><body>
+<dl class="results">
+  <dt>Header (not a real result)</dt>
+  <dt><a href="/1">Real Result 1</a></dt>
+  <dt><a href="/2">Real Result 2</a></dt>
+</dl>
+</body></html>
+`
+
+// malformedRowYAML is a regression test for a real bug found live against tokyotosho.info
+// (#239): its row selector legitimately matches two <tr> elements per actual result (a rowspan
+// splits the title/category cell from a stats-continuation row with neither) -- the second kind
+// has no title at all, by the site's own design, not by mistake. The original implementation
+// treated any row's missing required field as a fatal error for the *entire* search; the fix is
+// to skip just that one row and keep the rest.
+const malformedRowYAML = `
+id: malformedrowtest
+name: Malformed Row Test
+description: a test site whose row selector also matches stats-only continuation rows
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /search
+  rows:
+    selector: "tr.entry"
+  fields:
+    title:
+      selector: "td.title"
+`
+
+const malformedRowResponseHTML = `
+<html><body><table>
+<tr class="entry"><td class="title">Real Result 1</td></tr>
+<tr class="entry"><td class="stats">no title here, same as tokyotosho's continuation row</td></tr>
+<tr class="entry"><td class="title">Real Result 2</td></tr>
+</table></body></html>
+`
+
+func TestClient_Search_SkipsRowsMissingRequiredField(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(malformedRowResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(malformedRowYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	results, err := client.Search(context.Background(), Query{Keywords: "x"})
+	if err != nil {
+		t.Fatalf("Search() returned error: %v (a bad row should be skipped, not fail the search)", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("Search() returned %d results, want 2 (the title-less row skipped)", len(results))
+	}
+	if results[0].Title != "Real Result 1" || results[1].Title != "Real Result 2" {
+		t.Errorf("results = %+v, want the two real rows, continuation row excluded", results)
+	}
+}
+
+func TestClient_Search_RowsAfterSkipsLeadingMatches(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(rowsAfterResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(rowsAfterYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	results, err := client.Search(context.Background(), Query{Keywords: "x"})
+	if err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("Search() returned %d results, want 2 (header row skipped)", len(results))
+	}
+	if results[0].Title != "Real Result 1" || results[1].Title != "Real Result 2" {
+		t.Errorf("results = %+v, want the two real rows in order, header excluded", results)
+	}
+}
+
+const templatedSelectorYAML = `
+id: templatedselectortest
+name: Templated Selector Test
+description: a test site whose seeders column index depends on whether keywords were given
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /search
+  rows:
+    selector: "tr.torrent"
+  fields:
+    title:
+      selector: "td.name"
+    seeders:
+      selector: "{{ if .Query.Keywords }}td.seeders-search{{ else }}td.seeders-browse{{ end }}"
+`
+
+const templatedSelectorResponseHTML = `
+<html><body><table>
+<tr class="torrent">
+  <td class="name">A Result</td>
+  <td class="seeders-search">42</td>
+  <td class="seeders-browse">7</td>
+</tr>
+</table></body></html>
+`
+
+func TestClient_Search_TemplatedFieldSelector(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(templatedSelectorResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(templatedSelectorYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	withKeywords, err := client.Search(context.Background(), Query{Keywords: "example"})
+	if err != nil {
+		t.Fatalf("Search() with keywords returned error: %v", err)
+	}
+	if len(withKeywords) != 1 || withKeywords[0].Seeders != 42 {
+		t.Errorf("Search() with keywords = %+v, want Seeders=42 (the search-mode column)", withKeywords)
+	}
+
+	withoutKeywords, err := client.Search(context.Background(), Query{})
+	if err != nil {
+		t.Fatalf("Search() with no keywords returned error: %v", err)
+	}
+	if len(withoutKeywords) != 1 || withoutKeywords[0].Seeders != 7 {
+		t.Errorf("Search() with no keywords = %+v, want Seeders=7 (the browse-mode column)", withoutKeywords)
 	}
 }
 

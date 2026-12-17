@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+	"time"
 )
 
 // Query is a single search request, independent of any one site's definition.
@@ -34,6 +35,11 @@ var templateFuncs = template.FuncMap{
 		return strings.Join(parts, sep)
 	},
 	"itoa": strconv.Itoa,
+	// currentYear backs a definition's "search this year" fallback for an empty query (a few
+	// upstream sites reject an outright-empty search and need some term) -- Jackett's own
+	// equivalent is a ".Today.Year" context variable; a function fits Go's template model better
+	// than replicating that exact shape.
+	"currentYear": func() int { return time.Now().Year() },
 }
 
 // renderInputs evaluates every template in inputs against ctx, returning the resolved values.

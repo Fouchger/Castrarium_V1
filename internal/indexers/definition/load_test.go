@@ -15,7 +15,7 @@ links:
   - http://example.invalid
 caps:
   categorymappings:
-    - {id: "movies", cat: 2000, desc: Movies}
+    - {id: "movies", cat: Movies, desc: Movies}
 search:
   paths:
     - path: /search

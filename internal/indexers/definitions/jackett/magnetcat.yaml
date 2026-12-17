@@ -1,0 +1,75 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/magnetcat.yml, commit 326c35bd6aa3ed216e7f676069e88fb2dc083205.
+# Originally licensed under GPL-2.0 (ported here under the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition). The "cat-id"/"sort" settings (no config system in this batch,
+# see #239) use their published upstream defaults ("0" all categories, "2" sort-by-created) as
+# literal values; ".Today.Year" became Castrarium's own currentYear template function. No working
+# download URL at search time (only an infohash, needing a grab-time magnet-link construction step
+# out of scope here) -- "details" is mapped as this result's only URL. The site-level
+# "search.error" check (an Internal Server Error page) isn't carried over -- such a page simply
+# won't match the row selector, so it naturally yields zero results rather than a distinct error.
+id: magnetcat
+name: Magnet Cat
+description: "Magnet Cat is a Public Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://magnetcatcat.com/
+  - https://clmclm.com/
+
+caps:
+  categorymappings:
+    - {id: "影视", cat: TV, desc: "影视"}
+    - {id: "音乐", cat: Audio, desc: "音乐"}
+    - {id: "图像", cat: Other, desc: "图像"}
+    - {id: "文档书籍", cat: Books, desc: "文档书籍"}
+    - {id: "压缩文件", cat: Other, desc: "压缩文件"}
+    - {id: "安装包", cat: PC, desc: "安装包"}
+    - {id: "其他", cat: Other, desc: "其他"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search-{{ if .Query.Keywords }}{{ .Query.Keywords }}{{ else }}{{ currentYear }}{{ end }}-0-2-1.html"
+
+  rows:
+    selector: article.zsky-result-row
+
+  fields:
+    categorydesc:
+      selector: "a[href^=\"/hash/\"] span"
+      filters:
+        - name: replace
+          args: ["【", ""]
+        - name: replace
+          args: ["】", ""]
+    title:
+      selector: "a[href^=\"/hash/\"]"
+      remove: span
+    details:
+      selector: "a[href^=\"/hash/\"]"
+      attribute: href
+    date:
+      selector: "div.zsky-result-meta span:nth-child(1)"
+      filters:
+        - name: re_replace
+          args: ["添加时间：", ""]
+        - name: append
+          args: " +08:00"
+        - name: dateparse
+          args: "yyyy-MM-dd zzz"
+    size:
+      selector: "div.zsky-result-meta span:nth-child(2)"
+      filters:
+        - name: re_replace
+          args: ["大小：", ""]
+    seeders:
+      text: "1"
+    leechers:
+      text: "1"

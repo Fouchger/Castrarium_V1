@@ -1,0 +1,62 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/ehentai.yml, commit 326c35bd6aa3ed216e7f676069e88fb2dc083205.
+# Originally licensed under GPL-2.0 (ported here under the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition) -- same search/parse logic (two search paths for the first two
+# result pages), different format/engine. The grab-time download-resolution step
+# ("download.selectors") is out of scope for this batch (see #239).
+id: ehentai
+name: E-Hentai
+description: "E-Hentai is a Public site for Hentai doujinshi, manga."
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://e-hentai.org/
+
+caps:
+  categorymappings:
+    - {id: "1", cat: TV/Anime, desc: "Anime"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+      inputs:
+        search: "{{ .Query.Keywords }}"
+    - path: torrents.php
+      inputs:
+        search: "{{ .Query.Keywords }}"
+        page: "1"
+
+  rows:
+    selector: "table.itg > tbody > tr:has(td)"
+
+  fields:
+    category:
+      text: "1"
+    title:
+      selector: "a[href*=\"/gallerytorrents.php?gid=\"]"
+    details:
+      selector: "a[href*=\"/g/\"]"
+      attribute: href
+    download:
+      selector: "a[href*=\"/gallerytorrents.php?gid=\"]"
+      attribute: href
+    date:
+      selector: "td:first-child"
+      filters:
+        - name: append
+          args: " +00:00"
+        - name: dateparse
+          args: "yyyy-MM-dd HH:mm zzz"
+    size:
+      selector: "td:nth-child(4)"
+    seeders:
+      selector: "td:nth-child(5)"
+    leechers:
+      selector: "td:nth-child(6)"
