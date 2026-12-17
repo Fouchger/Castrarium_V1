@@ -166,6 +166,32 @@ func (c *PlexServerClient) FindRatingKey(ctx context.Context, tmdbID int, mediaT
 	return "", false, nil
 }
 
+// GetMetadataByRatingKey resolves a single Plex rating key (a movie's own, or a TV show's --
+// never an episode's own key; callers pass the *show's* grandparent_rating_key for an episode,
+// matching upstream's own "look up the show, not the episode" posture) to its TMDB id and media
+// type ("movie" or "show") -- #170's watch-history resolution, the reverse direction of
+// FindRatingKey above. found is false if the item has no TMDB guid (or doesn't exist at all).
+// GET /library/metadata/{ratingKey}?includeGuids=1.
+func (c *PlexServerClient) GetMetadataByRatingKey(ctx context.Context, ratingKey string) (tmdbID int, mediaType string, found bool, err error) {
+	var raw plexLibraryContentsResponse
+	if err := c.get(ctx, "/library/metadata/"+ratingKey, map[string]string{"includeGuids": "1"}, &raw); err != nil {
+		return 0, "", false, err
+	}
+	if len(raw.MediaContainer.Metadata) == 0 {
+		return 0, "", false, nil
+	}
+	item := raw.MediaContainer.Metadata[0]
+	for _, guid := range item.Guid {
+		id, ok := strings.CutPrefix(guid.ID, "tmdb://")
+		if !ok {
+			continue
+		}
+		n, _ := strconv.Atoi(id)
+		return n, item.Type, n != 0, nil
+	}
+	return 0, "", false, nil
+}
+
 // GetLibraries lists every library section on the server. GET /library/sections.
 func (c *PlexServerClient) GetLibraries(ctx context.Context) ([]PlexLibrary, error) {
 	var raw plexLibrariesResponse
