@@ -30,6 +30,15 @@ publish for third-party clients:
 | [qBittorrent](https://github.com/qbittorrent/qBittorrent) | GPL-2.0-or-later (source) / GPL-3.0-or-later (binary distribution) | [THIRD_PARTY_LICENSES/qbittorrent](THIRD_PARTY_LICENSES/qbittorrent/NOTICE.md) |
 | [Gluetun](https://github.com/qdm12/gluetun) | MIT | [THIRD_PARTY_LICENSES/gluetun](THIRD_PARTY_LICENSES/gluetun/NOTICE.md) |
 
+## Projects reviewed and not used
+
+A project Castrarium's attribution process looked at closely enough to reach a real licensing
+decision about, but doesn't draw on or integrate with at all:
+
+| Project | License | Why not | Detail |
+|---|---|---|---|
+| [Jackett](https://github.com/Jackett/Jackett) | GPL-2.0 (version 2 only) | Surfaced as the true origin of Prowlarr's indexer definitions catalog (#184); GPL-2.0-only code isn't compatible for inclusion in Castrarium's GPL-3.0 codebase | [THIRD_PARTY_LICENSES/jackett](THIRD_PARTY_LICENSES/jackett/NOTICE.md) |
+
 ## Infrastructure
 
 Castrarium is built with [Go](https://go.dev/) (BSD-3-Clause), [PostgreSQL](https://www.postgresql.org/)

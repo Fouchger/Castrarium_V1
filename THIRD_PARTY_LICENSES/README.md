@@ -21,6 +21,7 @@ holds the per-project detail and the full, canonical license texts.
 | Overseerr / Jellyseerr / Seerr | [sct/overseerr](https://github.com/sct/overseerr), [Fallenbagel/jellyseerr](https://github.com/Fallenbagel/jellyseerr), [seerr-team/seerr](https://github.com/seerr-team/seerr) | MIT | Logic ported/translated to Go (media request domain) — see [`seerr/NOTICE.md`](seerr/NOTICE.md) |
 | qBittorrent | [qbittorrent/qBittorrent](https://github.com/qbittorrent/qBittorrent) | GPL-2.0-or-later (source) / GPL-3.0-or-later (binary distribution), OpenSSL exception | Unmodified official binary/Docker image run alongside Castrarium; integration is via its WebUI API only — see [`qbittorrent/NOTICE.md`](qbittorrent/NOTICE.md) |
 | Gluetun | [qdm12/gluetun](https://github.com/qdm12/gluetun) | MIT | Unmodified official Docker image run alongside Castrarium; integration is via its control server API and config generation only — see [`gluetun/NOTICE.md`](gluetun/NOTICE.md) |
+| Jackett | [Jackett/Jackett](https://github.com/Jackett/Jackett) | GPL-2.0 (version 2 only — no "or later" grant found) | **Reviewed, not used.** Surfaced during the Prowlarr indexer-definitions review (#184) as the true origin of that catalog; not license-compatible for inclusion in Castrarium's GPL-3.0 codebase. No code, binary, or data used — see [`jackett/NOTICE.md`](jackett/NOTICE.md) |
 
 ## Library dependencies (not ported code)
 
