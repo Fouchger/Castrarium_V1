@@ -29,6 +29,24 @@ function roleLabel(permissions: number): string {
   return (permissions & PermissionAdmin) !== 0 ? 'Admin' : 'Member'
 }
 
+type SortColumn = 'user' | 'type' | 'role' | 'joined'
+
+function sortUsers(users: User[], column: SortColumn, direction: 'asc' | 'desc'): User[] {
+  const sorted = [...users].sort((a, b) => {
+    switch (column) {
+      case 'user':
+        return displayName(a).localeCompare(displayName(b))
+      case 'type':
+        return a.userType.localeCompare(b.userType)
+      case 'role':
+        return roleLabel(a.permissions).localeCompare(roleLabel(b.permissions))
+      case 'joined':
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    }
+  })
+  return direction === 'asc' ? sorted : sorted.reverse()
+}
+
 function displayName(u: User): string {
   return u.username || u.email
 }
@@ -158,6 +176,24 @@ export function UsersPage() {
   const [creating, setCreating] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
+  const [sortColumn, setSortColumn] = useState<SortColumn>('joined')
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
+
+  function sortBy(column: SortColumn) {
+    if (column === sortColumn) {
+      setSortDirection((d) => (d === 'asc' ? 'desc' : 'asc'))
+    } else {
+      setSortColumn(column)
+      setSortDirection('asc')
+    }
+  }
+
+  function sortIndicator(column: SortColumn) {
+    if (column !== sortColumn) {
+      return null
+    }
+    return sortDirection === 'asc' ? ' ▲' : ' ▼'
+  }
 
   useEffect(() => {
     setUsers(data ?? [])
@@ -217,41 +253,63 @@ export function UsersPage() {
       {!loading && !error && users.length === 0 && <p className="empty-state">No users yet.</p>}
 
       {!loading && !error && users.length > 0 && (
-        <div className="request-list">
-          {users.map((u) =>
-            editingID === u.id ? (
-              <EditUserRow
-                key={u.id}
-                user={u}
-                onCancel={() => setEditingID(null)}
-                onSaved={(updated) => {
-                  setUsers((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
-                  setEditingID(null)
-                }}
-              />
-            ) : (
-              <div className="request-row" key={u.id}>
-                <div className="request-info">
-                  <p className="request-title">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th className="sortable-column" onClick={() => sortBy('user')}>
+                User{sortIndicator('user')}
+              </th>
+              <th className="sortable-column" onClick={() => sortBy('type')}>
+                Type{sortIndicator('type')}
+              </th>
+              <th className="sortable-column" onClick={() => sortBy('role')}>
+                Role{sortIndicator('role')}
+              </th>
+              <th className="sortable-column" onClick={() => sortBy('joined')}>
+                Joined{sortIndicator('joined')}
+              </th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {sortUsers(users, sortColumn, sortDirection).map((u) =>
+              editingID === u.id ? (
+                <tr key={u.id}>
+                  <td colSpan={5}>
+                    <EditUserRow
+                      user={u}
+                      onCancel={() => setEditingID(null)}
+                      onSaved={(updated) => {
+                        setUsers((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+                        setEditingID(null)
+                      }}
+                    />
+                  </td>
+                </tr>
+              ) : (
+                <tr key={u.id}>
+                  <td>
                     <Link to={`/admin/users/${u.id}`}>{displayName(u)}</Link>
-                  </p>
-                  <p className="meta-text">{u.email}</p>
-                  <p className="meta-text">
-                    {u.userType} · {roleLabel(u.permissions)} · joined {new Date(u.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <div className="request-actions">
-                  <button className="btn" onClick={() => setEditingID(u.id)}>
-                    Edit
-                  </button>
-                  <button className="btn btn-danger" onClick={() => remove(u.id)}>
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ),
-          )}
-        </div>
+                    <p className="meta-text">{u.email}</p>
+                  </td>
+                  <td>{u.userType}</td>
+                  <td>{roleLabel(u.permissions)}</td>
+                  <td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                  <td>
+                    <div className="request-actions">
+                      <button className="btn" onClick={() => setEditingID(u.id)}>
+                        Edit
+                      </button>
+                      <button className="btn btn-danger" onClick={() => remove(u.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
       )}
     </div>
   )
