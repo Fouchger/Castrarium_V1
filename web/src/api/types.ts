@@ -429,14 +429,15 @@ export interface SonarrServer {
   tags?: number[]
 }
 
-// internal/db.NotificationAgentType -- matches #50's actually-built agents, not Seerr's own
-// larger provider list (Pushover, Pushbullet, Gotify, etc. have no agent here).
-export type NotificationAgentType = 'discord' | 'slack' | 'telegram' | 'webhook'
+// internal/db.NotificationAgentType -- matches #50/#231's actually-built agents, not Seerr's
+// (Discord/Slack/Telegram/Webhook) or Prowlarr's (plus Gotify/ntfy) own larger provider lists --
+// the remainder (Pushover, Pushbullet, Apprise, etc.) is tracked separately, #232.
+export type NotificationAgentType = 'discord' | 'slack' | 'telegram' | 'webhook' | 'gotify' | 'ntfy'
 
 // GET/PUT /settings/notifications/{type}'s shape (#95) -- internal/db.NotificationAgentConfig.
 // Options' keys vary by type (see internal/notifications/manager.go's buildAgent): discord/slack
 // want webhookUrl (+ username for discord), telegram wants botToken+chatId, webhook wants
-// url+authHeader.
+// url+authHeader, gotify wants serverUrl+appToken(+priority), ntfy wants serverUrl+topic.
 export interface NotificationAgentConfig {
   type: NotificationAgentType
   enabled: boolean

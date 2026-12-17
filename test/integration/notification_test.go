@@ -4,11 +4,15 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
+	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
 func newNotificationAgentTestDeps(t *testing.T) *db.NotificationAgentRepository {
@@ -90,5 +94,57 @@ func TestNotificationAgentRepository_UpsertPersistsAndListsWhenEnabled(t *testin
 		if a.Type == db.NotificationAgentDiscord {
 			t.Error("ListEnabled() still includes the now-disabled discord agent")
 		}
+	}
+}
+
+// TestManager_Send_IndexerEventFansOutToGotifyAndNtfy pins down #197/#231's own verification
+// ask: a real indexer-domain event (EventIndexerHealthIssue) dispatched through Manager.Send
+// fans out to every enabled agent -- not just the pre-existing media/issue events.
+func TestManager_Send_IndexerEventFansOutToGotifyAndNtfy(t *testing.T) {
+	agents := newNotificationAgentTestDeps(t)
+	ctx := context.Background()
+	t.Cleanup(func() {
+		_, _ = agents.Upsert(context.Background(), db.NotificationAgentConfig{Type: db.NotificationAgentGotify, Enabled: false, Options: map[string]string{}})
+		_, _ = agents.Upsert(context.Background(), db.NotificationAgentConfig{Type: db.NotificationAgentNtfy, Enabled: false, Options: map[string]string{}})
+	})
+
+	var gotGotify, gotNtfy struct {
+		Title   string `json:"title"`
+		Message string `json:"message"`
+	}
+	gotifyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotGotify)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer gotifyServer.Close()
+	ntfyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotNtfy)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ntfyServer.Close()
+
+	if _, err := agents.Upsert(ctx, db.NotificationAgentConfig{
+		Type: db.NotificationAgentGotify, Enabled: true,
+		Options: map[string]string{"serverUrl": gotifyServer.URL, "appToken": "tok"},
+	}); err != nil {
+		t.Fatalf("Upsert(gotify) returned error: %v", err)
+	}
+	if _, err := agents.Upsert(ctx, db.NotificationAgentConfig{
+		Type: db.NotificationAgentNtfy, Enabled: true,
+		Options: map[string]string{"serverUrl": ntfyServer.URL, "topic": "castrarium"},
+	}); err != nil {
+		t.Fatalf("Upsert(ntfy) returned error: %v", err)
+	}
+
+	manager := notifications.NewManager(agents, nil)
+	manager.Send(ctx, notifications.Notification{
+		Event: notifications.EventIndexerHealthIssue, Subject: "Indexer Unhealthy", Message: "Indexer XYZ failed its health check",
+	})
+
+	if gotGotify.Title != "Indexer Unhealthy" || gotGotify.Message != "Indexer XYZ failed its health check" {
+		t.Errorf("gotify received = %+v, want the indexer health issue notification", gotGotify)
+	}
+	if gotNtfy.Title != "Indexer Unhealthy" || gotNtfy.Message != "Indexer XYZ failed its health check" {
+		t.Errorf("ntfy received = %+v, want the indexer health issue notification", gotNtfy)
 	}
 }
