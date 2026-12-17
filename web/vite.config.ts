@@ -45,7 +45,16 @@ export default defineConfig({
       // fires only for requests whose Accept header leads with text/html, which is how a real
       // browser navigation identifies itself -- this app's own fetch-based API client
       // (api/client.ts) never sends that, so every genuine API call still proxies normally.
-      '^/search(/|$)': {
+      //
+      // #212: the match regex itself was also broken -- `(/|$)` requires either a path
+      // separator or literal end-of-string right after "/search", but the real API call is
+      // always `/search?query=...`, where the next character is `?`, matching neither
+      // alternative. So the proxy entry never matched a real search call at all (confirmed via
+      // `/^\/search(\/|$)/.test('/search?query=Dune')` -> false in a plain Node REPL), and every
+      // search silently fell through to Vite's own history-fallback regardless of the bypass
+      // logic below -- that logic was never reached. Added `|\?` so a query string also counts
+      // as a valid terminator.
+      '^/search(/|$|\\?)': {
         target: 'http://localhost:6949',
         changeOrigin: true,
         bypass: (req) => (req.headers.accept?.startsWith('text/html') ? req.url : undefined),
