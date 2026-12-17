@@ -1,11 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiDelete, apiGet, apiPost, ApiError } from '../api/client'
 import { TMDB_POSTER_BASE } from '../api/tmdb'
-import type { BlocklistEntry, SearchResponse, SearchResult } from '../api/types'
+import type { BlocklistEntry, MovieDetail, SearchResponse, SearchResult, TVShowDetail, User } from '../api/types'
 import { useApiGet } from '../hooks/useApiGet'
 
 function entryTitle(entry: BlocklistEntry): string {
   return entry.title || `TMDB #${entry.tmdbId}`
+}
+
+function displayName(u: User): string {
+  return u.username || u.email
 }
 
 function resultTitle(result: SearchResult): string {
@@ -18,15 +22,49 @@ function resultTitle(result: SearchResult): string {
  * a poster only shows for entries blocked from a search result in this same session. */
 export function BlocklistPage() {
   const { loading, error, data } = useApiGet<BlocklistEntry[]>('/blocklist')
+  const usersState = useApiGet<User[]>('/user')
   const [entries, setEntries] = useState<BlocklistEntry[]>([])
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [searching, setSearching] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
+  // Each entry already carries blockedById (internal/db.BlocklistEntry, populated server-side) --
+  // resolved to a display name via the same admin-only GET /user this page already has access to
+  // (#173). Keyed by id -> User rather than id -> name so a user that hasn't loaded yet just
+  // shows nothing instead of "undefined".
+  const usersByID = new Map((usersState.data ?? []).map((u) => [u.id, u]))
+  // Each entry carries tmdbId+mediaType but no poster/backdrop -- backfilled with the same
+  // per-item TMDB detail fetch #171 (Watchlist posters) already established.
+  const [posters, setPosters] = useState<Record<string, MovieDetail | TVShowDetail | null>>({})
 
   useEffect(() => {
     setEntries(data ?? [])
   }, [data])
+
+  useEffect(() => {
+    let cancelled = false
+    for (const entry of entries) {
+      const key = `${entry.mediaType}-${entry.tmdbId}`
+      if (key in posters) {
+        continue
+      }
+      apiGet<MovieDetail | TVShowDetail>(`/${entry.mediaType}/${entry.tmdbId}`)
+        .then((detail) => {
+          if (!cancelled) {
+            setPosters((prev) => ({ ...prev, [key]: detail }))
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPosters((prev) => ({ ...prev, [key]: null }))
+          }
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries])
 
   async function runSearch(e: FormEvent) {
     e.preventDefault()
@@ -116,19 +154,29 @@ export function BlocklistPage() {
       {!loading && !error && entries.length === 0 && <p className="empty-state">No blocklisted titles.</p>}
       {!loading && !error && entries.length > 0 && (
         <div className="request-list">
-          {entries.map((entry) => (
-            <div className="request-row" key={entry.id}>
-              <div className="request-info">
-                <p className="request-title">{entryTitle(entry)}</p>
-                <p className="meta-text">
-                  {entry.mediaType === 'movie' ? 'Movie' : 'Series'} · blocked {new Date(entry.createdAt).toLocaleDateString()}
-                </p>
+          {entries.map((entry) => {
+            const poster = posters[`${entry.mediaType}-${entry.tmdbId}`]
+            const blockedBy = usersByID.get(entry.blockedById)
+            return (
+              <div className="request-row" key={entry.id}>
+                {poster?.posterPath ? (
+                  <img className="request-poster" src={`${TMDB_POSTER_BASE}${poster.posterPath}`} alt={entryTitle(entry)} />
+                ) : (
+                  <div className="request-poster request-poster-placeholder">No poster</div>
+                )}
+                <div className="request-info">
+                  <p className="request-title">{entryTitle(entry)}</p>
+                  <p className="meta-text">
+                    {entry.mediaType === 'movie' ? 'Movie' : 'Series'} · blocked {new Date(entry.createdAt).toLocaleDateString()}
+                    {blockedBy && ` by ${displayName(blockedBy)}`}
+                  </p>
+                </div>
+                <button className="btn btn-danger" onClick={() => unblock(entry)}>
+                  Unblock
+                </button>
               </div>
-              <button className="btn btn-danger" onClick={() => unblock(entry)}>
-                Unblock
-              </button>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
