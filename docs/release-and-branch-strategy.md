@@ -118,6 +118,14 @@ versioned.
 - A built image's `THIRD_PARTY_LICENSES/` and `NOTICE.md` (baked in per `AGENTS.md` §7) always
   reflect exactly what's in the source tree at the tag/commit the image was built from — there is
   no separate versioning for those beyond the image's own tag.
+- **Every `vX.Y.Z` tag is also a real GitHub Release, automatically (#215)** — not a separate
+  manual step. The same CI run that publishes the image (`.github/workflows/ci.yml`'s `image`
+  job) creates the Release: title `vX.Y.Z`, notes extracted verbatim from that version's own
+  `CHANGELOG.md` section (the existing source of truth for what a release contains, not GitHub's
+  auto-generated commit/PR list), with a `Full Changelog: vPREV...vX.Y.Z` comparison link and the
+  build's SBOM attached as a downloadable asset. A pushed tag with no corresponding Release is a
+  bug in this pipeline, not an acceptable gap — if you ever see one, check the `image` job's run
+  for that tag rather than creating the Release by hand.
 
 This scheme, the CI workflow that implements the actual build/publish steps, and the SBOM/
 license-review tooling that should run alongside it are all tracked as this repository matures;
