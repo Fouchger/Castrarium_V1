@@ -115,6 +115,57 @@ func (c *PlexServerClient) get(ctx context.Context, path string, query map[strin
 	return nil
 }
 
+// FindRatingKey searches every library section of the matching type (mediaType "movie" or
+// "show"; anything else returns "", false, nil) for an item whose TMDB guid matches tmdbID,
+// returning its ratingKey -- #124's "Play on Plex" deep link. A live, on-demand search, not a
+// persisted index (see this file's own doc comment and #133's tracking issue for why there's no
+// library-scan subsystem to maintain one with).
+//
+// Plex has no reliable, documented way to filter a library section by an external guid
+// server-side (confirmed this session) -- this fetches and scans a whole section's contents per
+// call instead, same as GetRecentlyAdded's own approach but without that method's addedAt/sort
+// filter, since every item needs checking, not just recent ones. Acceptable for a single
+// admin-triggered detail-page load; would need revisiting (e.g. a persisted index, once #133's
+// scheduler has an actual job to hang one off of) if this ever needs to run at higher volume.
+func (c *PlexServerClient) FindRatingKey(ctx context.Context, tmdbID int, mediaType string) (string, bool, error) {
+	var plexType string
+	switch mediaType {
+	case "movie":
+		plexType = "1"
+	case "show":
+		plexType = "2"
+	default:
+		return "", false, nil
+	}
+
+	libraries, err := c.GetLibraries(ctx)
+	if err != nil {
+		return "", false, err
+	}
+
+	for _, lib := range libraries {
+		if lib.Type != mediaType || lib.Agent == "com.plexapp.agents.none" {
+			continue
+		}
+		var raw plexLibraryContentsResponse
+		if err := c.get(ctx, "/library/sections/"+lib.Key+"/all", map[string]string{"type": plexType, "includeGuids": "1"}, &raw); err != nil {
+			return "", false, err
+		}
+		for _, item := range raw.MediaContainer.Metadata {
+			for _, guid := range item.Guid {
+				id, ok := strings.CutPrefix(guid.ID, "tmdb://")
+				if !ok {
+					continue
+				}
+				if n, _ := strconv.Atoi(id); n == tmdbID {
+					return item.RatingKey, true, nil
+				}
+			}
+		}
+	}
+	return "", false, nil
+}
+
 // GetLibraries lists every library section on the server. GET /library/sections.
 func (c *PlexServerClient) GetLibraries(ctx context.Context) ([]PlexLibrary, error) {
 	var raw plexLibrariesResponse

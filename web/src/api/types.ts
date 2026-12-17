@@ -74,6 +74,41 @@ export interface TVSeasonSummary {
   posterPath?: string
 }
 
+// #124's "Currently Streaming On" row: internal/metadata.WatchProviders, already resolved to one
+// region server-side.
+export interface WatchProvider {
+  id: number
+  name: string
+  logoPath?: string
+}
+
+export interface WatchProviders {
+  link?: string
+  flatrate?: WatchProvider[]
+  buy?: WatchProvider[]
+}
+
+// #124's rating badges: internal/ratings.Result.
+export interface RTRating {
+  title?: string
+  url?: string
+  criticsRating?: string
+  criticsScore: number
+  audienceRating?: string
+  audienceScore?: number
+}
+
+export interface IMDBRating {
+  url?: string
+  score: number
+  voteCount?: number
+}
+
+export interface RatingsResult {
+  rt?: RTRating
+  imdb?: IMDBRating
+}
+
 // GET /movie/{id}'s shape (#90): internal/media.MovieDetailResponse, TMDB's full movie detail
 // overlaid with Castrarium's own tracked status (absent/undefined if not tracked at all).
 export interface MovieDetail {
@@ -103,6 +138,10 @@ export interface MovieDetail {
   productionCompanies: string[]
   recommendations: SearchResult[]
   keywords: Genre[]
+  // #124: watch-provider/rating-badge/Plex-deep-link additions.
+  watchProviders?: WatchProviders
+  ratings?: RatingsResult
+  plexUrl?: string
   status?: MediaStatus
   status4k?: MediaStatus
 }
@@ -132,6 +171,9 @@ export interface TVShowDetail {
   productionCountries: string[]
   recommendations: SearchResult[]
   keywords: Genre[]
+  watchProviders?: WatchProviders
+  ratings?: RatingsResult
+  plexUrl?: string
   status?: MediaStatus
   status4k?: MediaStatus
 }

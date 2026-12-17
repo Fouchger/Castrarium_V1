@@ -70,6 +70,12 @@ type Config struct {
 	// Empty means search (#19) will fail at call time; there is no startup validation yet.
 	TMDBAPIKey string
 
+	// OMDBAPIKey (#124's rating badges), if set, is used for the official, documented OMDB API
+	// (omdbapi.com; a free key, same posture as TMDBAPIKey). Empty falls back to a Go port of
+	// real Seerr's own best-effort RT/IMDb scrapers instead -- see internal/ratings.NewService's
+	// own doc comment for why that's a construction-time either/or choice, not a per-call one.
+	OMDBAPIKey string
+
 	// RequestQuotaMovieLimit/RequestQuotaDays and the TV equivalents configure #44's per-user
 	// request quota -- 0 limit means unlimited. A stopgap env-var setting, like
 	// SSOAutoCreateAccounts above, until #49's real settings subsystem exists; upstream makes
@@ -107,6 +113,7 @@ func Load() (Config, error) {
 		SMTPFrom:     getEnv("CASTRARIUM_SMTP_FROM", "castrarium@localhost"),
 
 		TMDBAPIKey: getEnv("CASTRARIUM_TMDB_API_KEY", ""),
+		OMDBAPIKey: getEnv("CASTRARIUM_OMDB_API_KEY", ""),
 	}
 
 	redisDB, err := getEnvInt("CASTRARIUM_REDIS_DB", 0)

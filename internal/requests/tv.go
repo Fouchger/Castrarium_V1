@@ -35,7 +35,7 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 		return nil, ErrPermissionDenied
 	}
 
-	detail, err := s.tmdb.GetTVShowDetails(ctx, int(in.TMDBID), "")
+	detail, err := s.tmdb.GetTVShowDetails(ctx, int(in.TMDBID), "", "")
 	if err != nil {
 		return nil, fmt.Errorf("looking up tmdb tv show: %w", err)
 	}

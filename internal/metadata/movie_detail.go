@@ -44,6 +44,9 @@ type MovieDetail struct {
 	// internal/metadata/discover.go's new Keyword filter) -- the same Genre{ID, Name} shape,
 	// not a new type, since TMDB's keyword objects are id+name too.
 	Keywords []Genre `json:"keywords"`
+	// WatchProviders (#124's "Currently Streaming On" row) is already resolved to the region
+	// GetMovieDetails was called with -- see watch_providers.go's own doc comment.
+	WatchProviders *WatchProviders `json:"watchProviders,omitempty"`
 }
 
 type movieDetailRaw struct {
@@ -77,12 +80,16 @@ type movieDetailRaw struct {
 	Keywords struct {
 		Keywords []Genre `json:"keywords"`
 	} `json:"keywords"`
+	WatchProviders watchProvidersRaw `json:"watch/providers"`
 }
 
-// GetMovieDetails fetches a movie's full detail page.
-// GET /movie/{id}?append_to_response=credits,videos,recommendations,keywords.
-func (c *TMDBClient) GetMovieDetails(ctx context.Context, id int, language string) (*MovieDetail, error) {
-	params := url.Values{"append_to_response": {"credits,videos,recommendations,keywords"}}
+// GetMovieDetails fetches a movie's full detail page. region (an ISO 3166-1 country code, e.g.
+// "US") resolves WatchProviders to that one region -- pass "" to skip watch-provider data
+// entirely (region is required by TMDB's own semantics: there's no sensible "every region"
+// single value to return instead).
+// GET /movie/{id}?append_to_response=credits,videos,recommendations,keywords,watch/providers.
+func (c *TMDBClient) GetMovieDetails(ctx context.Context, id int, language, region string) (*MovieDetail, error) {
+	params := url.Values{"append_to_response": {"credits,videos,recommendations,keywords,watch/providers"}}
 	if language != "" {
 		params.Set("language", language)
 	}
@@ -110,5 +117,6 @@ func (c *TMDBClient) GetMovieDetails(ctx context.Context, id int, language strin
 		ProductionCountries: countries, ProductionCompanies: companies,
 		Recommendations: raw.Recommendations.toResponse(MediaTypeMovie).Results,
 		Keywords:        raw.Keywords.Keywords,
+		WatchProviders:  raw.WatchProviders.resolve(region),
 	}, nil
 }
