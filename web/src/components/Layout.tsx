@@ -6,6 +6,7 @@ import type { FirstRunStatus, User } from '../api/types'
 import {
   hasAnyPermission,
   PermissionManageBlocklist,
+  PermissionManageIndexers,
   PermissionManageSettings,
   PermissionManageUsers,
   PermissionViewBlocklist,
@@ -112,6 +113,11 @@ export function Layout() {
           {hasAnyPermission(user.permissions, PermissionManageUsers) && (
             <li>
               <NavLink to="/admin/users">Users</NavLink>
+            </li>
+          )}
+          {hasAnyPermission(user.permissions, PermissionManageIndexers) && (
+            <li>
+              <NavLink to="/admin/indexers">Indexers</NavLink>
             </li>
           )}
           {hasAnyPermission(user.permissions, PermissionManageSettings) && (

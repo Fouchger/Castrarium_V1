@@ -21,6 +21,7 @@ import {
   PermissionAutoApproveTV,
   PermissionCreateIssues,
   PermissionManageBlocklist,
+  PermissionManageIndexers,
   PermissionManageIssues,
   PermissionManageRequests,
   PermissionManageSettings,
@@ -50,11 +51,14 @@ interface PermissionNode {
 // still left out because the underlying bits don't exist in Go yet, tracked at #154: the whole
 // Auto-Request group, a sibling of Request/Auto-Approve/Request 4K upstream.
 // PermissionManageSettings has no Seerr equivalent at all -- an original Castrarium addition,
-// placed alongside the other top-level admin-capability bits.
+// placed alongside the other top-level admin-capability bits. PermissionManageIndexers (#181)
+// is the same kind of addition, for Castrarium's own Prowlarr-equivalent domain, which Seerr has
+// no concept of at all.
 export const PERMISSION_TREE: PermissionNode[] = [
   { bit: PermissionAdmin, label: 'Admin' },
   { bit: PermissionManageUsers, label: 'Manage Users' },
   { bit: PermissionManageSettings, label: 'Manage Settings' },
+  { bit: PermissionManageIndexers, label: 'Manage Indexers' },
   {
     bit: PermissionManageRequests,
     label: 'Manage Requests',

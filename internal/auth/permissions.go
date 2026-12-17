@@ -47,6 +47,11 @@ const (
 	// permission check at all -- any signed-in user could see them.
 	PermissionRecentView
 	PermissionWatchlistView
+	// PermissionManageIndexers (#181) gates the whole Indexers section (Castrarium's
+	// Prowlarr-equivalent domain) -- one bit, not split into manage/view like Blocklist or
+	// Issues, since indexer configuration (API keys, capabilities) has no ordinary-user-facing
+	// read-only use case the way blocklist entries do.
+	PermissionManageIndexers
 )
 
 // HasAny reports whether granted includes PermissionAdmin, or at least one of required.
