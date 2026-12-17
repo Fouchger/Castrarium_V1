@@ -13,7 +13,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"time"
 
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 )
@@ -39,11 +42,28 @@ type Response struct {
 type Service struct {
 	tmdb  *metadata.TMDBClient
 	media *db.MediaRepository
+	// plexServer is nil when no Plex server is configured (#123) -- RecentlyAdded returns an
+	// empty, non-error result in that case, the same posture watchlist.Service has for a user
+	// with no Plex token.
+	plexServer *auth.PlexServerClient
+}
+
+// Option configures a Service at construction. See WithPlexServerClient.
+type Option func(*Service)
+
+// WithPlexServerClient wires a configured Plex server into RecentlyAdded (#123). Omit it (or
+// pass nil) when no Plex server is configured.
+func WithPlexServerClient(client *auth.PlexServerClient) Option {
+	return func(s *Service) { s.plexServer = client }
 }
 
 // NewService builds a Service.
-func NewService(tmdb *metadata.TMDBClient, media *db.MediaRepository) *Service {
-	return &Service{tmdb: tmdb, media: media}
+func NewService(tmdb *metadata.TMDBClient, media *db.MediaRepository, opts ...Option) *Service {
+	s := &Service{tmdb: tmdb, media: media}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *Service) overlay(ctx context.Context, resp *metadata.SearchResponse) (*Response, error) {
@@ -119,6 +139,57 @@ func (s *Service) UpcomingTV(ctx context.Context, page int, language, today stri
 	if err != nil {
 		return nil, err
 	}
+	return s.overlay(ctx, resp)
+}
+
+// RecentlyAdded lists items added to the configured Plex server's libraries within lookback,
+// newest first, overlaid with Media status (#123) -- a live call each time, not Seerr's own
+// scan-and-persist-to-a-local-database approach (see internal/auth/plex_server.go's doc comment
+// for why). Movie and show libraries only, skipping any with no metadata agent (personal video
+// libraries, matching upstream). Returns an empty, non-error Response if no Plex server is
+// configured.
+func (s *Service) RecentlyAdded(ctx context.Context, lookback time.Duration) (*Response, error) {
+	if s.plexServer == nil {
+		return &Response{Page: 1, TotalPages: 1, TotalResults: 0, Results: []Result{}}, nil
+	}
+
+	libraries, err := s.plexServer.GetLibraries(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing plex libraries: %w", err)
+	}
+
+	addedAfter := time.Now().Add(-lookback)
+	var items []auth.PlexServerItem
+	for _, lib := range libraries {
+		if lib.Agent == "com.plexapp.agents.none" || (lib.Type != "movie" && lib.Type != "show") {
+			continue
+		}
+		libItems, err := s.plexServer.GetRecentlyAdded(ctx, lib.Key, lib.Type, addedAfter)
+		if err != nil {
+			return nil, fmt.Errorf("listing recently added for library %q: %w", lib.Title, err)
+		}
+		items = append(items, libItems...)
+	}
+
+	sort.Slice(items, func(i, j int) bool { return items[i].AddedAt.After(items[j].AddedAt) })
+	const limit = 20
+	if len(items) > limit {
+		items = items[:limit]
+	}
+
+	results := make([]metadata.SearchResult, len(items))
+	for i, item := range items {
+		result := metadata.SearchResult{ID: item.TMDBID, MediaType: metadata.MediaTypeMovie}
+		if item.Type == "show" {
+			result.MediaType = metadata.MediaTypeTV
+			result.Name = item.Title
+		} else {
+			result.Title = item.Title
+		}
+		results[i] = result
+	}
+
+	resp := &metadata.SearchResponse{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results}
 	return s.overlay(ctx, resp)
 }
 

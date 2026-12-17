@@ -20,6 +20,14 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   const [params] = useSearchParams()
   const genre = params.get('genre')
   const genreName = params.get('genreName')
+  // company (movies) / network (series) back the Studios/Networks rows on Discover (#123) --
+  // same "/movies or /series, pre-filtered" pattern as genre above.
+  const company = params.get('company')
+  const network = params.get('network')
+  // keyword (#124) applies to both movies and series, unlike company/network above, which are
+  // each only meaningful for one media type.
+  const keyword = params.get('keyword')
+  const filterName = params.get('companyName') ?? params.get('networkName') ?? params.get('keywordName')
   const [sortBy, setSortBy] = useState(SORT_OPTIONS[0].value)
 
   const endpoint = mediaType === 'movie' ? '/discover/movies' : '/discover/tv'
@@ -27,9 +35,19 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   if (genre) {
     query.set('genre', genre)
   }
+  if (mediaType === 'movie' && company) {
+    query.set('company', company)
+  }
+  if (mediaType === 'tv' && network) {
+    query.set('network', network)
+  }
+  if (keyword) {
+    query.set('keyword', keyword)
+  }
   const { loading, error, data } = useApiGet<SearchResponse>(`${endpoint}?${query.toString()}`)
 
-  const heading = genreName ? `${genreName} ${mediaType === 'movie' ? 'Movies' : 'Series'}` : mediaType === 'movie' ? 'Movies' : 'Series'
+  const filterLabel = genreName ?? filterName
+  const heading = filterLabel ? `${filterLabel} ${mediaType === 'movie' ? 'Movies' : 'Series'}` : mediaType === 'movie' ? 'Movies' : 'Series'
 
   return (
     <div>

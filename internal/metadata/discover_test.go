@@ -59,6 +59,60 @@ func TestTMDBClient_GetDiscoverMovies(t *testing.T) {
 	}
 }
 
+func TestTMDBClient_GetDiscoverMovies_Company(t *testing.T) {
+	var gotCompany string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotCompany = r.URL.Query().Get("with_companies")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":1,"title":"A Movie"}]}`))
+	}))
+	defer srv.Close()
+
+	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
+	if _, err := client.GetDiscoverMovies(context.Background(), DiscoverMoviesOptions{Company: 2}); err != nil {
+		t.Fatalf("GetDiscoverMovies() returned error: %v", err)
+	}
+	if gotCompany != "2" {
+		t.Errorf("with_companies = %q, want 2", gotCompany)
+	}
+}
+
+func TestTMDBClient_GetDiscoverMovies_Keyword(t *testing.T) {
+	var gotKeyword string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKeyword = r.URL.Query().Get("with_keywords")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":1,"title":"A Movie"}]}`))
+	}))
+	defer srv.Close()
+
+	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
+	if _, err := client.GetDiscoverMovies(context.Background(), DiscoverMoviesOptions{Keyword: 818}); err != nil {
+		t.Fatalf("GetDiscoverMovies() returned error: %v", err)
+	}
+	if gotKeyword != "818" {
+		t.Errorf("with_keywords = %q, want 818", gotKeyword)
+	}
+}
+
+func TestTMDBClient_GetDiscoverTV_Keyword(t *testing.T) {
+	var gotKeyword string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKeyword = r.URL.Query().Get("with_keywords")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":5,"name":"A Show"}]}`))
+	}))
+	defer srv.Close()
+
+	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
+	if _, err := client.GetDiscoverTV(context.Background(), DiscoverTVOptions{Keyword: 818}); err != nil {
+		t.Fatalf("GetDiscoverTV() returned error: %v", err)
+	}
+	if gotKeyword != "818" {
+		t.Errorf("with_keywords = %q, want 818", gotKeyword)
+	}
+}
+
 func TestTMDBClient_GetDiscoverTV(t *testing.T) {
 	var gotNetwork string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

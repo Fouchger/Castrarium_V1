@@ -13,6 +13,7 @@ import { RequestsPage } from './pages/RequestsPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SearchPage } from './pages/SearchPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersPage } from './pages/UsersPage'
 import { WatchlistPage } from './pages/WatchlistPage'
 import { AuthProvider } from './auth/AuthContext'
@@ -52,6 +53,7 @@ export function App() {
                 real backend API routes (GET /user, GET /blocklist) these pages fetch from. Same
                 routing-collision avoidance as the rest of this slice's own frontend routes. */}
             <Route path="/admin/users" element={<UsersPage />} />
+            <Route path="/admin/users/:id" element={<UserDetailPage />} />
             <Route path="/admin/blocklist" element={<BlocklistPage />} />
             <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/search" element={<SearchPage />} />

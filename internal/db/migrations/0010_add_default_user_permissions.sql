@@ -1,0 +1,15 @@
+-- #125's Users settings tab: an instance-wide default permission bitmask applied to new
+-- admin-created local accounts (auth.Service.CreateUser) and Plex/Jellyfin bulk import
+-- (ImportFromPlex/ImportFromJellyfin) -- the exact gap those three previously always used a
+-- hardcoded 0 (no permissions at all) for, matching Seerr's own real "defaultPermissions"
+-- setting. Deliberately does NOT touch SSO auto-create (LoginWithPlex/LoginWithJellyfin), which
+-- already has its own separate, documented CASTRARIUM_DEFAULT_SSO_PERMISSIONS env var (internal/
+-- config) -- a stopgap predating this column, left alone rather than quietly reinterpreted.
+--
+-- Lives on the existing general_settings singleton row rather than a new table: one more int
+-- column, not a new concern needing its own CRUD/migration ceremony. The Settings page's own
+-- "Users" tab is a separate UI grouping from "General", but both read/write this same table --
+-- GeneralSettingsTab's own full-object fetch-then-PUT already round-trips any field it doesn't
+-- itself render (see its own doc comment), so this needed no change there to avoid being
+-- silently reset on a General-tab save.
+ALTER TABLE general_settings ADD COLUMN default_permissions BIGINT NOT NULL DEFAULT 0;

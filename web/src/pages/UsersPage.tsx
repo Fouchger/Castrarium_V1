@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { apiDelete, apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import type { CreateUserResponse, User } from '../api/types'
 import {
@@ -32,7 +33,9 @@ function displayName(u: User): string {
   return u.username || u.email
 }
 
-function EditUserRow({ user, onSaved, onCancel }: { user: User; onSaved: (u: User) => void; onCancel: () => void }) {
+/** Shared with the admin per-user detail page (#122) -- same username + permission-toggle edit
+ * form, so an edit started from either the list or the detail view behaves identically. */
+export function EditUserRow({ user, onSaved, onCancel }: { user: User; onSaved: (u: User) => void; onCancel: () => void }) {
   const [username, setUsername] = useState(user.username ?? '')
   const [permissions, setPermissions] = useState(user.permissions)
   const [saving, setSaving] = useState(false)
@@ -229,7 +232,9 @@ export function UsersPage() {
             ) : (
               <div className="request-row" key={u.id}>
                 <div className="request-info">
-                  <p className="request-title">{displayName(u)}</p>
+                  <p className="request-title">
+                    <Link to={`/admin/users/${u.id}`}>{displayName(u)}</Link>
+                  </p>
                   <p className="meta-text">{u.email}</p>
                   <p className="meta-text">
                     {u.userType} · {roleLabel(u.permissions)} · joined {new Date(u.createdAt).toLocaleDateString()}

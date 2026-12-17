@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { apiPut, ApiError } from '../api/client'
 import type { RequestView, SearchResult, User, WatchlistItem, WatchlistPage } from '../api/types'
 import { useAuth } from '../auth/authCtx'
@@ -55,31 +55,38 @@ function EditProfileForm({ user, onSaved, onCancel }: { user: User; onSaved: (u:
   )
 }
 
-/** My Profile (#96): the signed-in user's own account view -- display name/email, join date,
+/** The account-view body shared by "My Profile" (#96, the signed-in user's own account) and the
+ * admin-only per-user detail page (#122, `/admin/users/:id`) -- display name/email, join date,
  * request stats, recent requests, and (for a Plex-linked account) their watchlist, reusing #89's
- * ResultsGrid carousel for both rather than building new card markup, plus an inline edit of the
- * one field PUT /user/{id} lets a user change about themselves (username; a permission change
- * through this endpoint is refused server-side, #29's owner-only rule).
+ * ResultsGrid carousel for both rather than building new card markup. `requestsPath`/
+ * `watchlistPath` differ between the two callers (self uses `/request` + `/watchlist`; the admin
+ * view uses the same `/request` -- it already returns every request to an admin, filtered here by
+ * `user.id` -- plus `/user/{id}/watchlist`, #122's new admin-only route, since `/watchlist` only
+ * ever returns the caller's own). `headerActions` is each caller's own edit/delete affordances,
+ * which differ (self: an inline display-name field; admin: username + permissions, reusing
+ * UsersPage's own EditUserRow).
  *
  * Deliberately simplified from the issue's own "Real UI reference": no blurred-backdrop hero
  * (nothing in this app currently tracks a "recent activity" image to source one from -- purely
  * decorative, not a missing feature), no quota "Unlimited"/numeric display (no endpoint exposes
- * the configured request-quota limits to the frontend yet), and "Edit Settings" is this page's
- * own inline name field, not the full tabbed General/Password/Linked Accounts/Notifications/
- * Permissions editor described there -- that's a materially bigger feature, and #94's own PR
- * already deferred it for the same reason. */
-export function ProfilePage() {
-  const { user, setUser } = useAuth()
-  const [editing, setEditing] = useState(false)
-  const requests = useApiGet<RequestView[]>('/request')
-  const watchlist = useApiGet<WatchlistPage>('/watchlist')
-
-  if (!user) {
-    return null
-  }
+ * the configured request-quota limits to the frontend yet). */
+export function UserProfileView({
+  user,
+  requestsPath,
+  watchlistPath,
+  headerActions,
+}: {
+  user: User
+  requestsPath: string
+  watchlistPath: string
+  headerActions?: ReactNode
+}) {
+  const requests = useApiGet<RequestView[]>(requestsPath)
+  const watchlist = useApiGet<WatchlistPage>(watchlistPath)
 
   // GET /request returns every request in the system for an admin (ManageRequests/RequestView),
-  // not just the signed-in user's own -- filter to this account regardless of which case applies.
+  // not just the caller's own -- filter to the user this view is actually showing, whether
+  // that's "self" or another account on the admin detail page.
   const ownRequests = (requests.data ?? []).filter((r) => r.requestedBy.id === user.id)
   const movieRequests = ownRequests.filter((r) => r.mediaType === 'movie').length
   const tvRequests = ownRequests.filter((r) => r.mediaType === 'tv').length
@@ -96,23 +103,8 @@ export function ProfilePage() {
             Joined {new Date(user.createdAt).toLocaleDateString()} · User ID: {user.id}
           </p>
         </div>
-        {!editing && (
-          <button className="btn" onClick={() => setEditing(true)}>
-            Edit Settings
-          </button>
-        )}
+        {headerActions}
       </div>
-
-      {editing && (
-        <EditProfileForm
-          user={user}
-          onCancel={() => setEditing(false)}
-          onSaved={(updated) => {
-            setUser(updated)
-            setEditing(false)
-          }}
-        />
-      )}
 
       <div className="profile-stats">
         <div className="profile-stat-card">
@@ -144,10 +136,51 @@ export function ProfilePage() {
         {watchlist.loading && <p className="empty-state">Loading…</p>}
         {watchlist.error && <p className="error-text">{watchlist.error}</p>}
         {!watchlist.loading && !watchlist.error && watchlistResults.length === 0 && (
-          <p className="empty-state">Nothing on your watchlist, or this account has no linked Plex watchlist.</p>
+          <p className="empty-state">Nothing on their watchlist, or this account has no linked Plex watchlist.</p>
         )}
         {watchlistResults.length > 0 && <ResultsGrid results={watchlistResults} variant="carousel" />}
       </section>
     </div>
+  )
+}
+
+/** My Profile (#96): the signed-in user's own account view, via UserProfileView above, plus an
+ * inline edit of the one field PUT /user/{id} lets a user change about themselves (username; a
+ * permission change through this endpoint is refused server-side, #29's owner-only rule). "Edit
+ * Settings" is this page's own inline name field, not the full tabbed General/Password/Linked
+ * Accounts/Notifications/Permissions editor described in the issue's reference -- that's a
+ * materially bigger feature, and #94's own PR already deferred it for the same reason. */
+export function ProfilePage() {
+  const { user, setUser } = useAuth()
+  const [editing, setEditing] = useState(false)
+
+  if (!user) {
+    return null
+  }
+
+  return (
+    <>
+      {editing ? (
+        <EditProfileForm
+          user={user}
+          onCancel={() => setEditing(false)}
+          onSaved={(updated) => {
+            setUser(updated)
+            setEditing(false)
+          }}
+        />
+      ) : (
+        <UserProfileView
+          user={user}
+          requestsPath="/request"
+          watchlistPath="/watchlist"
+          headerActions={
+            <button className="btn" onClick={() => setEditing(true)}>
+              Edit Settings
+            </button>
+          }
+        />
+      )}
+    </>
   )
 }

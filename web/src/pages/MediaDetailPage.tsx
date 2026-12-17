@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
-import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
-import { IssueType, MediaStatus, type CastMember, type MovieDetail, type TVShowDetail } from '../api/types'
+import { TMDB_BACKDROP_BASE, TMDB_LOGO_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
+import { IssueType, MediaStatus, type CastMember, type CrewMember, type MovieDetail, type TVShowDetail } from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import {
   hasAnyPermission,
@@ -12,6 +12,7 @@ import {
   PermissionRequestMovie,
   PermissionRequestTV,
 } from '../auth/permissions'
+import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
 
 type Detail = MovieDetail | TVShowDetail
@@ -67,6 +68,150 @@ function CastRow({ cast }: { cast: CastMember[] }) {
         ))}
       </div>
     </section>
+  )
+}
+
+/** Crew (#124): text-only (CrewMember has no profile photo, unlike CastMember), limited to a
+ * curated set of key jobs -- internal/metadata/credits.go's toCrew() already filters this down
+ * server-side (Director/Screenplay/Editor/Producer/etc.), not the full department-by-department
+ * list TMDB tracks. */
+function CrewRow({ crew }: { crew: CrewMember[] }) {
+  if (crew.length === 0) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Crew</h2>
+      <ul className="crew-list">
+        {crew.map((member) => (
+          <li key={`${member.id}-${member.job}`}>
+            <span className="crew-name">{member.name}</span>
+            <span className="meta-text"> — {member.job}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Recommendations (#124): similar titles, reusing the same poster-card carousel every other
+ * row on this app already uses. */
+function RecommendationsRow({ results }: { results: Detail['recommendations'] }) {
+  if (results.length === 0) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Recommendations</h2>
+      <ResultsGrid results={results} variant="carousel" />
+    </section>
+  )
+}
+
+/** Rating badges (#124): internal/ratings.Result -- either field may be absent (no ratings
+ * source configured, or neither source had data for this title; see internal/ratings.Service's
+ * own doc comment). Each badge links out to its source when a URL is available (the OMDB path
+ * doesn't give RT an exact page URL, only the fallback scraper does -- see
+ * internal/ratings/omdb.go's own comment). */
+function RatingBadges({ ratings }: { ratings: Detail['ratings'] }) {
+  if (!ratings || (!ratings.rt && !ratings.imdb)) {
+    return null
+  }
+  return (
+    <div className="rating-badges">
+      {ratings.rt && (
+        <a
+          className={`rating-badge rating-badge-rt ${ratings.rt.criticsScore >= 60 ? 'rating-badge-fresh' : 'rating-badge-rotten'}`}
+          href={ratings.rt.url || `https://www.rottentomatoes.com/search?search=${encodeURIComponent(ratings.rt.title || '')}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          🍅 {ratings.rt.criticsScore}%
+        </a>
+      )}
+      {ratings.imdb && (
+        <a className="rating-badge rating-badge-imdb" href={ratings.imdb.url} target="_blank" rel="noreferrer">
+          IMDb {ratings.imdb.score.toFixed(1)}
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** Currently Streaming On (#124): internal/metadata.WatchProviders, already resolved to one
+ * region server-side -- flatrate (subscription) providers first, purchase options after. Absent
+ * entirely if TMDB has no data for the configured region or this title isn't available anywhere
+ * in it. The "More options" link is TMDB's own watch-providers page for this title+region (a
+ * JustWatch affiliate link, not a direct stream), per TMDB's own attribution convention. */
+function WatchProvidersRow({ providers }: { providers: Detail['watchProviders'] }) {
+  if (!providers || ((providers.flatrate?.length ?? 0) === 0 && (providers.buy?.length ?? 0) === 0)) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Currently Streaming On</h2>
+      <div className="watch-providers">
+        {(providers.flatrate ?? []).map((p) => (
+          <span className="watch-provider" key={`flatrate-${p.id}`} title={p.name}>
+            {p.logoPath ? <img className="watch-provider-logo" src={`${TMDB_LOGO_BASE}${p.logoPath}`} alt={p.name} /> : p.name}
+          </span>
+        ))}
+        {(providers.buy ?? []).map((p) => (
+          <span className="watch-provider watch-provider-buy" key={`buy-${p.id}`} title={`Buy on ${p.name}`}>
+            {p.logoPath ? <img className="watch-provider-logo" src={`${TMDB_LOGO_BASE}${p.logoPath}`} alt={p.name} /> : p.name}
+          </span>
+        ))}
+      </div>
+      {providers.link && (
+        <a className="meta-text" href={providers.link} target="_blank" rel="noreferrer">
+          More options
+        </a>
+      )}
+    </section>
+  )
+}
+
+/** Info sidebar (#124): TMDB's own status/original language/production country/studio-or-
+ * network details -- plain facts from the detail response, not Castrarium's own tracked
+ * availability (that's the status pill in the hero above). Movie-only fields (budget/revenue/
+ * production companies) are simply absent from TVShowDetail and skipped. */
+function InfoSidebar({ mediaType, data }: { mediaType: 'movie' | 'tv'; data: Detail }) {
+  const movie = mediaType === 'movie' ? (data as MovieDetail) : null
+  const studios = movie ? movie.productionCompanies : (data as TVShowDetail).networks
+
+  const rows: { label: string; value: string }[] = []
+  if (data.tmdbStatus) {
+    rows.push({ label: 'Status', value: data.tmdbStatus })
+  }
+  if (data.originalLanguage) {
+    rows.push({ label: 'Original Language', value: data.originalLanguage.toUpperCase() })
+  }
+  if (movie && movie.budget) {
+    rows.push({ label: 'Budget', value: `$${movie.budget.toLocaleString()}` })
+  }
+  if (movie && movie.revenue) {
+    rows.push({ label: 'Revenue', value: `$${movie.revenue.toLocaleString()}` })
+  }
+  if (data.productionCountries.length > 0) {
+    rows.push({ label: 'Production Country', value: data.productionCountries.join(', ') })
+  }
+  if (studios.length > 0) {
+    rows.push({ label: mediaType === 'movie' ? 'Studios' : 'Networks', value: studios.join(', ') })
+  }
+
+  if (rows.length === 0) {
+    return null
+  }
+
+  return (
+    <aside className="detail-sidebar">
+      {rows.map((row) => (
+        <div className="detail-sidebar-row" key={row.label}>
+          <span className="meta-text">{row.label}</span>
+          <span>{row.value}</span>
+        </div>
+      ))}
+    </aside>
   )
 }
 
@@ -228,6 +373,7 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
               ))}
             </div>
           )}
+          <RatingBadges ratings={data.ratings} />
           {mediaType === 'tv' && (
             <p className="meta-text">
               {(data as TVShowDetail).numberOfSeasons ?? 0} season{(data as TVShowDetail).numberOfSeasons === 1 ? '' : 's'} ·{' '}
@@ -239,6 +385,20 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
           ) : null}
           <p className="detail-overview">{data.overview || 'No overview available.'}</p>
 
+          {data.keywords.length > 0 && (
+            <div className="detail-keywords">
+              {data.keywords.map((k) => (
+                <Link
+                  key={k.id}
+                  className="keyword-pill"
+                  to={`${mediaType === 'movie' ? '/movies' : '/series'}?keyword=${k.id}&keywordName=${encodeURIComponent(k.name)}`}
+                >
+                  {k.name}
+                </Link>
+              ))}
+            </div>
+          )}
+
           <div className="detail-request">
             {avail !== 'requestable' ? (
               <span className={avail.className}>{avail.label}</span>
@@ -249,6 +409,11 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             ) : (
               <span className="meta-text">You don't have permission to request this.</span>
             )}
+            {data.plexUrl && (
+              <a className="btn plex-play-button" href={data.plexUrl} target="_blank" rel="noreferrer">
+                ▶ Play on Plex
+              </a>
+            )}
             {requestError && <p className="error-text">{requestError}</p>}
           </div>
 
@@ -258,6 +423,7 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             </div>
           )}
         </div>
+        <InfoSidebar mediaType={mediaType} data={data} />
       </div>
 
       {mediaType === 'tv' && (data as TVShowDetail).seasons.length > 0 && (
@@ -276,7 +442,10 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
         </section>
       )}
 
+      <WatchProvidersRow providers={data.watchProviders} />
       <CastRow cast={data.cast} />
+      <CrewRow crew={data.crew} />
+      <RecommendationsRow results={data.recommendations} />
     </div>
   )
 }

@@ -74,6 +74,41 @@ export interface TVSeasonSummary {
   posterPath?: string
 }
 
+// #124's "Currently Streaming On" row: internal/metadata.WatchProviders, already resolved to one
+// region server-side.
+export interface WatchProvider {
+  id: number
+  name: string
+  logoPath?: string
+}
+
+export interface WatchProviders {
+  link?: string
+  flatrate?: WatchProvider[]
+  buy?: WatchProvider[]
+}
+
+// #124's rating badges: internal/ratings.Result.
+export interface RTRating {
+  title?: string
+  url?: string
+  criticsRating?: string
+  criticsScore: number
+  audienceRating?: string
+  audienceScore?: number
+}
+
+export interface IMDBRating {
+  url?: string
+  score: number
+  voteCount?: number
+}
+
+export interface RatingsResult {
+  rt?: RTRating
+  imdb?: IMDBRating
+}
+
 // GET /movie/{id}'s shape (#90): internal/media.MovieDetailResponse, TMDB's full movie detail
 // overlaid with Castrarium's own tracked status (absent/undefined if not tracked at all).
 export interface MovieDetail {
@@ -93,6 +128,20 @@ export interface MovieDetail {
   cast: CastMember[]
   crew: CrewMember[]
   videos: Video[]
+  // #124's info sidebar -- tmdbStatus (TMDB's own "Released"/"Post Production"/etc.), not to be
+  // confused with status below (Castrarium's own tracked availability).
+  tmdbStatus?: string
+  budget?: number
+  revenue?: number
+  originalLanguage?: string
+  productionCountries: string[]
+  productionCompanies: string[]
+  recommendations: SearchResult[]
+  keywords: Genre[]
+  // #124: watch-provider/rating-badge/Plex-deep-link additions.
+  watchProviders?: WatchProviders
+  ratings?: RatingsResult
+  plexUrl?: string
   status?: MediaStatus
   status4k?: MediaStatus
 }
@@ -117,6 +166,14 @@ export interface TVShowDetail {
   cast: CastMember[]
   crew: CrewMember[]
   videos: Video[]
+  tmdbStatus?: string
+  originalLanguage?: string
+  productionCountries: string[]
+  recommendations: SearchResult[]
+  keywords: Genre[]
+  watchProviders?: WatchProviders
+  ratings?: RatingsResult
+  plexUrl?: string
   status?: MediaStatus
   status4k?: MediaStatus
 }
@@ -264,6 +321,10 @@ export interface GeneralSettings {
   hideAvailable: boolean
   hideRequested: boolean
   enableSpecialEpisodes: boolean
+  // #125's Users settings tab -- the permission bitmask new admin-created/imported accounts
+  // get. A different UI grouping ("Users" tab, not "General") from this same interface's other
+  // fields, but the same backing row/endpoint.
+  defaultPermissions: number
   updatedAt: string
 }
 
@@ -319,4 +380,79 @@ export interface NotificationAgentConfig {
 export interface TestResult {
   ok: boolean
   error?: string
+}
+
+// GET /settings/about's shape (#125): internal/api.AboutInfo.
+export interface AboutInfo {
+  version: string
+  goVersion: string
+  repoUrl: string
+  licenseUrl: string
+}
+
+// GET /settings/metadata-providers's shape (#125): internal/api.MetadataProvidersInfo.
+export interface MetadataProvidersInfo {
+  tmdbConfigured: boolean
+}
+
+// GET /settings/plex's shape (#125): internal/api.PlexSettingsInfo.
+export interface PlexLibraryStatus {
+  title: string
+  type: string
+}
+
+export interface PlexSettingsInfo {
+  configured: boolean
+  reachable: boolean
+  error?: string
+  libraries?: PlexLibraryStatus[]
+}
+
+// GET /settings/network's shape (#125): internal/api.NetworkSettingsInfo.
+export interface NetworkSettingsInfo {
+  httpAddr: string
+  appUrl: string
+}
+
+// GET /settings/jobs's shape (#133): internal/api.JobStatus.
+export interface JobStatus {
+  id: string
+  name: string
+  cronSchedule: string
+  nextRunAt?: string
+  lastRunAt?: string
+  lastRunError?: string
+  running: boolean
+  cancellable: boolean
+}
+
+// GET /settings/logs's shape (#133): internal/api.LogsResult.
+export interface LogEntry {
+  timestamp: string
+  level: string
+  message: string
+  attrs?: Record<string, unknown>
+}
+
+export interface LogsResult {
+  pageInfo: {
+    pages: number
+    pageSize: number
+    results: number
+    page: number
+  }
+  results: LogEntry[]
+}
+
+// GET /settings/cache's shape (#133): internal/api.CacheSettingsInfo.
+export interface CacheCategory {
+  id: string
+  name: string
+  keyCount: number
+  flushable: boolean
+}
+
+export interface CacheSettingsInfo {
+  reachable: boolean
+  categories: CacheCategory[]
 }

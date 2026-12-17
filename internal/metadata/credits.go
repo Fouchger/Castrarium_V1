@@ -54,10 +54,22 @@ func (c creditsRaw) toCast() []CastMember {
 	return cast
 }
 
+// keyCrewJobs is the subset of TMDB's crew job titles a detail page's Crew section actually
+// shows (#124) -- matching Seerr's own real detail page (Director/Screenplay/Editor/Producer/
+// Co-Producer), not every job TMDB tracks (a feature film's crew array can run to 100+ entries
+// across every department). A map, not a slice, purely so membership is checked in O(1) rather
+// than scanning a small fixed list -- there's no ordering significance to the map itself.
+var keyCrewJobs = map[string]bool{
+	"Director": true, "Screenplay": true, "Writer": true, "Story": true, "Novel": true,
+	"Editor": true, "Producer": true, "Co-Producer": true, "Executive Producer": true,
+}
+
 func (c creditsRaw) toCrew() []CrewMember {
-	crew := make([]CrewMember, len(c.Crew))
-	for i, m := range c.Crew {
-		crew[i] = CrewMember{ID: m.ID, Name: m.Name, Job: m.Job}
+	crew := make([]CrewMember, 0, len(c.Crew))
+	for _, m := range c.Crew {
+		if keyCrewJobs[m.Job] {
+			crew = append(crew, CrewMember{ID: m.ID, Name: m.Name, Job: m.Job})
+		}
 	}
 	return crew
 }

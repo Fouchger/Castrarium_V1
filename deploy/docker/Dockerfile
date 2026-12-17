@@ -23,7 +23,12 @@ COPY . .
 # `go build` runs go:embed (web/embed.go) -- this is the one step the dev-mode `go build` never
 # needs, and the reason this Dockerfile can't just run a plain `go build` from a checkout.
 COPY --from=frontend /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/castrarium ./cmd/castrarium
+# CASTRARIUM_VERSION is the real git tag/sha, passed by CI (.github/workflows/ci.yml, the same
+# derivation the image's own tags already use) via --build-arg -- "dev" is only for a manual
+# `docker build` with no build-arg given. Baked in via -X so GET /settings/about (#125) reports
+# the actual running build, not a guess.
+ARG CASTRARIUM_VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${CASTRARIUM_VERSION}" -o /out/castrarium ./cmd/castrarium
 
 # ---- runtime ----
 FROM alpine:3.22 AS runtime
