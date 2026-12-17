@@ -17,7 +17,7 @@ import (
 )
 
 func TestSearchHandler_RequiresAuth(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, _ := newAuthTestDeps(t)
 	_ = users
 
 	fakeTMDB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +44,7 @@ func TestSearchHandler_RequiresAuth(t *testing.T) {
 }
 
 func TestSearchHandler_AuthenticatedReturnsResults(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, generalSettings := newAuthTestDeps(t)
 
 	email := uniqueEmail("search-user")
 	hash, err := auth.HashPassword("hunter22")
@@ -64,7 +64,7 @@ func TestSearchHandler_AuthenticatedReturnsResults(t *testing.T) {
 	}))
 	defer fakeTMDB.Close()
 
-	authHandler := &api.AuthHandler{Auth: svc}
+	authHandler := &api.AuthHandler{Auth: svc, Settings: generalSettings}
 	searchHandler := &api.SearchHandler{TMDB: metadata.NewTMDBClientWithBaseURL(fakeTMDB.URL, "test-key")}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/local", authHandler.Login)

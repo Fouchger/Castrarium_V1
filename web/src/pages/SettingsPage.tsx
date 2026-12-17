@@ -207,14 +207,64 @@ function UsersSettingsTab() {
     }
   }
 
+  // #152: mirrors the server-side guard in internal/api/settings.go -- shown so the admin sees
+  // why Save would fail before submitting, not just after a 400 comes back.
+  const bothLoginMethodsOff = !form.localLogin && !form.plexLogin
+
   return (
     <form onSubmit={save}>
+      <SettingRow label="Enable Local Sign-In" help="Allow users to sign in with their email address and password. At least one of Local or Plex sign-in must stay enabled.">
+        <input type="checkbox" checked={form.localLogin} onChange={(e) => setForm({ ...form, localLogin: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="Enable Plex Sign-In" help="Allow users to sign in with their Plex account. At least one of Local or Plex sign-in must stay enabled.">
+        <input type="checkbox" checked={form.plexLogin} onChange={(e) => setForm({ ...form, plexLogin: e.target.checked })} />
+      </SettingRow>
+      {bothLoginMethodsOff && <p className="error-text">At least one of Local or Plex sign-in must stay enabled.</p>}
+      <SettingRow label="Enable New Plex/Jellyfin Sign-In" help="Allow Plex or Jellyfin users with access to this server to sign in without first being imported.">
+        <input type="checkbox" checked={form.newSSOLogin} onChange={(e) => setForm({ ...form, newSSOLogin: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="Global Movie Request Limit" help="How many movies a user without Manage Requests can request in the given window. 0 means unlimited.">
+        <input
+          className="text-input"
+          type="number"
+          min={0}
+          value={form.movieQuotaLimit}
+          onChange={(e) => setForm({ ...form, movieQuotaLimit: Number(e.target.value) })}
+        />
+        <span className="meta-text">per</span>
+        <input
+          className="text-input"
+          type="number"
+          min={1}
+          value={form.movieQuotaDays}
+          onChange={(e) => setForm({ ...form, movieQuotaDays: Number(e.target.value) })}
+        />
+        <span className="meta-text">days</span>
+      </SettingRow>
+      <SettingRow label="Global Series Request Limit" help="How many series a user without Manage Requests can request in the given window. 0 means unlimited.">
+        <input
+          className="text-input"
+          type="number"
+          min={0}
+          value={form.tvQuotaLimit}
+          onChange={(e) => setForm({ ...form, tvQuotaLimit: Number(e.target.value) })}
+        />
+        <span className="meta-text">per</span>
+        <input
+          className="text-input"
+          type="number"
+          min={1}
+          value={form.tvQuotaDays}
+          onChange={(e) => setForm({ ...form, tvQuotaDays: Number(e.target.value) })}
+        />
+        <span className="meta-text">days</span>
+      </SettingRow>
       <SettingRow label="Default Permissions" help="Applied to new accounts an admin creates or imports (local, Plex, Jellyfin) -- not accounts that sign themselves up via SSO, which have their own separate default.">
         <PermissionToggles value={form.defaultPermissions} onChange={toggle} />
       </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}
-      <button className="btn btn-primary" type="submit" disabled={saving}>
+      <button className="btn btn-primary" type="submit" disabled={saving || bothLoginMethodsOff}>
         {saving ? 'Saving…' : 'Save Changes'}
       </button>
     </form>

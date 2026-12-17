@@ -29,7 +29,7 @@ func mustCookieJar(t *testing.T) *cookiejar.Jar {
 	return jar
 }
 
-func newAuthTestDeps(t *testing.T) (*db.UserRepository, *auth.Service) {
+func newAuthTestDeps(t *testing.T) (*db.UserRepository, *auth.Service, *db.GeneralSettingsRepository) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -52,11 +52,11 @@ func newAuthTestDeps(t *testing.T) (*db.UserRepository, *auth.Service) {
 
 	users := db.NewUserRepository(pool)
 	sessions := cache.NewSessionStore(redisClient, time.Minute)
-	return users, auth.NewService(users, sessions)
+	return users, auth.NewService(users, sessions), db.NewGeneralSettingsRepository(pool)
 }
 
 func TestAuthService_LoginLogoutAuthenticate(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, _ := newAuthTestDeps(t)
 	ctx := context.Background()
 
 	email := uniqueEmail("login-flow")
@@ -98,7 +98,7 @@ func TestAuthService_LoginLogoutAuthenticate(t *testing.T) {
 }
 
 func TestAuthHandler_HTTPFlow(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, generalSettings := newAuthTestDeps(t)
 	ctx := context.Background()
 
 	email := uniqueEmail("http-flow")
@@ -110,7 +110,7 @@ func TestAuthHandler_HTTPFlow(t *testing.T) {
 		t.Fatalf("CreateLocalUser() returned error: %v", err)
 	}
 
-	handler := &api.AuthHandler{Auth: svc}
+	handler := &api.AuthHandler{Auth: svc, Settings: generalSettings}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/local", handler.Login)
 	mux.HandleFunc("GET /auth/me", api.RequireAuth(svc, handler.Me))
@@ -165,5 +165,54 @@ func TestAuthHandler_HTTPFlow(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("GET /auth/me after logout status = %d, want 401", resp.StatusCode)
+	}
+}
+
+// TestAuthHandler_LocalLoginDisabledReturns403 pins down #152's gate: POST /auth/local must
+// reject every attempt while GeneralSettings.LocalLogin is false, even with correct credentials.
+func TestAuthHandler_LocalLoginDisabledReturns403(t *testing.T) {
+	users, svc, generalSettings := newAuthTestDeps(t)
+	ctx := context.Background()
+
+	email := uniqueEmail("local-login-disabled")
+	hash, err := auth.HashPassword("hunter22")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	if _, err := users.CreateLocalUser(ctx, email, hash); err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+
+	current, err := generalSettings.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	current.LocalLogin = false
+	if _, err := generalSettings.UpdateGeneralSettings(ctx, *current); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		restored, err := generalSettings.GetGeneralSettings(context.Background())
+		if err != nil {
+			return
+		}
+		restored.LocalLogin = true
+		_, _ = generalSettings.UpdateGeneralSettings(context.Background(), *restored)
+	})
+
+	handler := &api.AuthHandler{Auth: svc, Settings: generalSettings}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/local", handler.Login)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	loginBody, _ := json.Marshal(map[string]string{"email": email, "password": "hunter22"})
+	resp, err := srv.Client().Post(srv.URL+"/auth/local", "application/json", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatalf("POST /auth/local: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("POST /auth/local with LocalLogin disabled status = %d, want 403", resp.StatusCode)
 	}
 }

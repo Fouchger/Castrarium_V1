@@ -361,6 +361,16 @@ export interface GeneralSettings {
   // backups for. The job's own schedule is controlled via the Jobs & Cache tab's existing
   // Reschedule action instead, not a second field here.
   backupRetentionDays: number
+  // #152's Login Methods toggles and #153's quota selectors -- both on the Settings page's own
+  // "Users" tab, alongside defaultPermissions above. newSSOLogin governs auto-create for both
+  // Plex and Jellyfin SSO, not just Plex (see internal/db.GeneralSettings' own doc comment).
+  localLogin: boolean
+  plexLogin: boolean
+  newSSOLogin: boolean
+  movieQuotaLimit: number
+  movieQuotaDays: number
+  tvQuotaLimit: number
+  tvQuotaDays: number
   updatedAt: string
 }
 

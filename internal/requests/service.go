@@ -51,15 +51,6 @@ var ErrMediaBlocklisted = errors.New("this media is blocklisted")
 // for the request's media type/4k track.
 var ErrNoServerConfigured = errors.New("no radarr/sonarr server is configured for this request")
 
-// QuotaConfig is the instance-wide default request quota -- see this file's own doc comment for
-// why it isn't per-user yet. A zero Limit means unlimited.
-type QuotaConfig struct {
-	MovieLimit int
-	MovieDays  int
-	TVLimit    int
-	TVDays     int
-}
-
 // Service implements #44's request workflow: create (movie/TV), approve, decline, list.
 type Service struct {
 	media         *db.MediaRepository
@@ -67,18 +58,18 @@ type Service struct {
 	users         *db.UserRepository
 	servers       *db.MediaServerRepository
 	tmdb          *metadata.TMDBClient
-	quota         QuotaConfig
 	settings      *db.GeneralSettingsRepository
 	notifications *notifications.Manager
 }
 
 // NewService builds a Service. settings' EnableSpecialEpisodes is read fresh on every "request
-// all seasons" call (#49) -- a changed setting takes effect immediately, no restart or
-// re-construction needed. notifier may be nil (no notifications sent) -- most unit/integration
-// tests don't need one. users is only used by ViewRequests (#91's list-enrichment) -- every
-// other method here predates it and doesn't touch it.
-func NewService(media *db.MediaRepository, reqs *db.RequestRepository, users *db.UserRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, quota QuotaConfig, settings *db.GeneralSettingsRepository, notifier *notifications.Manager) *Service {
-	return &Service{media: media, reqs: reqs, users: users, servers: servers, tmdb: tmdb, quota: quota, settings: settings, notifications: notifier}
+// all seasons" call (#49), same as the Movie/TVQuota* fields (#153, replacing what used to be a
+// QuotaConfig fixed at construction time) -- a changed setting takes effect immediately, no
+// restart or re-construction needed. notifier may be nil (no notifications sent) -- most unit/
+// integration tests don't need one. users is only used by ViewRequests (#91's list-enrichment) --
+// every other method here predates it and doesn't touch it.
+func NewService(media *db.MediaRepository, reqs *db.RequestRepository, users *db.UserRepository, servers *db.MediaServerRepository, tmdb *metadata.TMDBClient, settings *db.GeneralSettingsRepository, notifier *notifications.Manager) *Service {
+	return &Service{media: media, reqs: reqs, users: users, servers: servers, tmdb: tmdb, settings: settings, notifications: notifier}
 }
 
 func canRequestMovie(permissions int64, is4k bool) bool {
@@ -110,9 +101,23 @@ func canAutoApproveTV(permissions int64, is4k bool) bool {
 }
 
 // checkQuota enforces limit requests per days-long rolling window, unless limit is 0
-// (unlimited) or the requester can bypass quota (ManageRequests).
-func (s *Service) checkQuota(ctx context.Context, requesterID int64, permissions int64, mediaType db.MediaType, limit, days int) error {
-	if limit <= 0 || auth.HasAny(permissions, auth.PermissionManageRequests) {
+// (unlimited) or the requester can bypass quota (ManageRequests). The limit/days read fresh
+// from GeneralSettings on every call (#153, replacing what used to be a QuotaConfig fixed at
+// construction time) -- a changed setting takes effect immediately, no restart or
+// re-construction needed.
+func (s *Service) checkQuota(ctx context.Context, requesterID int64, permissions int64, mediaType db.MediaType) error {
+	if auth.HasAny(permissions, auth.PermissionManageRequests) {
+		return nil
+	}
+	generalSettings, err := s.settings.GetGeneralSettings(ctx)
+	if err != nil {
+		return fmt.Errorf("reading request quota settings: %w", err)
+	}
+	limit, days := generalSettings.MovieQuotaLimit, generalSettings.MovieQuotaDays
+	if mediaType == db.MediaTypeTV {
+		limit, days = generalSettings.TVQuotaLimit, generalSettings.TVQuotaDays
+	}
+	if limit <= 0 {
 		return nil
 	}
 	since := time.Now().AddDate(0, 0, -days)

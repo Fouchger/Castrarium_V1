@@ -114,7 +114,7 @@ func TestBackupHandler_FullRoundTrip(t *testing.T) {
 	}
 
 	settings := db.NewGeneralSettingsRepository(pool)
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Before Backup", Locale: "en", VersionCheck: true, BackupRetentionDays: 28}); err != nil {
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Before Backup", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
 		t.Fatalf("seeding settings before backup: %v", err)
 	}
 
@@ -143,7 +143,7 @@ func TestBackupHandler_FullRoundTrip(t *testing.T) {
 	filename := infos[0].Filename
 
 	// Mutate the data the backup should bring back.
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Changed After Backup", Locale: "en", VersionCheck: true, BackupRetentionDays: 28}); err != nil {
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Changed After Backup", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
 		t.Fatalf("mutating settings after backup: %v", err)
 	}
 	changed, _ := settings.GetGeneralSettings(ctx)

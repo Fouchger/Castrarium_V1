@@ -6,7 +6,10 @@
 // Modifications: a single Postgres row instead of upstream's JSON-file-backed settings object,
 // and only the general-purpose subset of fields upstream's much larger MainSettings has -- see
 // migration 0007's own comment for the full list of what's out of scope. VersionCheck (#200,
-// migration 0012) is the one additional MainSettings field ported since the initial pass.
+// migration 0012), BackupRetentionDays (#199, migration 0013), FirstRunCompleted (#201, migration
+// 0014, an original Castrarium field with no upstream equivalent), and LocalLogin/PlexLogin/
+// NewSSOLogin/MovieQuota*/TVQuota* (#152/#153, migration 0015, re-verified at a later commit --
+// see this file's own field comments and NOTICE.md) are the fields ported since the initial pass.
 package db
 
 import (
@@ -45,8 +48,25 @@ type GeneralSettings struct {
 	// explicitly skipped) the application-wide first-run wizard -- see internal/firstrun. Not
 	// surfaced on any Settings tab directly; the wizard itself is the only thing that reads/
 	// writes it.
-	FirstRunCompleted bool      `json:"firstRunCompleted"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	FirstRunCompleted bool `json:"firstRunCompleted"`
+	// LocalLogin/PlexLogin (#152, migration 0015) gate POST /auth/local and POST /auth/plex --
+	// previously neither had any gate at all. NewSSOLogin replaces the
+	// CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS env var, and -- like that env var -- governs
+	// auto-create for both Plex and Jellyfin SSO, not just Plex (see
+	// internal/auth/plex_login.go's own doc comment for why Castrarium shares this one flag
+	// across both providers, unlike upstream's Plex-only newPlexLogin). Surfaced on the
+	// Settings page's own "Users" tab alongside DefaultPermissions.
+	LocalLogin  bool `json:"localLogin"`
+	PlexLogin   bool `json:"plexLogin"`
+	NewSSOLogin bool `json:"newSSOLogin"`
+	// MovieQuota*/TVQuota* (#153, migration 0015) replace the CASTRARIUM_REQUEST_QUOTA_* env
+	// vars -- same instance-wide-default scope as before (not yet per-user), now DB-backed and
+	// editable from this same "Users" tab without a restart.
+	MovieQuotaLimit int       `json:"movieQuotaLimit"`
+	MovieQuotaDays  int       `json:"movieQuotaDays"`
+	TVQuotaLimit    int       `json:"tvQuotaLimit"`
+	TVQuotaDays     int       `json:"tvQuotaDays"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 // GeneralSettingsRepository is Castrarium's only access path to the general_settings table.
@@ -59,7 +79,7 @@ func NewGeneralSettingsRepository(pool *pgxpool.Pool) *GeneralSettingsRepository
 	return &GeneralSettingsRepository{pool: pool}
 }
 
-const generalSettingsColumns = `application_title, discover_region, original_language, locale, hide_available, hide_requested, enable_special_episodes, default_permissions, version_check, backup_retention_days, first_run_completed, updated_at`
+const generalSettingsColumns = `application_title, discover_region, original_language, locale, hide_available, hide_requested, enable_special_episodes, default_permissions, version_check, backup_retention_days, first_run_completed, local_login, plex_login, new_sso_login, movie_quota_limit, movie_quota_days, tv_quota_limit, tv_quota_days, updated_at`
 
 // GetGeneralSettings returns the singleton settings row -- migration 0007 guarantees it always
 // exists, so this never returns a not-found error.
@@ -74,17 +94,20 @@ func (r *GeneralSettingsRepository) UpdateGeneralSettings(ctx context.Context, s
 	stmt := `UPDATE general_settings SET
 		application_title = $1, discover_region = $2, original_language = $3, locale = $4,
 		hide_available = $5, hide_requested = $6, enable_special_episodes = $7, default_permissions = $8, version_check = $9,
-		backup_retention_days = $10, first_run_completed = $11, updated_at = now()
+		backup_retention_days = $10, first_run_completed = $11, local_login = $12, plex_login = $13, new_sso_login = $14,
+		movie_quota_limit = $15, movie_quota_days = $16, tv_quota_limit = $17, tv_quota_days = $18, updated_at = now()
 		WHERE id = 1
 		RETURNING ` + generalSettingsColumns
 
-	row := r.pool.QueryRow(ctx, stmt, s.ApplicationTitle, s.DiscoverRegion, s.OriginalLanguage, s.Locale, s.HideAvailable, s.HideRequested, s.EnableSpecialEpisodes, s.DefaultPermissions, s.VersionCheck, s.BackupRetentionDays, s.FirstRunCompleted)
+	row := r.pool.QueryRow(ctx, stmt, s.ApplicationTitle, s.DiscoverRegion, s.OriginalLanguage, s.Locale, s.HideAvailable, s.HideRequested, s.EnableSpecialEpisodes, s.DefaultPermissions, s.VersionCheck, s.BackupRetentionDays, s.FirstRunCompleted,
+		s.LocalLogin, s.PlexLogin, s.NewSSOLogin, s.MovieQuotaLimit, s.MovieQuotaDays, s.TVQuotaLimit, s.TVQuotaDays)
 	return scanGeneralSettings(row)
 }
 
 func scanGeneralSettings(row pgx.Row) (*GeneralSettings, error) {
 	var s GeneralSettings
-	err := row.Scan(&s.ApplicationTitle, &s.DiscoverRegion, &s.OriginalLanguage, &s.Locale, &s.HideAvailable, &s.HideRequested, &s.EnableSpecialEpisodes, &s.DefaultPermissions, &s.VersionCheck, &s.BackupRetentionDays, &s.FirstRunCompleted, &s.UpdatedAt)
+	err := row.Scan(&s.ApplicationTitle, &s.DiscoverRegion, &s.OriginalLanguage, &s.Locale, &s.HideAvailable, &s.HideRequested, &s.EnableSpecialEpisodes, &s.DefaultPermissions, &s.VersionCheck, &s.BackupRetentionDays, &s.FirstRunCompleted,
+		&s.LocalLogin, &s.PlexLogin, &s.NewSSOLogin, &s.MovieQuotaLimit, &s.MovieQuotaDays, &s.TVQuotaLimit, &s.TVQuotaDays, &s.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scanning general settings row: %w", err)
 	}
