@@ -5,6 +5,41 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
+## [0.1.6] - 2026-12-17
+
+A systematic, read-only page-by-page audit against a real Seerr instance (#121) found Castrarium's
+frontend was functionally thinner than Seerr's in several places. This release closes every gap
+the audit found.
+
+### Added
+
+- **Account menu (#120)**: the header's plain-text/"Log out" link replaced with an avatar +
+  dropdown menu.
+- **Admin per-user detail page (#122)**: `/admin/users/:id`, reusing the existing profile view
+  (stat tiles, recent requests, watchlist) scoped to another user, reachable from the Users list.
+- **Discover rows (#123)**: Recently Added (live Plex-server lookup), Recent Requests, Your
+  Watchlist, Studios, and Networks rows, plus `company`/`network`/`keyword` discover filters.
+- **Media detail page (#124)**: a Crew section, a Recommendations carousel, an info sidebar
+  (status, original language, budget/revenue, production country, studios/networks), clickable
+  keyword/tag pills, external rating badges (Rotten Tomatoes/IMDb, via OMDB by default with a
+  fallback to Seerr's own best-effort sources), a "Currently Streaming On" row (TMDB watch
+  providers), and a "Play on Plex" deep link for titles found in the configured Plex server's
+  library.
+- **Settings tabs (#125, #133)**: Users (default permissions for new accounts), Metadata
+  Providers, Plex (server status), Network (status), Logs (an in-app log viewer backed by a
+  capped Redis list), Jobs & Cache (a real cron-backed job scheduler, shipped with no jobs
+  registered yet -- nothing in Castrarium today needs periodic scheduling -- and Redis cache
+  key-count/flush controls), and About (version/build info).
+
+### Fixed
+
+- A Vite dev-server proxy bug where a hard navigation/direct link to `/movies/:id`, `/requests`,
+  `/issues`, `/discover/watchlist`, or `/search` could be served by the Go backend instead of the
+  React app (dev-only; production was unaffected).
+- `cmd/castrarium`'s own startup/shutdown log lines were bypassing the new Logs tab's capture.
+- The Settings page's tab bar had no wrapping, silently overflowing off-screen once the tab count
+  reached 10.
+
 ## [0.1.5] - 2026-12-17
 
 ### Fixed
