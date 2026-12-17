@@ -100,6 +100,18 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 			_, _ = w.Write([]byte(`{"id":42,"title":"Test Movie","release_date":"2020-05-01"}`))
 		case "/movie/43":
 			_, _ = w.Write([]byte(`{"id":43,"title":"Another Movie","release_date":"2021-06-01"}`))
+		case "/movie/44":
+			_, _ = w.Write([]byte(`{"id":44,"title":"Filter Test Movie","release_date":"2022-01-01"}`))
+		case "/tv/45":
+			_, _ = w.Write([]byte(`{"id":45,"name":"Filter Test Show","external_ids":{"tvdb_id":9998},"seasons":[
+				{"season_number":1,"episode_count":6}
+			]}`))
+		case "/movie/46":
+			_, _ = w.Write([]byte(`{"id":46,"title":"Sort Test Movie 1","release_date":"2022-02-01"}`))
+		case "/movie/47":
+			_, _ = w.Write([]byte(`{"id":47,"title":"Sort Test Movie 2","release_date":"2022-03-01"}`))
+		case "/movie/48":
+			_, _ = w.Write([]byte(`{"id":48,"title":"Sort Test Movie 3","release_date":"2022-04-01"}`))
 		case "/tv/100":
 			_, _ = w.Write([]byte(`{"id":100,"name":"Test Show","external_ids":{"tvdb_id":9999},"seasons":[
 				{"season_number":0,"episode_count":3},
@@ -527,7 +539,7 @@ func TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock(t *t
 	}
 }
 
-func TestListAllRequests_ReturnsEveryRequest(t *testing.T) {
+func TestListRequests_ReturnsEveryRequestOrScopedToOneUser(t *testing.T) {
 	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
 	ctx := context.Background()
 	requesterA := newRequestTestUser(t, deps, "list-all-a", int64(auth.PermissionRequestMovie))
@@ -540,21 +552,95 @@ func TestListAllRequests_ReturnsEveryRequest(t *testing.T) {
 		t.Fatalf("CreateMovieRequest() (b) returned error: %v", err)
 	}
 
-	all, err := svc.ListAllRequests(ctx)
+	all, err := svc.ListRequests(ctx, requests.ListRequestsOptions{})
 	if err != nil {
-		t.Fatalf("ListAllRequests() returned error: %v", err)
+		t.Fatalf("ListRequests() returned error: %v", err)
 	}
-	if len(all) != 2 {
-		t.Fatalf("ListAllRequests() = %d requests, want 2", len(all))
+	if len(all.Results) != 2 || all.Total != 2 {
+		t.Fatalf("ListRequests() = %d results (total %d), want 2 (total 2)", len(all.Results), all.Total)
 	}
 
-	// ListRequestsByUser, unlike ListAllRequests, is scoped to one requester.
-	onlyA, err := svc.ListRequestsByUser(ctx, requesterA.ID)
+	// Setting RequestedByID, unlike the zero-value options above, scopes to one requester --
+	// the HTTP layer's job for a caller without ManageRequests/RequestView.
+	onlyA, err := svc.ListRequests(ctx, requests.ListRequestsOptions{RequestedByID: &requesterA.ID})
 	if err != nil {
-		t.Fatalf("ListRequestsByUser() returned error: %v", err)
+		t.Fatalf("ListRequests(RequestedByID) returned error: %v", err)
 	}
-	if len(onlyA) != 1 || onlyA[0].RequestedByID != requesterA.ID {
-		t.Errorf("ListRequestsByUser(requesterA) = %+v, want exactly requesterA's one request", onlyA)
+	if len(onlyA.Results) != 1 || onlyA.Total != 1 || onlyA.Results[0].RequestedByID != requesterA.ID {
+		t.Errorf("ListRequests(RequestedByID=a) = %+v, want exactly requesterA's one request", onlyA.Results)
+	}
+}
+
+func TestListRequests_FiltersByMediaTypeAndStatus(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	// Deliberately no PermissionManageRequests/AutoApprove -- the movie request must land as
+	// Pending (not auto-approved) so DeclineRequest below has something to actually decide.
+	requester := newRequestTestUser(t, deps, "list-filter", int64(auth.PermissionRequestMovie|auth.PermissionRequestTV))
+
+	movieReq, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 44})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 45, AllSeasons: true}); err != nil {
+		t.Fatalf("CreateTVRequest() returned error: %v", err)
+	}
+	if _, err := svc.DeclineRequest(ctx, requester.ID, movieReq.ID); err != nil {
+		t.Fatalf("DeclineRequest() returned error: %v", err)
+	}
+
+	movieType := db.MediaTypeMovie
+	byType, err := svc.ListRequests(ctx, requests.ListRequestsOptions{MediaType: &movieType})
+	if err != nil {
+		t.Fatalf("ListRequests(MediaType=movie) returned error: %v", err)
+	}
+	if len(byType.Results) != 1 || byType.Results[0].MediaType != db.MediaTypeMovie {
+		t.Errorf("ListRequests(MediaType=movie) = %+v, want exactly the one movie request", byType.Results)
+	}
+
+	declined := db.MediaRequestStatusDeclined
+	byStatus, err := svc.ListRequests(ctx, requests.ListRequestsOptions{Status: &declined})
+	if err != nil {
+		t.Fatalf("ListRequests(Status=declined) returned error: %v", err)
+	}
+	if len(byStatus.Results) != 1 || byStatus.Results[0].ID != movieReq.ID {
+		t.Errorf("ListRequests(Status=declined) = %+v, want exactly the declined movie request", byStatus.Results)
+	}
+}
+
+func TestListRequests_SortsAndPaginates(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "list-sort-page", int64(auth.PermissionRequestMovie))
+
+	var ids []int64
+	for _, tmdbID := range []int64{46, 47, 48} {
+		req, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: tmdbID})
+		if err != nil {
+			t.Fatalf("CreateMovieRequest(%d) returned error: %v", tmdbID, err)
+		}
+		ids = append(ids, req.ID)
+	}
+
+	// Oldest first (ascending createdAt) should return them in the order they were created.
+	ascending, err := svc.ListRequests(ctx, requests.ListRequestsOptions{SortBy: "createdAt", Descending: false})
+	if err != nil {
+		t.Fatalf("ListRequests(ascending) returned error: %v", err)
+	}
+	if len(ascending.Results) != 3 || ascending.Results[0].ID != ids[0] || ascending.Results[2].ID != ids[2] {
+		t.Fatalf("ListRequests(ascending) order = %+v, want %v in that order", ascending.Results, ids)
+	}
+
+	// Take 2, Skip 1 against that same ascending order should return the 2nd and 3rd.
+	page, err := svc.ListRequests(ctx, requests.ListRequestsOptions{SortBy: "createdAt", Descending: false, Take: 2, Skip: 1})
+	if err != nil {
+		t.Fatalf("ListRequests(paginated) returned error: %v", err)
+	}
+	if page.Total != 3 {
+		t.Errorf("ListRequests(paginated).Total = %d, want 3 (the total ignores Take/Skip)", page.Total)
+	}
+	if len(page.Results) != 2 || page.Results[0].ID != ids[1] || page.Results[1].ID != ids[2] {
+		t.Fatalf("ListRequests(Take=2, Skip=1) = %+v, want [%d, %d]", page.Results, ids[1], ids[2])
 	}
 }
 

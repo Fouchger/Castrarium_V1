@@ -68,10 +68,26 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeRequestResult(w, http.StatusCreated, mediaRequest, err)
 }
 
-// List handles GET /request. A requester with ManageRequests or RequestView sees every
-// request; everyone else sees only their own. Every result is enriched (#91) with its
-// underlying title/poster and the requester/approver's display name, so a list UI can render
-// directly without its own fan-out of per-row calls.
+// RequestsResult is GET /request's response shape -- mirrors internal/api/logs_settings.go's
+// LogsResult/LogsPageInfo pagination shape (#163) for consistency across the app's paginated
+// list endpoints.
+type RequestsResult struct {
+	PageInfo RequestsPageInfo        `json:"pageInfo"`
+	Results  []*requests.RequestView `json:"results"`
+}
+
+// RequestsPageInfo mirrors LogsPageInfo.
+type RequestsPageInfo struct {
+	Pages    int `json:"pages"`
+	PageSize int `json:"pageSize"`
+	Results  int `json:"results"`
+	Page     int `json:"page"`
+}
+
+// List handles GET /request?mediaType=&status=&sortBy=&sortDirection=&take=&skip=. A requester
+// with ManageRequests or RequestView sees every request; everyone else sees only their own.
+// Every result is enriched (#91) with its underlying title/poster and the requester/approver's
+// display name, so a list UI can render directly without its own fan-out of per-row calls.
 func (h *RequestHandler) List(w http.ResponseWriter, r *http.Request) {
 	requester, ok := UserFromContext(r.Context())
 	if !ok {
@@ -79,26 +95,43 @@ func (h *RequestHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var (
-		list []*db.MediaRequest
-		err  error
-	)
-	if auth.HasAny(requester.Permissions, auth.PermissionManageRequests, auth.PermissionRequestView) {
-		list, err = h.Requests.ListAllRequests(r.Context())
-	} else {
-		list, err = h.Requests.ListRequestsByUser(r.Context(), requester.ID)
+	q := r.URL.Query()
+	opts := requests.ListRequestsOptions{
+		SortBy:     q.Get("sortBy"),
+		Descending: q.Get("sortDirection") != "asc",
+		Take:       queryInt(r, "take", 0),
+		Skip:       queryInt(r, "skip", 0),
 	}
+	if !auth.HasAny(requester.Permissions, auth.PermissionManageRequests, auth.PermissionRequestView) {
+		opts.RequestedByID = &requester.ID
+	}
+	if mt := q.Get("mediaType"); mt == "movie" || mt == "tv" {
+		v := db.MediaType(mt)
+		opts.MediaType = &v
+	}
+	if s := q.Get("status"); s != "" {
+		if n, err := strconv.Atoi(s); err == nil {
+			v := db.MediaRequestStatus(n)
+			opts.Status = &v
+		}
+	}
+
+	page, err := h.Requests.ListRequests(r.Context(), opts)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
 
-	views, err := h.Requests.ViewRequests(r.Context(), list)
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "internal server error")
-		return
+	pageSize := opts.Take
+	pages, pageNum := 0, 0
+	if pageSize > 0 {
+		pages = (page.Total + pageSize - 1) / pageSize
+		pageNum = opts.Skip/pageSize + 1
 	}
-	writeJSON(w, http.StatusOK, views)
+	writeJSON(w, http.StatusOK, RequestsResult{
+		PageInfo: RequestsPageInfo{Pages: pages, PageSize: pageSize, Results: page.Total, Page: pageNum},
+		Results:  page.Results,
+	})
 }
 
 // Approve handles PUT /request/{id}/approve.
