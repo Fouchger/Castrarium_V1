@@ -1148,7 +1148,9 @@ input {
   gap: 0.4rem;
 }
 
-/* Admin settings page (#95). */
+/* Admin settings page (#95). Also reused as-is for the Indexers section's own sub-nav (#181),
+   which renders these as real NavLinks (routes) instead of buttons -- hence text-decoration:none,
+   unneeded before this since a <button> never shows one. */
 .settings-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1165,6 +1167,7 @@ input {
   color: var(--color-fg-muted);
   font-weight: 600;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .settings-tab-active {

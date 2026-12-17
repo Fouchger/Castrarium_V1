@@ -6,6 +6,12 @@ import { DiscoverPage } from './pages/DiscoverPage'
 import { BlocklistPage } from './pages/BlocklistPage'
 import { BrowsePage } from './pages/BrowsePage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
+import { IndexersLayout } from './pages/indexers/IndexersLayout'
+import { IndexersListPage } from './pages/indexers/IndexersListPage'
+import { IndexersStatsPage } from './pages/indexers/IndexersStatsPage'
+import { IndexersSearchPage } from './pages/indexers/IndexersSearchPage'
+import { IndexersHistoryPage } from './pages/indexers/IndexersHistoryPage'
+import { IndexersSettingsPage } from './pages/indexers/IndexersSettingsPage'
 import { IssueDetailPage } from './pages/IssueDetailPage'
 import { IssuesPage } from './pages/IssuesPage'
 import { MediaDetailPage } from './pages/MediaDetailPage'
@@ -57,6 +63,21 @@ export function App() {
             <Route path="/admin/users" element={<UsersPage />} />
             <Route path="/admin/users/:id" element={<UserDetailPage />} />
             <Route path="/admin/blocklist" element={<BlocklistPage />} />
+            {/* /admin/indexers, not /indexers -- deliberately under the same /admin prefix as
+                Users/Blocklist/Settings above, none of which is a real backend API route prefix
+                (see vite.config.ts's own apiPaths list). A bare /indexers would very likely
+                collide with a future backend REST route for indexer CRUD (GET /indexers,
+                GET /indexers/{id}), the exact same routing-collision bug class already hit and
+                fixed for /movies, /discover/watchlist, and /firstrun -- avoided up front here
+                since #181's whole job is giving every later Indexers child issue somewhere safe
+                to mount. */}
+            <Route path="/admin/indexers" element={<IndexersLayout />}>
+              <Route index element={<IndexersListPage />} />
+              <Route path="stats" element={<IndexersStatsPage />} />
+              <Route path="search" element={<IndexersSearchPage />} />
+              <Route path="history" element={<IndexersHistoryPage />} />
+              <Route path="settings" element={<IndexersSettingsPage />} />
+            </Route>
             <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/search" element={<SearchPage />} />
           </Route>
