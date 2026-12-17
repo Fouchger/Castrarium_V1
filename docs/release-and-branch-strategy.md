@@ -12,10 +12,19 @@
   commits directly to `dev` or `main`. The issue number ties the branch back to its tracked issue
   on the [project board](https://github.com/users/Fouchger/projects/8) — see
   [`docs/project-board.md`](project-board.md); there is no untracked branch.
-- **`release/x.y`** — cut from `dev` when freezing for a release. Only stabilization fixes land
-  here (small, reviewed PRs); `dev` stays open for everyone else's next-cycle work. Once the
-  release branch is clean, it is promoted into `main` and tagged `vX.Y.Z`, then merged back into
-  `dev` so the stabilization fixes aren't lost on the next cycle.
+- **`release/x.y`** — one long-lived branch per *minor* version line, cut from `dev` the first
+  time that line is frozen for a release, then **reused for every subsequent patch release on
+  that same line** (`x.y.0`, `x.y.1`, `x.y.2`, ...) — not re-cut each time. Only stabilization
+  fixes land here (small, reviewed PRs); `dev` stays open for everyone else's next-cycle work.
+  Each time the branch is clean, it is promoted into `main` and tagged `vX.Y.Z`, then merged back
+  into `dev` so the stabilization fixes aren't lost on the next cycle. A *new* `release/x.y`
+  branch is cut only when the project actually decides to move to a new minor version — not on
+  every release. (Corrected 2026-12-17: `release/0.1`, `0.2`, and `0.3` had each been cut fresh
+  per release while the project stayed on the `v0.1.x` line throughout — a naming slip, not an
+  intentional minor bump each time. `release/0.1` has been fast-forwarded to catch up with
+  `main`/the now-defunct `release/0.2`/`0.3`, and is the one ongoing branch for `v0.1.x` from here
+  on; the old `release/0.2`/`0.3` branches are left as historical artifacts, already merged into
+  `main`, not deleted.)
 - **`hotfix/x.y.z`** — cut directly from `main` for an urgent production fix that can't wait for
   the next release. Merged into `main` (tag the patch release) and immediately back-merged into
   `dev`.
@@ -43,12 +52,16 @@ main --cut hotfix--> hotfix/1.2.1 --PR--> main (tag v1.2.1)
 
 ## Freeze / release process
 
-1. When `dev` is ready to stabilize for a release, cut `release/x.y` from `dev`.
+1. When `dev` is ready to stabilize for a release, freeze on `release/x.y` — the existing branch
+   for that minor line if one already exists (the normal case: another patch on the current
+   line), or a freshly cut one only if this is genuinely the first release of a new minor version.
 2. Only bugfixes targeting that release land on `release/x.y` (small PRs, reviewed and merged by
    the administrator same as any other branch). `dev` keeps accepting unrelated feature work for
    the next cycle — freezing a release never blocks work that isn't part of it.
 3. Once `release/x.y` is stable, the administrator promotes it: merge/fast-forward into `main`,
    tag `vX.Y.Z`, and merge `release/x.y` back into `dev` to carry forward any stabilization fixes.
+   The branch itself isn't deleted or re-cut afterward — it sits ready for the *next* patch on the
+   same line.
 4. `main` now reflects exactly what's in production. See `AGENTS.md`'s distribution-obligations
    section (GPL-3.0 conveying requirements) before publishing a binary/image built from this tag.
 
