@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { apiPut, ApiError } from '../api/client'
-import type { RequestsResult, RequestView, SearchResult, User, WatchlistItem, WatchlistPage } from '../api/types'
+import type { QuotaStatus, RequestsResult, RequestView, SearchResult, User, UserQuota, WatchlistItem, WatchlistPage } from '../api/types'
 import { useAuth } from '../auth/authCtx'
+import { ProgressCircle } from '../components/ProgressCircle'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
 
@@ -19,6 +20,31 @@ function watchlistToSearchResult(item: WatchlistItem): SearchResult {
     title: item.mediaType === 'movie' ? item.title : undefined,
     name: item.mediaType === 'tv' ? item.title : undefined,
   }
+}
+
+// QuotaCard (#169): the remaining/limit + progress-ring version of a Movie/Series stat card,
+// verified against seerr-team/seerr's own UserProfile component -- the ring's progress is
+// remaining/limit (a full ring means plenty left, an empty one means exhausted), not used/limit.
+function QuotaCard({ label, status }: { label: string; status: QuotaStatus }) {
+  if (status.limit <= 0) {
+    return (
+      <div className="profile-stat-card quota-stat-card">
+        <span className="meta-text">{label}</span>
+        <span className="quota-stat-value">Unlimited</span>
+      </div>
+    )
+  }
+  return (
+    <div className={`profile-stat-card quota-stat-card${status.restricted ? ' quota-stat-card-restricted' : ''}`}>
+      <span className="meta-text">
+        {label} (past {status.days} days)
+      </span>
+      <span className="quota-stat-value">
+        <ProgressCircle progress={Math.round((status.remaining / status.limit) * 100)} useHeatLevel className="quota-ring" />
+        {status.remaining} of {status.limit} remaining
+      </span>
+    </div>
+  )
 }
 
 function EditProfileForm({ user, onSaved, onCancel }: { user: User; onSaved: (u: User) => void; onCancel: () => void }) {
@@ -74,6 +100,7 @@ export function UserProfileView({
   user,
   requestsPath,
   watchlistPath,
+  quotaPath,
   headerActions,
 }: {
   user: User
@@ -82,6 +109,10 @@ export function UserProfileView({
   // else's watchlist -- skip the fetch and hide the section entirely, rather than firing a
   // request that would just come back 403.
   watchlistPath: string | null
+  // null (#169): the viewer lacks ManageUsers+ManageRequests (both, an "and") for someone else's
+  // quota -- skip the fetch and fall back to the plain lifetime-count cards below, rather than
+  // firing a request that would just come back 403.
+  quotaPath: string | null
   headerActions?: ReactNode
 }) {
   // #161/#162/#163 changed GET /request's response to the paginated {pageInfo, results} shape;
@@ -90,6 +121,7 @@ export function UserProfileView({
   // most recent few.
   const requests = useApiGet<RequestsResult>(requestsPath)
   const watchlist = useApiGet<WatchlistPage>(watchlistPath)
+  const quota = useApiGet<UserQuota>(quotaPath)
 
   // GET /request returns every request in the system for an admin (ManageRequests/RequestView),
   // not just the caller's own -- filter to the user this view is actually showing, whether
@@ -118,14 +150,22 @@ export function UserProfileView({
           <span className="profile-stat-value">{ownRequests.length}</span>
           <span className="meta-text">Total Requests</span>
         </div>
-        <div className="profile-stat-card">
-          <span className="profile-stat-value">{movieRequests}</span>
-          <span className="meta-text">Movie Requests</span>
-        </div>
-        <div className="profile-stat-card">
-          <span className="profile-stat-value">{tvRequests}</span>
-          <span className="meta-text">Series Requests</span>
-        </div>
+        {quota.data ? (
+          <QuotaCard label="Movie Requests" status={quota.data.movie} />
+        ) : (
+          <div className="profile-stat-card">
+            <span className="profile-stat-value">{movieRequests}</span>
+            <span className="meta-text">Movie Requests</span>
+          </div>
+        )}
+        {quota.data ? (
+          <QuotaCard label="Series Requests" status={quota.data.tv} />
+        ) : (
+          <div className="profile-stat-card">
+            <span className="profile-stat-value">{tvRequests}</span>
+            <span className="meta-text">Series Requests</span>
+          </div>
+        )}
       </div>
 
       <section className="discover-row">
@@ -183,6 +223,7 @@ export function ProfilePage() {
           user={user}
           requestsPath="/request"
           watchlistPath="/watchlist"
+          quotaPath={`/user/${user.id}/quota`}
           headerActions={
             <button className="btn" onClick={() => setEditing(true)}>
               Edit Settings

@@ -1232,6 +1232,30 @@ input {
   font-weight: 700;
 }
 
+/* Quota display (#169) -- replaces the plain Movie/Series profile-stat-card with a
+   remaining/limit + progress-ring version when the viewer is allowed to see it (self, or
+   ManageUsers+ManageRequests), falling back to the plain lifetime-count card otherwise. */
+.quota-stat-card {
+  text-align: left;
+}
+
+.quota-stat-card-restricted {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger);
+}
+
+.quota-stat-card-restricted .meta-text {
+  color: var(--color-danger);
+}
+
+.quota-stat-value {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
 /* Logs / Jobs & Cache settings tabs (#133). */
 .logs-toolbar {
   display: flex;
@@ -1408,4 +1432,43 @@ input {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+/* ProgressCircle (#169) -- the heat-level ring on the Movie/Series quota cards. Ported from
+   seerr-team/seerr's own component (see its own file header); these replace its Tailwind
+   text-*-500 color utilities, reusing the same red status-pill-declined already uses. */
+.progress-circle {
+  color: var(--color-fg-muted);
+}
+
+.quota-ring {
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+}
+
+.progress-circle-track {
+  opacity: 0.3;
+}
+
+.progress-circle-fill {
+  transition: 0.35s stroke-dashoffset;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+}
+
+.progress-circle-good {
+  color: #1f8a4c;
+}
+
+.progress-circle-warn {
+  color: #b8650a;
+}
+
+.progress-circle-bad {
+  color: var(--color-danger-solid);
+}
+
+.progress-circle-empty-bad {
+  color: var(--color-danger-solid);
 }

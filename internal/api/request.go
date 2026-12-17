@@ -19,6 +19,8 @@ import (
 // RequestHandler exposes #44's request workflow over HTTP: create, list, approve, decline.
 type RequestHandler struct {
 	Requests *requests.Service
+	// Auth resolves the target user for Quota; nil is fine if that route is never registered.
+	Auth *auth.Service
 }
 
 type createRequestRequest struct {
@@ -209,6 +211,45 @@ func (h *RequestHandler) approverAndRequestID(w http.ResponseWriter, r *http.Req
 		return nil, 0, false
 	}
 	return approver, requestID, true
+}
+
+// Quota handles GET /user/{id}/quota -- #169, verified against seerr-team/seerr's own
+// GET /:id/quota handler (server/routes/user/index.ts): self always allowed, otherwise the
+// caller needs *both* ManageUsers and ManageRequests (an "and", not the usual "or" most other
+// /user/{id}/... routes use) -- that combination can't be expressed by the route-level
+// RequirePermission wrapper every other handler here uses, so it's checked directly.
+func (h *RequestHandler) Quota(w http.ResponseWriter, r *http.Request) {
+	requester, ok := UserFromContext(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "not authenticated")
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid user id")
+		return
+	}
+	if requester.ID != id && !auth.HasAll(requester.Permissions, auth.PermissionManageUsers, auth.PermissionManageRequests) {
+		writeJSONError(w, http.StatusForbidden, "you do not have permission to view this user's request limits")
+		return
+	}
+
+	target, err := h.Auth.GetUserByID(r.Context(), id)
+	switch {
+	case errors.Is(err, db.ErrUserNotFound):
+		writeJSONError(w, http.StatusNotFound, "user not found")
+		return
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	quota, err := h.Requests.GetUserQuota(r.Context(), target)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, quota)
 }
 
 func writeRequestResult(w http.ResponseWriter, successStatus int, req *db.MediaRequest, err error) {

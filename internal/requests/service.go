@@ -7,11 +7,12 @@
 // server/entity/OverrideRule.ts) is not ported -- it is not tracked as its own Castrarium issue
 // yet; a request here always resolves to the configured default server for its media
 // type/4k-track unless the requester has RequestAdvanced and supplies an explicit override. The
-// per-user, per-media-type quota (upstream: UserSettings.movieQuotaLimit/movieQuotaDays, admin-
-// editable per user) is simplified to one instance-wide default (internal/config,
-// RequestQuota*) -- #49 (Settings subsystem) may later make this per-user. isAutoRequest/
-// AUTO_REQUEST-triggered requests (e.g. from a watchlist) are out of scope -- this package only
-// handles a user directly asking for something.
+// per-user, per-media-type quota (upstream: User.movieQuotaLimit/movieQuotaDays columns,
+// admin-editable per user, falling back to the instance-wide default) is simplified to one
+// instance-wide default only (GeneralSettings, #153) -- a future issue may add the per-user
+// override columns upstream has; GetUserQuota's own doc comment tracks this as a real,
+// disclosed gap. isAutoRequest/AUTO_REQUEST-triggered requests (e.g. from a watchlist) are out
+// of scope -- this package only handles a user directly asking for something.
 package requests
 
 import (
@@ -129,6 +130,75 @@ func (s *Service) checkQuota(ctx context.Context, requesterID int64, permissions
 		return ErrQuotaExceeded
 	}
 	return nil
+}
+
+// QuotaStatus is one media type's quota state for a user -- #169, verified against
+// seerr-team/seerr's own QuotaStatus shape (server/interfaces/api/userInterfaces.ts, commit
+// a60e1da). Unlike upstream's optional (pointer) Days/Limit/Remaining, these stay plain ints
+// using Castrarium's own established 0-means-unlimited convention (matching
+// GeneralSettings.MovieQuotaLimit and friends) -- Remaining/Restricted are only meaningful when
+// Limit > 0.
+type QuotaStatus struct {
+	Days       int  `json:"days"`
+	Limit      int  `json:"limit"`
+	Used       int  `json:"used"`
+	Remaining  int  `json:"remaining"`
+	Restricted bool `json:"restricted"`
+}
+
+// UserQuota is one user's quota state across both request types -- GET /user/{id}/quota's
+// response shape.
+type UserQuota struct {
+	Movie QuotaStatus `json:"movie"`
+	TV    QuotaStatus `json:"tv"`
+}
+
+// GetUserQuota computes target's current quota usage for both request types, the same
+// instance-wide limit/days checkQuota enforces, read fresh from GeneralSettings. A target who
+// holds ManageUsers always gets Limit 0 (unlimited) regardless of the configured default --
+// matching upstream's own canBypass check in User.getQuota() (Permission.MANAGE_USERS
+// specifically, not MANAGE_REQUESTS -- a deliberate, verified difference from checkQuota's own
+// enforcement bypass above), evaluated against the *target* user's own permissions, not the
+// caller's: an admin never has a personal quota, whoever is looking at their profile.
+//
+// TV quota counts media_requests rows, not individual seasons (unlike upstream's own season-
+// level SUM) -- matching checkQuota's own existing, already-shipped enforcement semantics
+// (CountRecentRequestsByUser), not a new simplification introduced here. Changing that to match
+// upstream's per-season counting would change enforcement behavior too, out of scope for a
+// display-only issue.
+func (s *Service) GetUserQuota(ctx context.Context, target *db.User) (*UserQuota, error) {
+	generalSettings, err := s.settings.GetGeneralSettings(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading request quota settings: %w", err)
+	}
+	movie, err := s.quotaStatus(ctx, target, db.MediaTypeMovie, generalSettings.MovieQuotaLimit, generalSettings.MovieQuotaDays)
+	if err != nil {
+		return nil, err
+	}
+	tv, err := s.quotaStatus(ctx, target, db.MediaTypeTV, generalSettings.TVQuotaLimit, generalSettings.TVQuotaDays)
+	if err != nil {
+		return nil, err
+	}
+	return &UserQuota{Movie: *movie, TV: *tv}, nil
+}
+
+func (s *Service) quotaStatus(ctx context.Context, target *db.User, mediaType db.MediaType, limit, days int) (*QuotaStatus, error) {
+	if auth.HasAny(target.Permissions, auth.PermissionManageUsers) {
+		limit = 0
+	}
+	if limit <= 0 {
+		return &QuotaStatus{Days: days, Limit: 0}, nil
+	}
+	since := time.Now().AddDate(0, 0, -days)
+	used, err := s.reqs.CountRecentRequestsByUser(ctx, target.ID, mediaType, since)
+	if err != nil {
+		return nil, fmt.Errorf("counting requests for quota: %w", err)
+	}
+	remaining := limit - used
+	if remaining < 0 {
+		remaining = 0
+	}
+	return &QuotaStatus{Days: days, Limit: limit, Used: used, Remaining: remaining, Restricted: remaining <= 0}, nil
 }
 
 // findOrCreateMedia looks up an existing Media row for tmdbID/mediaType, or creates one with
