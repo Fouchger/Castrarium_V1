@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_LOGO_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
@@ -313,11 +313,15 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   const [requestError, setRequestError] = useState<string | null>(null)
   const [justRequested, setJustRequested] = useState(false)
 
-  useEffect(() => {
+  // Reset the request-button state when navigating to a different title, during render rather
+  // than an effect -- nothing here is async, it's a pure function of mediaType/id.
+  const [trackedKey, setTrackedKey] = useState(`${mediaType}:${id}`)
+  if (`${mediaType}:${id}` !== trackedKey) {
+    setTrackedKey(`${mediaType}:${id}`)
     setJustRequested(false)
     setRequestState('idle')
     setRequestError(null)
-  }, [mediaType, id])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>

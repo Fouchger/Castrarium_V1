@@ -53,9 +53,21 @@ export function IssueDetailPage() {
   const [backdropPath, setBackdropPath] = useState<string | undefined>(undefined)
   const [plexUrl, setPlexUrl] = useState<string | undefined>(undefined)
 
-  useEffect(() => {
+  // issue/comments start as a copy of the fetched data, then get optimistically mutated locally
+  // (setStatus/submitComment below) -- re-synced from render, not an effect, whenever the fetch
+  // actually produces a new value (e.g. the fetch resolves, or the user navigates to a different
+  // issue's id), discarding any earlier optimistic edits; see react.dev's own "adjusting state
+  // when a prop changes" pattern.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setIssue(data)
-  }, [data])
+  }
+  const [trackedComments, setTrackedComments] = useState(commentsState.data)
+  if (commentsState.data !== trackedComments) {
+    setTrackedComments(commentsState.data)
+    setComments(commentsState.data ?? [])
+  }
 
   useEffect(() => {
     if (!data) {
@@ -77,9 +89,6 @@ export function IssueDetailPage() {
       cancelled = true
     }
   }, [data])
-  useEffect(() => {
-    setComments(commentsState.data ?? [])
-  }, [commentsState.data])
 
   if (loading) {
     return <p className="empty-state">Loading…</p>

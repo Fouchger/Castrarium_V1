@@ -109,9 +109,14 @@ export function RequestsPage() {
   if (prefs.status) params.set('status', prefs.status)
   const { loading, error, data } = useApiGet<RequestsResult>(`/request?${params.toString()}`)
 
-  useEffect(() => {
+  // requests starts as a copy of the fetched data, then gets optimistically mutated locally
+  // (approve/decline/etc. below) -- re-synced from render, not an effect, whenever the fetch
+  // actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setRequests(data?.results ?? [])
-  }, [data])
+  }
 
   const canManage = user !== null && hasAnyPermission(user.permissions, PermissionManageRequests)
   const isFiltered = prefs.mediaType !== '' || prefs.status !== ''

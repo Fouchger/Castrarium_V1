@@ -27,8 +27,22 @@ export function FirstRunPage() {
     }
   }
 
+  // A small, deliberate duplicate of refresh() above rather than calling it from here -- refresh
+  // is also passed to FirstRunStepRow as an event handler (a step completing re-checks status),
+  // and inlining the mount-time fetch keeps its actual async work (the only thing that matters
+  // to the lint rule this silences) directly inside the effect rather than one call removed.
   useEffect(() => {
-    void refresh()
+    let cancelled = false
+    apiGet<FirstRunStatus>('/firstrun/status')
+      .then((s) => {
+        if (!cancelled) setStatus(s)
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError('Could not load setup status.')
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   if (!user) {

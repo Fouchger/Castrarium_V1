@@ -65,9 +65,13 @@ function GeneralSettingsTab() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
+  // form starts as a copy of the fetched data, then gets edited locally -- re-synced from
+  // render, not an effect, whenever the fetch actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setForm(data)
-  }, [data])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -173,9 +177,13 @@ function UsersSettingsTab() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
+  // form starts as a copy of the fetched data, then gets edited locally -- re-synced from
+  // render, not an effect, whenever the fetch actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setForm(data)
-  }, [data])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -445,12 +453,19 @@ function ServicesSettingsTab() {
   const [radarrServers, setRadarrServers] = useState<RadarrServer[]>([])
   const [sonarrServers, setSonarrServers] = useState<SonarrServer[]>([])
 
-  useEffect(() => {
+  // radarrServers/sonarrServers start as a copy of the fetched data, then get mutated locally
+  // (add/delete above) -- re-synced from render, not an effect, whenever a fetch actually
+  // produces a new value.
+  const [trackedRadarr, setTrackedRadarr] = useState(radarr.data)
+  if (radarr.data !== trackedRadarr) {
+    setTrackedRadarr(radarr.data)
     setRadarrServers(radarr.data ?? [])
-  }, [radarr.data])
-  useEffect(() => {
+  }
+  const [trackedSonarr, setTrackedSonarr] = useState(sonarr.data)
+  if (sonarr.data !== trackedSonarr) {
+    setTrackedSonarr(sonarr.data)
     setSonarrServers(sonarr.data ?? [])
-  }, [sonarr.data])
+  }
 
   return (
     <div>
@@ -510,9 +525,13 @@ function AgentSettings({ type, label }: { type: NotificationAgentType; label: st
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
+  // form starts as a copy of the fetched data, then gets edited locally -- re-synced from
+  // render, not an effect, whenever the fetch actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setForm(data)
-  }, [data])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -826,10 +845,34 @@ function JobsCacheSettingsTab() {
     }
   }
 
+  // Small, deliberate duplicates of loadJobs/loadCache above rather than calling them from here
+  // -- both are also called again after an action (runNow/cancel/reschedule below), and inlining
+  // the mount-time fetch keeps its actual async work directly inside the effect.
   useEffect(() => {
-    loadJobs()
-    loadCache()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false
+    apiGet<JobStatus[]>('/settings/jobs')
+      .then((j) => {
+        if (!cancelled) setJobs(j)
+      })
+      .catch((err) => {
+        if (!cancelled) setJobsError(err instanceof ApiError ? err.message : 'something went wrong loading jobs')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  useEffect(() => {
+    let cancelled = false
+    apiGet<CacheSettingsInfo>('/settings/cache')
+      .then((c) => {
+        if (!cancelled) setCache(c)
+      })
+      .catch((err) => {
+        if (!cancelled) setCacheError(err instanceof ApiError ? err.message : 'something went wrong loading cache stats')
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   async function runNow(id: string) {
@@ -978,9 +1021,14 @@ function BackupSettingsTab() {
   const [busy, setBusy] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
 
-  useEffect(() => {
+  // backups starts as a copy of the fetched data, then gets mutated locally (create/delete
+  // below) -- re-synced from render, not an effect, whenever the fetch actually produces a new
+  // value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setBackups(data)
-  }, [data])
+  }
 
   async function refresh() {
     try {

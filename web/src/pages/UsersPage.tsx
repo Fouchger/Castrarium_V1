@@ -260,10 +260,16 @@ export function UsersPage() {
     return sortDirection === 'asc' ? ' ▲' : ' ▼'
   }
 
-  useEffect(() => {
+  // users starts as a copy of the fetched data, then gets optimistically mutated locally
+  // (create/delete/bulk-edit below) -- re-synced from render, not an effect, whenever the fetch
+  // actually produces a new value; the selection is cleared at the same time, since it's keyed by
+  // ids from the previous page's results.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setUsers(data?.results ?? [])
     setSelectedIDs(new Set())
-  }, [data])
+  }
 
   function toggleSelected(id: number) {
     setSelectedIDs((prev) => {
