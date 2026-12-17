@@ -3,20 +3,34 @@ import { apiDelete, apiPost, apiPut, ApiError } from '../api/client'
 import type {
   AboutInfo,
   GeneralSettings,
+  MetadataProvidersInfo,
+  NetworkSettingsInfo,
   NotificationAgentConfig,
   NotificationAgentType,
+  PlexSettingsInfo,
   RadarrServer,
   SonarrServer,
   TestResult,
 } from '../api/types'
+import {
+  PermissionCreateIssues,
+  PermissionRequest,
+  PermissionRequestMovie,
+  PermissionRequestTV,
+  PermissionViewIssues,
+} from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
 
-type Tab = 'general' | 'services' | 'notifications' | 'about'
+type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'about'
 
 const TAB_LABELS: Record<Tab, string> = {
   general: 'General',
+  users: 'Users',
   services: 'Services',
   notifications: 'Notifications',
+  metadataProviders: 'Metadata Providers',
+  plex: 'Plex',
+  network: 'Network',
   about: 'About',
 }
 
@@ -115,6 +129,85 @@ function GeneralSettingsTab() {
           checked={form.enableSpecialEpisodes}
           onChange={(e) => setForm({ ...form, enableSpecialEpisodes: e.target.checked })}
         />
+      </SettingRow>
+      {saveError && <p className="error-text">{saveError}</p>}
+      {saved && <p className="meta-text">Saved.</p>}
+      <button className="btn btn-primary" type="submit" disabled={saving}>
+        {saving ? 'Saving…' : 'Save Changes'}
+      </button>
+    </form>
+  )
+}
+
+// A representative subset of request-related permission bits for a brand-new account's default
+// -- not the admin-capability set UsersPage's own ADMIN_PERMISSION_TOGGLES offers (defaulting
+// every new signup to Admin/Manage Users/etc. would be a real foot-gun, not a convenience).
+const DEFAULT_PERMISSION_TOGGLES: { bit: number; label: string }[] = [
+  { bit: PermissionRequest, label: 'Request' },
+  { bit: PermissionRequestMovie, label: 'Request Movies' },
+  { bit: PermissionRequestTV, label: 'Request TV Series' },
+  { bit: PermissionCreateIssues, label: 'Create Issues' },
+  { bit: PermissionViewIssues, label: 'View Issues' },
+]
+
+/** Users (#125): the one field this backend actually persists for "what a new account can do
+ * out of the box" -- GeneralSettings.defaultPermissions (migration 0010), applied by
+ * auth.Service.CreateUser/ImportFromPlex/ImportFromJellyfin. A different settings-page tab from
+ * General, but the same backing row/endpoint -- GeneralSettingsTab's own full-object fetch-then-
+ * PUT already round-trips this field untouched when saving from that tab instead, so no explicit
+ * coordination between the two tabs is needed. */
+function UsersSettingsTab() {
+  const { loading, error, data } = useApiGet<GeneralSettings>('/settings/general')
+  const [form, setForm] = useState<GeneralSettings | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    setForm(data)
+  }, [data])
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !form) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  function toggle(bit: number) {
+    setForm((f) => (f ? { ...f, defaultPermissions: f.defaultPermissions & bit ? f.defaultPermissions & ~bit : f.defaultPermissions | bit } : f))
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (!form) {
+      return
+    }
+    setSaving(true)
+    setSaveError(null)
+    setSaved(false)
+    try {
+      const updated = await apiPut<GeneralSettings>('/settings/general', form)
+      setForm(updated)
+      setSaved(true)
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save}>
+      <SettingRow label="Default Permissions" help="Applied to new accounts an admin creates or imports (local, Plex, Jellyfin) -- not accounts that sign themselves up via SSO, which have their own separate default.">
+        <div className="permission-toggles">
+          {DEFAULT_PERMISSION_TOGGLES.map((p) => (
+            <label key={p.bit} className="permission-toggle">
+              <input type="checkbox" checked={(form.defaultPermissions & p.bit) !== 0} onChange={() => toggle(p.bit)} />
+              {p.label}
+            </label>
+          ))}
+        </div>
       </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}
@@ -446,6 +539,105 @@ function NotificationsSettingsTab() {
   )
 }
 
+/** Metadata Providers (#125): today this is just a TMDB configured-or-not status -- TMDB
+ * (internal/metadata) is the only metadata provider this app has at all. The key itself stays
+ * env-var-only (CASTRARIUM_TMDB_API_KEY) and is never shown here, even masked -- this tab is
+ * where a second provider's own config would show up later, not a placeholder for one that
+ * doesn't exist yet. */
+function MetadataProvidersSettingsTab() {
+  const { loading, error, data } = useApiGet<MetadataProvidersInfo>('/settings/metadata-providers')
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !data) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  return (
+    <div>
+      <SettingRow label="TMDB" help="Set via CASTRARIUM_TMDB_API_KEY -- never editable here, that value is a secret.">
+        {data.tmdbConfigured ? (
+          <span className="genre-chip">Configured</span>
+        ) : (
+          <span className="error-text">Not configured -- search (#19) and every discover row will fail.</span>
+        )}
+      </SettingRow>
+    </div>
+  )
+}
+
+/** Plex (#125): read-only status of the *server* connection used for Discover's Recently Added
+ * row (#123, internal/auth.PlexServerClient) -- not the per-user plex.tv account linking on
+ * ProfilePage. Connection settings (host/port/token) stay env-var-only, same secrets posture as
+ * the Metadata Providers tab, so this is status-only, no form. */
+function PlexSettingsTab() {
+  const { loading, error, data } = useApiGet<PlexSettingsInfo>('/settings/plex')
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !data) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  if (!data.configured) {
+    return (
+      <SettingRow label="Server" help="Set via CASTRARIUM_PLEX_SERVER_HOSTNAME/PORT/TOKEN -- not configured, so Discover's Recently Added row is empty.">
+        <span className="meta-text">Not configured</span>
+      </SettingRow>
+    )
+  }
+
+  return (
+    <div>
+      <SettingRow label="Server" help="Set via CASTRARIUM_PLEX_SERVER_HOSTNAME/PORT/TOKEN -- never editable here, that token is a secret.">
+        {data.reachable ? <span className="genre-chip">Reachable</span> : <span className="error-text">Unreachable{data.error ? `: ${data.error}` : ''}</span>}
+      </SettingRow>
+      {data.reachable && (
+        <SettingRow label="Libraries">
+          {data.libraries && data.libraries.length > 0 ? (
+            <ul>
+              {data.libraries.map((lib) => (
+                <li key={lib.title}>
+                  {lib.title} <span className="meta-text">({lib.type})</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="meta-text">None found</span>
+          )}
+        </SettingRow>
+      )}
+    </div>
+  )
+}
+
+/** Network (#125): deliberately read-only, unlike real Seerr's own editable Network tab -- see
+ * internal/api/network_settings.go's doc comment for why (no live-reload path for the HTTP
+ * listener, nothing here a save button could actually apply). */
+function NetworkSettingsTab() {
+  const { loading, error, data } = useApiGet<NetworkSettingsInfo>('/settings/network')
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !data) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  return (
+    <div>
+      <SettingRow label="Listen Address" help="Set via CASTRARIUM_HTTP_ADDR at startup -- changing it requires a restart, so it isn't editable here.">
+        <span className="meta-text">{data.httpAddr}</span>
+      </SettingRow>
+      <SettingRow label="Application URL" help="Set via CASTRARIUM_APP_URL -- used to build clickable links in emails (e.g. password reset).">
+        <span className="meta-text">{data.appUrl || 'not set'}</span>
+      </SettingRow>
+    </div>
+  )
+}
+
 /** About (#125): version/build info and project links -- the one settings tab with no real
  * upstream Seerr equivalent worth adapting (its own About tab also covers update-check state and
  * other fields Castrarium doesn't have); just enough for an admin to see what's actually running. */
@@ -494,7 +686,7 @@ export function SettingsPage() {
     <div>
       <h1>Settings</h1>
       <div className="settings-tabs">
-        {(['general', 'services', 'notifications', 'about'] as Tab[]).map((t) => (
+        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'about'] as Tab[]).map((t) => (
           <button
             key={t}
             className={`settings-tab${tab === t ? ' settings-tab-active' : ''}`}
@@ -506,8 +698,12 @@ export function SettingsPage() {
         ))}
       </div>
       {tab === 'general' && <GeneralSettingsTab />}
+      {tab === 'users' && <UsersSettingsTab />}
       {tab === 'services' && <ServicesSettingsTab />}
       {tab === 'notifications' && <NotificationsSettingsTab />}
+      {tab === 'metadataProviders' && <MetadataProvidersSettingsTab />}
+      {tab === 'plex' && <PlexSettingsTab />}
+      {tab === 'network' && <NetworkSettingsTab />}
       {tab === 'about' && <AboutSettingsTab />}
     </div>
   )

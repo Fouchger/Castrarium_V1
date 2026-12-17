@@ -71,6 +71,62 @@ func createRawUser(t *testing.T, users *db.UserRepository, email string, permiss
 	return user
 }
 
+// newUserManagementTestDepsWithDefaultPermissions is newUserManagementTestDeps plus a
+// GeneralSettingsRepository seeded with the given default permissions and wired into the
+// returned auth.Service via WithGeneralSettings (#125) -- its own helper since most tests in this
+// file don't care about this setting at all and newUserManagementTestDeps's signature (used 15+
+// times already) shouldn't grow a rarely-needed return value for their sake.
+func newUserManagementTestDepsWithDefaultPermissions(t *testing.T, defaultPermissions int64) (*db.UserRepository, *auth.Service) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	if err != nil {
+		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		t.Fatalf("Migrate() returned error: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE users RESTART IDENTITY CASCADE"); err != nil {
+		t.Fatalf("truncating users table: %v", err)
+	}
+
+	generalSettings := db.NewGeneralSettingsRepository(pool)
+	current, err := generalSettings.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	current.DefaultPermissions = defaultPermissions
+	if _, err := generalSettings.UpdateGeneralSettings(ctx, *current); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+
+	redisClient, err := cache.Connect(ctx, "localhost:6380", 0)
+	if err != nil {
+		t.Skipf("redis not reachable on :6380 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(func() { _ = redisClient.Close() })
+
+	users := db.NewUserRepository(pool)
+	sessions := cache.NewSessionStore(redisClient, time.Minute)
+	return users, auth.NewService(users, sessions, auth.WithGeneralSettings(generalSettings))
+}
+
+func TestCreateUser_UsesConfiguredDefaultPermissions(t *testing.T) {
+	_, svc := newUserManagementTestDepsWithDefaultPermissions(t, int64(auth.PermissionRequest))
+	ctx := context.Background()
+
+	user, _, err := svc.CreateUser(ctx, uniqueEmail("create-default-perms"), "", "a-strong-password-1")
+	if err != nil {
+		t.Fatalf("CreateUser() returned error: %v", err)
+	}
+	if user.Permissions != int64(auth.PermissionRequest) {
+		t.Errorf("new user Permissions = %d, want %d (the configured default)", user.Permissions, auth.PermissionRequest)
+	}
+}
+
 func TestCreateUser_ExplicitPasswordAllowsImmediateLogin(t *testing.T) {
 	_, svc := newUserManagementTestDeps(t)
 	ctx := context.Background()
@@ -443,6 +499,50 @@ func TestImportFromPlex_CreatesAndLinksAccounts(t *testing.T) {
 
 	if _, err := users.GetByEmail(ctx, fixture[2].email); !errors.Is(err, db.ErrUserNotFound) {
 		t.Errorf("the no-server-access account was imported anyway: err = %v", err)
+	}
+}
+
+func TestImportFromPlex_UsesConfiguredDefaultPermissions(t *testing.T) {
+	users, _ := newUserManagementTestDeps(t)
+	ctx := context.Background()
+
+	const machineID = "test-machine-id-default-perms"
+	owner := createRawUser(t, users, uniqueEmail("plex-import-defperm-owner"), int64(auth.PermissionAdmin)) // id 1
+	if err := users.UpdatePlexToken(ctx, owner.ID, "", "owner-plex-token"); err != nil {
+		t.Fatalf("UpdatePlexToken() seeding owner token returned error: %v", err)
+	}
+
+	newEmail := uniqueEmail("plex-import-defperm-new")
+	plex := newFakePlexImportServer(t, []fakePlexServerUser{
+		{id: 3001, email: newEmail, username: "newperson", machineID: machineID},
+	})
+
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	if err != nil {
+		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(pool.Close)
+	generalSettings := db.NewGeneralSettingsRepository(pool)
+	current, err := generalSettings.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	current.DefaultPermissions = int64(auth.PermissionRequest)
+	if _, err := generalSettings.UpdateGeneralSettings(ctx, *current); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+
+	_, svc := newUserManagementTestDepsReusing(t, users, auth.WithPlexBaseURL(plex.URL), auth.WithGeneralSettings(generalSettings))
+
+	created, _, err := svc.ImportFromPlex(ctx, nil, machineID)
+	if err != nil {
+		t.Fatalf("ImportFromPlex() returned error: %v", err)
+	}
+	if len(created) != 1 {
+		t.Fatalf("created = %d users, want 1", len(created))
+	}
+	if created[0].Permissions != int64(auth.PermissionRequest) {
+		t.Errorf("imported user Permissions = %d, want %d (the configured default)", created[0].Permissions, auth.PermissionRequest)
 	}
 }
 
