@@ -24,7 +24,10 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   // same "/movies or /series, pre-filtered" pattern as genre above.
   const company = params.get('company')
   const network = params.get('network')
-  const filterName = params.get('companyName') ?? params.get('networkName')
+  // keyword (#124) applies to both movies and series, unlike company/network above, which are
+  // each only meaningful for one media type.
+  const keyword = params.get('keyword')
+  const filterName = params.get('companyName') ?? params.get('networkName') ?? params.get('keywordName')
   const [sortBy, setSortBy] = useState(SORT_OPTIONS[0].value)
 
   const endpoint = mediaType === 'movie' ? '/discover/movies' : '/discover/tv'
@@ -37,6 +40,9 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   }
   if (mediaType === 'tv' && network) {
     query.set('network', network)
+  }
+  if (keyword) {
+    query.set('keyword', keyword)
   }
   const { loading, error, data } = useApiGet<SearchResponse>(`${endpoint}?${query.toString()}`)
 

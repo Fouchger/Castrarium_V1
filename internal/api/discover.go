@@ -37,6 +37,7 @@ func (h *DiscoverHandler) Movies(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.Discover.DiscoverMovies(r.Context(), metadata.DiscoverMoviesOptions{
 		Page: queryInt(r, "page", 1), Language: q.Get("language"), Genre: q.Get("genre"),
 		Company:               queryInt(r, "company", 0),
+		Keyword:               queryInt(r, "keyword", 0),
 		PrimaryReleaseDateGte: q.Get("primaryReleaseDateGte"), PrimaryReleaseDateLte: q.Get("primaryReleaseDateLte"),
 		SortBy: q.Get("sortBy"),
 	})
@@ -52,7 +53,7 @@ func (h *DiscoverHandler) TV(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	resp, err := h.Discover.DiscoverTV(r.Context(), metadata.DiscoverTVOptions{
 		Page: queryInt(r, "page", 1), Language: q.Get("language"), Genre: q.Get("genre"),
-		Network: queryInt(r, "network", 0), FirstAirDateGte: q.Get("firstAirDateGte"),
+		Network: queryInt(r, "network", 0), Keyword: queryInt(r, "keyword", 0), FirstAirDateGte: q.Get("firstAirDateGte"),
 		FirstAirDateLte: q.Get("firstAirDateLte"), SortBy: q.Get("sortBy"),
 	})
 	if err != nil {

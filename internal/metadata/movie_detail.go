@@ -40,6 +40,10 @@ type MovieDetail struct {
 	ProductionCountries []string       `json:"productionCountries"`
 	ProductionCompanies []string       `json:"productionCompanies"`
 	Recommendations     []SearchResult `json:"recommendations"`
+	// Keywords (#124): clickable tag pills, each linking to /movies?keyword={id} (BrowsePage,
+	// internal/metadata/discover.go's new Keyword filter) -- the same Genre{ID, Name} shape,
+	// not a new type, since TMDB's keyword objects are id+name too.
+	Keywords []Genre `json:"keywords"`
 }
 
 type movieDetailRaw struct {
@@ -66,12 +70,19 @@ type movieDetailRaw struct {
 	Credits         creditsRaw    `json:"credits"`
 	Videos          videosRaw     `json:"videos"`
 	Recommendations tmdbSearchRaw `json:"recommendations"`
+	// A movie's own keywords come back nested one level deeper than TV's do (see tv_detail.go's
+	// own raw struct) -- {"keywords": {"keywords": [...]}}, not {"keywords": {"results": [...]}}.
+	// A real TMDB API asymmetry, verified against its own API reference docs this session, not
+	// a guess.
+	Keywords struct {
+		Keywords []Genre `json:"keywords"`
+	} `json:"keywords"`
 }
 
 // GetMovieDetails fetches a movie's full detail page.
-// GET /movie/{id}?append_to_response=credits,videos,recommendations.
+// GET /movie/{id}?append_to_response=credits,videos,recommendations,keywords.
 func (c *TMDBClient) GetMovieDetails(ctx context.Context, id int, language string) (*MovieDetail, error) {
-	params := url.Values{"append_to_response": {"credits,videos,recommendations"}}
+	params := url.Values{"append_to_response": {"credits,videos,recommendations,keywords"}}
 	if language != "" {
 		params.Set("language", language)
 	}
@@ -98,5 +109,6 @@ func (c *TMDBClient) GetMovieDetails(ctx context.Context, id int, language strin
 		TMDBStatus: raw.Status, Budget: raw.Budget, Revenue: raw.Revenue, OriginalLanguage: raw.OriginalLanguage,
 		ProductionCountries: countries, ProductionCompanies: companies,
 		Recommendations: raw.Recommendations.toResponse(MediaTypeMovie).Results,
+		Keywords:        raw.Keywords.Keywords,
 	}, nil
 }

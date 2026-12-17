@@ -102,6 +102,7 @@ export interface MovieDetail {
   productionCountries: string[]
   productionCompanies: string[]
   recommendations: SearchResult[]
+  keywords: Genre[]
   status?: MediaStatus
   status4k?: MediaStatus
 }
@@ -130,6 +131,7 @@ export interface TVShowDetail {
   originalLanguage?: string
   productionCountries: string[]
   recommendations: SearchResult[]
+  keywords: Genre[]
   status?: MediaStatus
   status4k?: MediaStatus
 }

@@ -60,6 +60,7 @@ type TVShowDetail struct {
 	OriginalLanguage    string         `json:"originalLanguage,omitempty"`
 	ProductionCountries []string       `json:"productionCountries"`
 	Recommendations     []SearchResult `json:"recommendations"`
+	Keywords            []Genre        `json:"keywords"`
 }
 
 type tvDetailRaw struct {
@@ -89,12 +90,19 @@ type tvDetailRaw struct {
 	Credits         creditsRaw    `json:"credits"`
 	Videos          videosRaw     `json:"videos"`
 	Recommendations tmdbSearchRaw `json:"recommendations"`
+	// A TV show's own keywords come back one level shallower than a movie's do (see
+	// movie_detail.go's own raw struct) -- {"keywords": {"results": [...]}}, not
+	// {"keywords": {"keywords": [...]}}. A real TMDB API asymmetry, verified against its own API
+	// reference docs this session, not a guess.
+	Keywords struct {
+		Results []Genre `json:"results"`
+	} `json:"keywords"`
 }
 
 // GetTVShowDetails fetches a TV show's full detail page.
-// GET /tv/{id}?append_to_response=external_ids,credits,videos,recommendations.
+// GET /tv/{id}?append_to_response=external_ids,credits,videos,recommendations,keywords.
 func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language string) (*TVShowDetail, error) {
-	params := url.Values{"append_to_response": {"external_ids,credits,videos,recommendations"}}
+	params := url.Values{"append_to_response": {"external_ids,credits,videos,recommendations,keywords"}}
 	if language != "" {
 		params.Set("language", language)
 	}
@@ -126,5 +134,6 @@ func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language stri
 		Cast: raw.Credits.toCast(), Crew: raw.Credits.toCrew(), Videos: raw.Videos.toVideos(),
 		TMDBStatus: raw.Status, OriginalLanguage: raw.OriginalLanguage, ProductionCountries: countries,
 		Recommendations: raw.Recommendations.toResponse(MediaTypeTV).Results,
+		Keywords:        raw.Keywords.Results,
 	}, nil
 }
