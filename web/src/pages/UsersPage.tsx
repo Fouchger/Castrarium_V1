@@ -6,8 +6,16 @@ import { PermissionAdmin } from '../auth/permissions'
 import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
 
-function roleLabel(permissions: number): string {
-  return (permissions & PermissionAdmin) !== 0 ? 'Admin' : 'Member'
+// Matches internal/auth.OwnerUserID -- id 1, Castrarium's first-ever account, which already has
+// real server-side protection (can't be deleted, can't have ADMIN revoked by anyone but itself)
+// but was showing as plain "Admin" in this list with no visual distinction at all (#168).
+const OWNER_USER_ID = 1
+
+function roleLabel(user: User): string {
+  if (user.id === OWNER_USER_ID) {
+    return 'Owner'
+  }
+  return (user.permissions & PermissionAdmin) !== 0 ? 'Admin' : 'Member'
 }
 
 type SortColumn = 'user' | 'type' | 'role' | 'joined'
@@ -20,7 +28,7 @@ function sortUsers(users: User[], column: SortColumn, direction: 'asc' | 'desc')
       case 'type':
         return a.userType.localeCompare(b.userType)
       case 'role':
-        return roleLabel(a.permissions).localeCompare(roleLabel(b.permissions))
+        return roleLabel(a).localeCompare(roleLabel(b))
       case 'joined':
         return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     }
@@ -267,16 +275,18 @@ export function UsersPage() {
                     <p className="meta-text">{u.email}</p>
                   </td>
                   <td>{u.userType}</td>
-                  <td>{roleLabel(u.permissions)}</td>
+                  <td>{roleLabel(u)}</td>
                   <td>{new Date(u.createdAt).toLocaleDateString()}</td>
                   <td>
                     <div className="request-actions">
                       <button className="btn" onClick={() => setEditingID(u.id)}>
                         Edit
                       </button>
-                      <button className="btn btn-danger" onClick={() => remove(u.id)}>
-                        Delete
-                      </button>
+                      {u.id !== OWNER_USER_ID && (
+                        <button className="btn btn-danger" onClick={() => remove(u.id)}>
+                          Delete
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
