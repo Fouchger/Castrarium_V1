@@ -6,8 +6,8 @@ repository. Read this before writing code here.
 ## What Castrarium is
 
 Castrarium is a single Go service that replaces the need to run a separate Radarr, Sonarr,
-Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance. One binary, one database, one
-UI, covering:
+Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr and autobrr instance. One binary, one
+database, one UI, covering:
 
 - **Indexer management** (Prowlarr-equivalent) — Torznab/Newznab indexer config, search
   aggregation.
@@ -17,6 +17,10 @@ UI, covering:
 - **Subtitle management** (Bazarr-equivalent).
 - **Media request portal** (Overseerr/Jellyseerr/Seerr-equivalent) — the user-facing "please get
   this" front end that queues into the domains above.
+- **Real-time announce automation** (autobrr-equivalent) — reacts to IRC announce/RSS feeds from
+  trackers the instant a release posts, matches it against user-defined filters, and pushes
+  straight to a download client or another domain above — materially faster than the RSS-polling
+  approach the domains above use on their own.
 - **Download orchestration** — integrates with an externally-run **qBittorrent** container for
   the actual downloading, and with an externally-run **Gluetun** container for VPN routing.
   Castrarium can also generate/manage the `docker-compose` config for both, but never copies or
@@ -40,6 +44,10 @@ below are written to be followed mechanically — by an AI agent as much as a hu
 - Overseerr / Jellyseerr / Seerr → **MIT**. Porting is fine; MIT is permissive and
   GPL-compatible, but the original MIT copyright/permission notice must be preserved for the
   ported portion.
+- autobrr → **GPL-2.0-or-later** (confirmed via its own per-file SPDX headers, e.g.
+  `internal/announce/announce.go`: `SPDX-License-Identifier: GPL-2.0-or-later` — not inferred from
+  the repo's top-level `LICENSE` file alone). Porting is fine; GPL-2.0-or-later is exactly the
+  case GPL-3.0 is designed to absorb, no interpretation required.
 - qBittorrent, Gluetun → **do not port their code at all.** We only run their official Docker
   images and talk to the APIs/config surfaces they publish. Never vendor, copy, or adapt their
   source.
@@ -196,6 +204,9 @@ internal/
   music/               Lidarr-equivalent domain: artist/album tracking.
   subtitles/           Bazarr-equivalent domain: subtitle provider search/scoring/sync.
   requests/            Overseerr/Jellyseerr/Seerr-equivalent domain: user request workflow.
+  autobrr/             autobrr-equivalent domain: IRC/RSS announce monitoring, filter matching,
+                       real-time push to a download client or another domain above. Scope reserved
+                       by #240; not yet implemented — see internal/autobrr/README.md.
   metadata/            External metadata providers (TMDB, TVDB, MusicBrainz, etc.).
   quality/             Quality profiles, release scoring — shared across movies/series/music.
   parser/              Release-name parsing — shared across movies/series/music/indexers.
