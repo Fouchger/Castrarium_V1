@@ -61,6 +61,9 @@ type TVShowDetail struct {
 	ProductionCountries []string       `json:"productionCountries"`
 	Recommendations     []SearchResult `json:"recommendations"`
 	Keywords            []Genre        `json:"keywords"`
+	// WatchProviders (#124's "Currently Streaming On" row) is already resolved to the region
+	// GetTVShowDetails was called with -- see watch_providers.go's own doc comment.
+	WatchProviders *WatchProviders `json:"watchProviders,omitempty"`
 }
 
 type tvDetailRaw struct {
@@ -97,12 +100,14 @@ type tvDetailRaw struct {
 	Keywords struct {
 		Results []Genre `json:"results"`
 	} `json:"keywords"`
+	WatchProviders watchProvidersRaw `json:"watch/providers"`
 }
 
-// GetTVShowDetails fetches a TV show's full detail page.
-// GET /tv/{id}?append_to_response=external_ids,credits,videos,recommendations,keywords.
-func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language string) (*TVShowDetail, error) {
-	params := url.Values{"append_to_response": {"external_ids,credits,videos,recommendations,keywords"}}
+// GetTVShowDetails fetches a TV show's full detail page. region resolves WatchProviders the same
+// way GetMovieDetails's own region parameter does -- see that doc comment.
+// GET /tv/{id}?append_to_response=external_ids,credits,videos,recommendations,keywords,watch/providers.
+func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language, region string) (*TVShowDetail, error) {
+	params := url.Values{"append_to_response": {"external_ids,credits,videos,recommendations,keywords,watch/providers"}}
 	if language != "" {
 		params.Set("language", language)
 	}
@@ -135,5 +140,6 @@ func (c *TMDBClient) GetTVShowDetails(ctx context.Context, id int, language stri
 		TMDBStatus: raw.Status, OriginalLanguage: raw.OriginalLanguage, ProductionCountries: countries,
 		Recommendations: raw.Recommendations.toResponse(MediaTypeTV).Results,
 		Keywords:        raw.Keywords.Results,
+		WatchProviders:  raw.WatchProviders.resolve(region),
 	}, nil
 }

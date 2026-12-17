@@ -57,7 +57,7 @@ func (s *Service) ApproveRequest(ctx context.Context, approverID, requestID int6
 			seasons[i] = sr.SeasonNumber
 		}
 
-		detail, err := s.tmdb.GetTVShowDetails(ctx, int(media.TMDBID), "")
+		detail, err := s.tmdb.GetTVShowDetails(ctx, int(media.TMDBID), "", "")
 		if err != nil {
 			return nil, fmt.Errorf("looking up tmdb tv show: %w", err)
 		}
@@ -112,7 +112,7 @@ func (s *Service) requestSubject(ctx context.Context, req *db.MediaRequest) (str
 		}
 		return movie.Title, nil
 	}
-	detail, err := s.tmdb.GetTVShowDetails(ctx, int(media.TMDBID), "")
+	detail, err := s.tmdb.GetTVShowDetails(ctx, int(media.TMDBID), "", "")
 	if err != nil {
 		return "", fmt.Errorf("looking up tmdb tv show: %w", err)
 	}

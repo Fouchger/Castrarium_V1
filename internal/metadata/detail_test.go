@@ -31,18 +31,22 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 			},
 			"videos": {"results": [{"key": "abc123", "site": "YouTube", "type": "Trailer", "official": true}]},
 			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 99, "title": "Similar Movie"}]},
-			"keywords": {"keywords": [{"id": 818, "name": "based on novel or book"}]}
+			"keywords": {"keywords": [{"id": 818, "name": "based on novel or book"}]},
+			"watch/providers": {"results": {
+				"US": {"link": "https://www.themoviedb.org/movie/42/watch", "flatrate": [{"provider_id": 8, "provider_name": "Netflix", "logo_path": "/netflix.jpg"}]},
+				"GB": {"link": "https://example.com/gb", "flatrate": [{"provider_id": 9, "provider_name": "A Different Service"}]}
+			}}
 		}`))
 	}))
 	defer srv.Close()
 
 	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
-	detail, err := client.GetMovieDetails(context.Background(), 42, "")
+	detail, err := client.GetMovieDetails(context.Background(), 42, "", "US")
 	if err != nil {
 		t.Fatalf("GetMovieDetails() returned error: %v", err)
 	}
-	if gotAppend != "credits,videos,recommendations,keywords" {
-		t.Errorf("append_to_response = %q, want credits,videos,recommendations,keywords", gotAppend)
+	if gotAppend != "credits,videos,recommendations,keywords,watch/providers" {
+		t.Errorf("append_to_response = %q, want credits,videos,recommendations,keywords,watch/providers", gotAppend)
 	}
 	if detail.Title != "Test Movie" || detail.IMDBID != "tt1234567" || detail.Runtime != 120 {
 		t.Errorf("GetMovieDetails() = %+v", detail)
@@ -74,6 +78,27 @@ func TestTMDBClient_GetMovieDetails(t *testing.T) {
 	if len(detail.Keywords) != 1 || detail.Keywords[0].Name != "based on novel or book" {
 		t.Errorf("Keywords = %+v", detail.Keywords)
 	}
+	if detail.WatchProviders == nil || len(detail.WatchProviders.Flatrate) != 1 || detail.WatchProviders.Flatrate[0].Name != "Netflix" {
+		t.Errorf("WatchProviders = %+v, want the US entry resolved (Netflix), not GB's", detail.WatchProviders)
+	}
+}
+
+func TestTMDBClient_GetMovieDetails_NoWatchProvidersDataForRegion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":1,"title":"X","credits":{"cast":[],"crew":[]},"videos":{"results":[]},
+			"watch/providers": {"results": {"GB": {"flatrate": [{"provider_id": 9, "provider_name": "Something"}]}}}}`))
+	}))
+	defer srv.Close()
+
+	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
+	detail, err := client.GetMovieDetails(context.Background(), 1, "", "US")
+	if err != nil {
+		t.Fatalf("GetMovieDetails() returned error: %v", err)
+	}
+	if detail.WatchProviders != nil {
+		t.Errorf("WatchProviders = %+v, want nil (TMDB has no US data for this title)", detail.WatchProviders)
+	}
 }
 
 func TestTMDBClient_GetMovieDetails_CastTruncatedToTen(t *testing.T) {
@@ -93,7 +118,7 @@ func TestTMDBClient_GetMovieDetails_CastTruncatedToTen(t *testing.T) {
 	defer srv.Close()
 
 	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
-	detail, err := client.GetMovieDetails(context.Background(), 1, "")
+	detail, err := client.GetMovieDetails(context.Background(), 1, "", "")
 	if err != nil {
 		t.Fatalf("GetMovieDetails() returned error: %v", err)
 	}
@@ -108,8 +133,8 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 			t.Errorf("path = %q, want /tv/100", r.URL.Path)
 		}
 		appendParam := r.URL.Query().Get("append_to_response")
-		if appendParam != "external_ids,credits,videos,recommendations,keywords" {
-			t.Errorf("append_to_response = %q, want external_ids,credits,videos,recommendations,keywords", appendParam)
+		if appendParam != "external_ids,credits,videos,recommendations,keywords,watch/providers" {
+			t.Errorf("append_to_response = %q, want external_ids,credits,videos,recommendations,keywords,watch/providers", appendParam)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
@@ -124,13 +149,14 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 			"credits": {"cast": [], "crew": []},
 			"videos": {"results": []},
 			"recommendations": {"page": 1, "total_pages": 1, "total_results": 1, "results": [{"id": 88, "name": "Similar Show"}]},
-			"keywords": {"results": [{"id": 818, "name": "based on novel or book"}]}
+			"keywords": {"results": [{"id": 818, "name": "based on novel or book"}]},
+			"watch/providers": {"results": {"US": {"flatrate": [{"provider_id": 2, "provider_name": "Hulu"}]}}}
 		}`))
 	}))
 	defer srv.Close()
 
 	client := NewTMDBClientWithBaseURL(srv.URL, "test-key")
-	detail, err := client.GetTVShowDetails(context.Background(), 100, "")
+	detail, err := client.GetTVShowDetails(context.Background(), 100, "", "US")
 	if err != nil {
 		t.Fatalf("GetTVShowDetails() returned error: %v", err)
 	}
@@ -157,5 +183,8 @@ func TestTMDBClient_GetTVShowDetails_FullPage(t *testing.T) {
 	}
 	if len(detail.Keywords) != 1 || detail.Keywords[0].Name != "based on novel or book" {
 		t.Errorf("Keywords = %+v", detail.Keywords)
+	}
+	if detail.WatchProviders == nil || len(detail.WatchProviders.Flatrate) != 1 || detail.WatchProviders.Flatrate[0].Name != "Hulu" {
+		t.Errorf("WatchProviders = %+v", detail.WatchProviders)
 	}
 }

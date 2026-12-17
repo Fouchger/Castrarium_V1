@@ -9,15 +9,26 @@
 // lookup #43's clients don't expose yet; a real, tracked gap, not a silent drop. Similar/
 // recommended titles (upstream's own TMDB calls on the detail page) are also out of scope for
 // this pass.
+//
+// plexURL (#124's "Play on Plex" deep link) separately ports one specific piece of
+// server/entity/Media.ts's setPlexUrls -- the app.plex.tv desktop-client deep-link URL format
+// itself (read in full this session at commit 18a90b4ed962cc56abc9087e305da5c18a3c7275, a newer
+// commit than this file's own a60e1da above; that file has moved since) -- not the ratingKey
+// persistence setPlexUrls assumes (see internal/auth/plex_server.go's FindRatingKey for the live
+// lookup this uses instead). The iOSPlexUrl/tautulliUrl variants upstream also builds there are
+// not ported -- out of scope for #124.
 package media
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
+	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/metadata"
+	"github.com/Fouchger/Castrarium/internal/ratings"
 )
 
 // MovieDetailResponse is a movie detail page: full TMDB detail plus Castrarium's own Media
@@ -29,6 +40,13 @@ type MovieDetailResponse struct {
 	MediaID  *int64          `json:"mediaId,omitempty"`
 	Status   *db.MediaStatus `json:"status,omitempty"`
 	Status4K *db.MediaStatus `json:"status4k,omitempty"`
+	// Ratings (#124) is nil when no ratings source is configured, or neither source has data for
+	// this title -- see internal/ratings.Service's own doc comment.
+	Ratings *ratings.Result `json:"ratings,omitempty"`
+	// PlexURL (#124's "Play on Plex" deep link) is set only when a Plex server is configured
+	// and this exact title is found in one of its libraries -- see
+	// internal/auth.PlexServerClient.FindRatingKey's own doc comment.
+	PlexURL string `json:"plexUrl,omitempty"`
 }
 
 // TVShowDetailResponse is a TV show detail page, same shape as MovieDetailResponse.
@@ -37,6 +55,8 @@ type TVShowDetailResponse struct {
 	MediaID  *int64          `json:"mediaId,omitempty"`
 	Status   *db.MediaStatus `json:"status,omitempty"`
 	Status4K *db.MediaStatus `json:"status4k,omitempty"`
+	Ratings  *ratings.Result `json:"ratings,omitempty"`
+	PlexURL  string          `json:"plexUrl,omitempty"`
 }
 
 // MediaView is Castrarium's own view of a tracked title: the Media record plus its request
@@ -48,23 +68,95 @@ type MediaView struct {
 
 // Service merges TMDB detail with Castrarium's own Media/request records for #46.
 type Service struct {
-	tmdb  *metadata.TMDBClient
-	media *db.MediaRepository
-	reqs  *db.RequestRepository
+	tmdb            *metadata.TMDBClient
+	media           *db.MediaRepository
+	reqs            *db.RequestRepository
+	generalSettings *db.GeneralSettingsRepository
+	ratings         *ratings.Service
+	plexServer      *auth.PlexServerClient
+	plexMachineID   string
+}
+
+// Option configures a Service at construction. See WithRatings, WithPlexDeepLink.
+type Option func(*Service)
+
+// WithRatings enables #124's rating badges -- nil (the default) means MovieDetailResponse/
+// TVShowDetailResponse.Ratings is always nil, no ratings lookup attempted.
+func WithRatings(r *ratings.Service) Option {
+	return func(s *Service) { s.ratings = r }
+}
+
+// WithPlexDeepLink enables #124's "Play on Plex" button -- nil client (the default) means
+// PlexURL is always empty, no lookup attempted. machineID is the configured Plex server's own
+// identifier (CASTRARIUM_PLEX_MACHINE_ID), used to build the deep-link URL alongside the
+// ratingKey FindRatingKey returns.
+func WithPlexDeepLink(client *auth.PlexServerClient, machineID string) Option {
+	return func(s *Service) { s.plexServer = client; s.plexMachineID = machineID }
 }
 
 // NewService builds a Service.
-func NewService(tmdb *metadata.TMDBClient, media *db.MediaRepository, reqs *db.RequestRepository) *Service {
-	return &Service{tmdb: tmdb, media: media, reqs: reqs}
+func NewService(tmdb *metadata.TMDBClient, media *db.MediaRepository, reqs *db.RequestRepository, generalSettings *db.GeneralSettingsRepository, opts ...Option) *Service {
+	s := &Service{tmdb: tmdb, media: media, reqs: reqs, generalSettings: generalSettings}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// plexURL builds the "Play on Plex" deep link for tmdbID/mediaType ("movie" or "show"), or ""
+// if no Plex server is configured or the title isn't found in one of its libraries. Errors are
+// swallowed (best-effort, same posture as ratings) -- a Plex server hiccup shouldn't fail the
+// whole detail page.
+func (s *Service) plexURL(ctx context.Context, tmdbID int, mediaType string) string {
+	if s.plexServer == nil {
+		return ""
+	}
+	ratingKey, found, err := s.plexServer.FindRatingKey(ctx, tmdbID, mediaType)
+	if err != nil || !found {
+		return ""
+	}
+	return "https://app.plex.tv/desktop#!/server/" + s.plexMachineID + "/details?key=%2Flibrary%2Fmetadata%2F" + ratingKey
+}
+
+// releaseYear extracts the year from a TMDB date string ("2020-05-01"), or 0 if dateStr is empty
+// or malformed -- the ratings fallback's year-matching score (internal/ratings) treats 0 as "no
+// year given," not a penalty.
+func releaseYear(dateStr string) int {
+	if len(dateStr) < 4 {
+		return 0
+	}
+	year, err := strconv.Atoi(dateStr[:4])
+	if err != nil {
+		return 0
+	}
+	return year
+}
+
+// defaultWatchProvidersRegion is used when GeneralSettings.DiscoverRegion is unset -- "US" is
+// TMDB's own best-covered watch-providers region and the fallback Seerr itself uses.
+const defaultWatchProvidersRegion = "US"
+
+// region reads the admin-configured discover region live (so a General-tab change takes effect
+// without a restart), falling back to defaultWatchProvidersRegion if unset or unreadable.
+func (s *Service) region(ctx context.Context) string {
+	settings, err := s.generalSettings.GetGeneralSettings(ctx)
+	if err != nil || settings.DiscoverRegion == "" {
+		return defaultWatchProvidersRegion
+	}
+	return settings.DiscoverRegion
 }
 
 // GetMovieDetail fetches a movie's full TMDB detail, overlaid with its Media status if tracked.
 func (s *Service) GetMovieDetail(ctx context.Context, tmdbID int, language string) (*MovieDetailResponse, error) {
-	detail, err := s.tmdb.GetMovieDetails(ctx, tmdbID, language)
+	detail, err := s.tmdb.GetMovieDetails(ctx, tmdbID, language, s.region(ctx))
 	if err != nil {
 		return nil, err
 	}
 	resp := &MovieDetailResponse{MovieDetail: *detail}
+	resp.PlexURL = s.plexURL(ctx, tmdbID, "movie")
+	if s.ratings != nil && detail.IMDBID != "" {
+		resp.Ratings, _ = s.ratings.GetMovieRatings(ctx, detail.IMDBID, detail.Title, releaseYear(detail.ReleaseDate))
+	}
 
 	m, err := s.media.GetMediaByTMDBID(ctx, int64(tmdbID), db.MediaTypeMovie)
 	if errors.Is(err, db.ErrMediaNotFound) {
@@ -80,11 +172,15 @@ func (s *Service) GetMovieDetail(ctx context.Context, tmdbID int, language strin
 // GetTVShowDetail fetches a TV show's full TMDB detail, overlaid with its Media status if
 // tracked.
 func (s *Service) GetTVShowDetail(ctx context.Context, tmdbID int, language string) (*TVShowDetailResponse, error) {
-	detail, err := s.tmdb.GetTVShowDetails(ctx, tmdbID, language)
+	detail, err := s.tmdb.GetTVShowDetails(ctx, tmdbID, language, s.region(ctx))
 	if err != nil {
 		return nil, err
 	}
 	resp := &TVShowDetailResponse{TVShowDetail: *detail}
+	resp.PlexURL = s.plexURL(ctx, tmdbID, "show")
+	if s.ratings != nil && detail.IMDBID != "" {
+		resp.Ratings, _ = s.ratings.GetTVRatings(ctx, detail.IMDBID, detail.Name, releaseYear(detail.FirstAirDate))
+	}
 
 	m, err := s.media.GetMediaByTMDBID(ctx, int64(tmdbID), db.MediaTypeTV)
 	if errors.Is(err, db.ErrMediaNotFound) {

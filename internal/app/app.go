@@ -25,6 +25,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
+	"github.com/Fouchger/Castrarium/internal/ratings"
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
 	"github.com/Fouchger/Castrarium/internal/watchlist"
@@ -143,7 +144,9 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
 	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, discoverHandler.RecentlyAdded))
 
-	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool))
+	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool), generalSettings,
+		media.WithRatings(ratings.NewService(cfg.OMDBAPIKey)),
+		media.WithPlexDeepLink(plexServerClient, cfg.PlexMachineID))
 	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
 	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))

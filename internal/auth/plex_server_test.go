@@ -91,3 +91,73 @@ func TestPlexServerClient_GetRecentlyAdded_UnknownMediaTypeReturnsNil(t *testing
 		t.Errorf("GetRecentlyAdded() for an unsupported media type = %+v, want nil", items)
 	}
 }
+
+func TestPlexServerClient_FindRatingKey_FindsMatchSkippingNoAgentLibraries(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/library/sections":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Directory":[
+				{"key":"1","title":"Movies","type":"movie","agent":"tv.plex.agents.movie"},
+				{"key":"2","title":"Home Videos","type":"movie","agent":"com.plexapp.agents.none"},
+				{"key":"3","title":"TV Shows","type":"show","agent":"tv.plex.agents.series"}
+			]}}`))
+		case "/library/sections/1/all":
+			if r.URL.Query().Get("type") != "1" {
+				t.Errorf("type param = %q, want 1 (movie)", r.URL.Query().Get("type"))
+			}
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[
+				{"ratingKey":"500","type":"movie","title":"Other Movie","Guid":[{"id":"tmdb://1"}]},
+				{"ratingKey":"501","type":"movie","title":"Target Movie","Guid":[{"id":"tmdb://42"}]}
+			]}}`))
+		case "/library/sections/2/all":
+			t.Error("fetched the no-agent library's contents -- it should have been skipped")
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[]}}`))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	client := NewPlexServerClient(srv.URL, "server-token")
+	ratingKey, found, err := client.FindRatingKey(context.Background(), 42, "movie")
+	if err != nil {
+		t.Fatalf("FindRatingKey() returned error: %v", err)
+	}
+	if !found || ratingKey != "501" {
+		t.Errorf("ratingKey/found = %q/%v, want 501/true", ratingKey, found)
+	}
+}
+
+func TestPlexServerClient_FindRatingKey_NoMatchReturnsNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/library/sections":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Directory":[{"key":"1","title":"Movies","type":"movie","agent":"tv.plex.agents.movie"}]}}`))
+		case "/library/sections/1/all":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"500","type":"movie","title":"Unrelated","Guid":[{"id":"tmdb://1"}]}]}}`))
+		}
+	}))
+	defer srv.Close()
+
+	client := NewPlexServerClient(srv.URL, "server-token")
+	ratingKey, found, err := client.FindRatingKey(context.Background(), 999, "movie")
+	if err != nil {
+		t.Fatalf("FindRatingKey() returned error: %v", err)
+	}
+	if found || ratingKey != "" {
+		t.Errorf("ratingKey/found = %q/%v, want \"\"/false", ratingKey, found)
+	}
+}
+
+func TestPlexServerClient_FindRatingKey_UnknownMediaTypeReturnsNotFoundNoRequest(t *testing.T) {
+	client := NewPlexServerClient("http://unused.invalid", "token")
+	ratingKey, found, err := client.FindRatingKey(context.Background(), 42, "person")
+	if err != nil {
+		t.Fatalf("FindRatingKey() returned error: %v", err)
+	}
+	if found || ratingKey != "" {
+		t.Errorf("ratingKey/found = %q/%v, want \"\"/false (unsupported media type, no request made)", ratingKey, found)
+	}
+}
