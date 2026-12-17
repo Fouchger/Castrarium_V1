@@ -24,6 +24,8 @@ export const PermissionViewIssues = 1 << 19
 export const PermissionCreateIssues = 1 << 20
 export const PermissionManageBlocklist = 1 << 21
 export const PermissionViewBlocklist = 1 << 22
+export const PermissionRecentView = 1 << 23
+export const PermissionWatchlistView = 1 << 24
 
 export function hasAnyPermission(granted: number, ...required: number[]): boolean {
   if ((granted & PermissionAdmin) !== 0) {
