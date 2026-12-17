@@ -77,6 +77,11 @@ services:
       CASTRARIUM_SMTP_USERNAME: "${CASTRARIUM_SMTP_USERNAME:-}"
       CASTRARIUM_SMTP_PASSWORD: "${CASTRARIUM_SMTP_PASSWORD:-}"
       CASTRARIUM_SMTP_FROM: "${CASTRARIUM_SMTP_FROM:-castrarium@localhost}"
+      # #199: Settings -> Backup. Same bind-mount pattern as postgres/redis below -- the first
+      # persistent volume Castrarium's own container has.
+      CASTRARIUM_BACKUP_DIR: "/appbackup"
+    volumes:
+      - ./appdata/backup:/appbackup
     depends_on:
       postgres:
         condition: service_healthy

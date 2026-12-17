@@ -47,6 +47,9 @@ func TestGeneralSettingsRepository_DefaultsExist(t *testing.T) {
 	if !got.VersionCheck {
 		t.Error("VersionCheck default = false, want true (migration 0012's DEFAULT true)")
 	}
+	if got.BackupRetentionDays != 28 {
+		t.Errorf("BackupRetentionDays default = %d, want 28 (migration 0013)", got.BackupRetentionDays)
+	}
 }
 
 func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
@@ -56,7 +59,7 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 	updated, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{
 		ApplicationTitle: "My Castrarium", DiscoverRegion: "US", OriginalLanguage: "en",
 		Locale: "en", HideAvailable: true, HideRequested: true, EnableSpecialEpisodes: true,
-		VersionCheck: false,
+		VersionCheck: false, BackupRetentionDays: 28,
 	})
 	if err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
@@ -75,10 +78,11 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 	}
 
 	// Restore defaults so other tests in this suite aren't affected by this one's changes --
-	// this table is a true singleton shared across the whole package. VersionCheck must be
-	// restored explicitly too (its real default is true, not UpdateGeneralSettings' Go zero
-	// value) -- #200 added this field after this restore call already existed.
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true}); err != nil {
+	// this table is a true singleton shared across the whole package. VersionCheck/
+	// BackupRetentionDays must be restored explicitly too (their real defaults aren't
+	// UpdateGeneralSettings' Go zero values) -- #200/#199 each added a field after this restore
+	// call already existed.
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28}); err != nil {
 		t.Fatalf("restoring default settings returned error: %v", err)
 	}
 }

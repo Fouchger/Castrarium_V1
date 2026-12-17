@@ -14,6 +14,12 @@ type Config struct {
 	DatabaseURL string
 	RedisAddr   string
 	RedisDB     int
+	// BackupDir is where #199's Settings -> Backup reads/writes pg_dump archives -- the
+	// production compose profile bind-mounts this to ./appdata/backup on the host (the
+	// castrarium container's first persistent volume, #32/#114 established the pattern for
+	// Postgres/Redis); the local-dev default below points at the same appdata/ tree used there,
+	// for a bare `go run` with no container involved.
+	BackupDir string
 
 	// PlexMachineID identifies "the" Plex server whose sharing list gates SSO login access --
 	// equivalent to upstream's settings.plex.machineId. Empty means Plex SSO isn't configured.
@@ -97,6 +103,7 @@ func Load() (Config, error) {
 		// without checking that's actually safe on the machine running them.
 		DatabaseURL: getEnv("CASTRARIUM_DATABASE_URL", "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable"),
 		RedisAddr:   getEnv("CASTRARIUM_REDIS_ADDR", "localhost:6380"),
+		BackupDir:   getEnv("CASTRARIUM_BACKUP_DIR", "./appdata/backup"),
 
 		PlexMachineID: getEnv("CASTRARIUM_PLEX_MACHINE_ID", ""),
 

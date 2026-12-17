@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { apiDelete, apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import type {
   AboutInfo,
+  BackupInfo,
   CacheSettingsInfo,
   GeneralSettings,
   GitHubRelease,
@@ -20,7 +21,7 @@ import type {
 import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
 
-type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'logs' | 'jobsCache' | 'about'
+type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'logs' | 'jobsCache' | 'backup' | 'about'
 
 const TAB_LABELS: Record<Tab, string> = {
   general: 'General',
@@ -32,6 +33,7 @@ const TAB_LABELS: Record<Tab, string> = {
   network: 'Network',
   logs: 'Logs',
   jobsCache: 'Jobs & Cache',
+  backup: 'Backup',
   about: 'About',
 }
 
@@ -136,6 +138,18 @@ function GeneralSettingsTab() {
         help="Check GitHub for a newer release and show it on the About tab. Disabling this never contacts GitHub."
       >
         <input type="checkbox" checked={form.versionCheck} onChange={(e) => setForm({ ...form, versionCheck: e.target.checked })} />
+      </SettingRow>
+      <SettingRow
+        label="Backup Retention (days)"
+        help="How long scheduled backups are kept before the backup job's cleanup step deletes them. The backup schedule itself is set on the Jobs & Cache tab."
+      >
+        <input
+          className="text-input"
+          type="number"
+          min={1}
+          value={form.backupRetentionDays}
+          onChange={(e) => setForm({ ...form, backupRetentionDays: Number(e.target.value) })}
+        />
       </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}
@@ -888,6 +902,180 @@ function JobsCacheSettingsTab() {
   )
 }
 
+/** #199: Settings -> Backup -- full PostgreSQL dump/restore, not a config-only export. UX
+ * loosely modeled on the Servarr-family Backup page (Prowlarr's live instance) for layout parity
+ * only; the mechanism underneath (pg_dump/pg_restore against Castrarium's own Postgres, not a
+ * SQLite file) is original Castrarium work -- see #199's own issue for the full reasoning,
+ * including why restoring requires a restart (pg_restore --clean swaps every table out from
+ * under the app's live connection pool) where every upstream app's own reason (a locked SQLite
+ * file) doesn't even apply here. */
+function BackupSettingsTab() {
+  const { loading, error, data } = useApiGet<BackupInfo[]>('/settings/backup')
+  const [backups, setBackups] = useState<BackupInfo[] | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [restoreResult, setRestoreResult] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
+
+  useEffect(() => {
+    setBackups(data)
+  }, [data])
+
+  async function refresh() {
+    try {
+      const fresh = await apiGet<BackupInfo[]>('/settings/backup')
+      setBackups(fresh)
+    } catch {
+      // leave the existing list showing rather than blanking it on a transient refresh failure
+    }
+  }
+
+  async function backupNow() {
+    setBusy(true)
+    setActionError(null)
+    try {
+      await apiPost<BackupInfo>('/settings/backup')
+      await refresh()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteBackup(filename: string) {
+    setBusy(true)
+    setActionError(null)
+    try {
+      await apiDelete(`/settings/backup/${encodeURIComponent(filename)}`)
+      await refresh()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Bazarr's own restore-confirmation wording (confirmed this session), reused as-is.
+  async function restoreBackup(filename: string) {
+    setBusy(true)
+    setActionError(null)
+    setRestoreResult(null)
+    try {
+      const result = await apiPost<{ ok: boolean; restartRequired: boolean; message: string }>(
+        `/settings/backup/${encodeURIComponent(filename)}/restore`,
+      )
+      setRestoreResult(result.message)
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+      setConfirmRestore(null)
+    }
+  }
+
+  async function uploadAndRestore(file: File) {
+    setBusy(true)
+    setActionError(null)
+    setRestoreResult(null)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch('/settings/backup/upload', { method: 'POST', body: form, credentials: 'include' })
+      const body = await res.json()
+      if (!res.ok) {
+        throw new Error(body?.error || 'restore failed')
+      }
+      setRestoreResult(body.message)
+      await refresh()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !backups) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  return (
+    <div>
+      <div className="logs-toolbar">
+        <button className="btn btn-primary" type="button" onClick={backupNow} disabled={busy}>
+          Backup Now
+        </button>
+        <label className="btn" style={{ cursor: 'pointer' }}>
+          Restore from File…
+          <input
+            type="file"
+            accept=".dump"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void uploadAndRestore(file)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+      {actionError && <p className="error-text">{actionError}</p>}
+      {restoreResult && <p className="meta-text">{restoreResult}</p>}
+
+      {backups.length === 0 ? (
+        <p className="empty-state">No backups yet.</p>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Size</th>
+              <th>Time</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {backups.map((b) => (
+              <tr key={b.filename}>
+                <td>{b.filename}</td>
+                <td>{(b.sizeBytes / 1024).toFixed(1)} KB</td>
+                <td>{new Date(b.createdAt).toLocaleString()}</td>
+                <td>
+                  <a className="btn" href={`/settings/backup/${encodeURIComponent(b.filename)}/download`}>
+                    Download
+                  </a>{' '}
+                  <button className="btn" type="button" onClick={() => setConfirmRestore(b.filename)} disabled={busy}>
+                    Restore
+                  </button>{' '}
+                  <button className="btn btn-danger" type="button" onClick={() => deleteBackup(b.filename)} disabled={busy}>
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {confirmRestore && (
+        <div className="setting-row">
+          <p>Are you sure you want to restore the backup ({confirmRestore})?</p>
+          <p className="meta-text">Castrarium must be restarted immediately after this completes.</p>
+          <button className="btn btn-danger" type="button" onClick={() => restoreBackup(confirmRestore)} disabled={busy}>
+            Yes, restore and require a restart
+          </button>{' '}
+          <button className="btn" type="button" onClick={() => setConfirmRestore(null)} disabled={busy}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const CASTRARIUM_RELEASES_API = 'https://api.github.com/repos/Fouchger/Castrarium/releases?per_page=10'
 
 /** #200: one GitHub release as the About tab's Releases list renders it -- modeled on
@@ -1033,7 +1221,7 @@ export function SettingsPage() {
     <div>
       <h1>Settings</h1>
       <div className="settings-tabs">
-        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'logs', 'jobsCache', 'about'] as Tab[]).map((t) => (
+        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'logs', 'jobsCache', 'backup', 'about'] as Tab[]).map((t) => (
           <button
             key={t}
             className={`settings-tab${tab === t ? ' settings-tab-active' : ''}`}
@@ -1053,6 +1241,7 @@ export function SettingsPage() {
       {tab === 'network' && <NetworkSettingsTab />}
       {tab === 'logs' && <LogsSettingsTab />}
       {tab === 'jobsCache' && <JobsCacheSettingsTab />}
+      {tab === 'backup' && <BackupSettingsTab />}
       {tab === 'about' && <AboutSettingsTab />}
     </div>
   )

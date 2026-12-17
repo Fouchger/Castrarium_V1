@@ -32,8 +32,15 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     services:
+      # Pinned to the exact same versions as both compose profiles (deploy/docker/docker-
+      # compose.yml and docker-compose.dev.yml) -- previously 16-alpine/7-alpine here, out of
+      # sync with production's 19.0-alpine3.25/8.12.2 (#116) since that bump never touched this
+      # file. Found to matter concretely for #199: its integration tests shell out to the real
+      # pg_dump/pg_restore, and a client/server version mismatch there isn't a soft warning, it's
+      # a hard "aborting because of server version mismatch" failure -- see that PR's own
+      # Dockerfile changes for the same version-matching requirement on the production image.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:19.0-alpine3.25
         env:
           POSTGRES_USER: castrarium
           POSTGRES_PASSWORD: castrarium
@@ -44,7 +51,7 @@ jobs:
           --health-cmd "pg_isready -U castrarium -d castrarium"
           --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:8.12.2
         ports:
           - "6380:6379"
         options: >-
@@ -65,6 +72,29 @@ jobs:
 
       - name: unit tests
         run: go test ./...
+
+      # #199: its integration tests shell out to the real pg_dump/pg_restore, skipping
+      # gracefully (exec.LookPath) if they're missing -- but ubuntu-latest's own default
+      # postgresql-client doesn't match the pinned v19 service above, and an older client
+      # against a newer server isn't a soft warning, it's a hard refusal (confirmed directly
+      # against a real v19 server while building this). Installs the exact matching major
+      # version from PGDG's own apt repo (the documented, non-deprecated method -- signed-by,
+      # not apt-key) rather than skip these tests in CI entirely.
+      - name: install PostgreSQL 19 client tools (pg_dump/pg_restore for #199)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc --fail https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo sh -c 'echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo $VERSION_CODENAME)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-19
+          # ubuntu-latest ships an older postgresql-client by default, and installing -19
+          # alongside it does not make update-alternatives prefer the new one -- confirmed
+          # directly on a real run: `pg_dump --version` still reported 18.7 immediately after
+          # installing postgresql-client-19 successfully. Put the versioned v19 bin directory
+          # ahead of everything else on PATH for every later step in this job, rather than trust
+          # whichever alternative the runner image happens to have set.
+          echo "/usr/lib/postgresql/19/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/19/bin/pg_dump --version
 
       - name: integration tests (real Postgres/Redis)
         run: go test -tags=integration -count=1 ./test/integration/...

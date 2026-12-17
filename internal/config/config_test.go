@@ -13,6 +13,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.RedisDB != 0 {
 		t.Errorf("RedisDB default = %d, want 0", cfg.RedisDB)
 	}
+	if cfg.BackupDir != "./appdata/backup" {
+		t.Errorf("BackupDir default = %q, want ./appdata/backup", cfg.BackupDir)
+	}
 	if cfg.PlexMachineID != "" {
 		t.Errorf("PlexMachineID default = %q, want empty", cfg.PlexMachineID)
 	}
@@ -74,6 +77,7 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_DATABASE_URL", "postgres://example/db")
 	t.Setenv("CASTRARIUM_REDIS_ADDR", "redis.example:6379")
 	t.Setenv("CASTRARIUM_REDIS_DB", "3")
+	t.Setenv("CASTRARIUM_BACKUP_DIR", "/appbackup")
 	t.Setenv("CASTRARIUM_PLEX_MACHINE_ID", "abc123")
 	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "true")
 	t.Setenv("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", "4")
@@ -108,6 +112,9 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if cfg.DatabaseURL != "postgres://example/db" {
 		t.Errorf("DatabaseURL = %q, want postgres://example/db", cfg.DatabaseURL)
+	}
+	if cfg.BackupDir != "/appbackup" {
+		t.Errorf("BackupDir = %q, want /appbackup", cfg.BackupDir)
 	}
 	if cfg.RedisAddr != "redis.example:6379" {
 		t.Errorf("RedisAddr = %q, want redis.example:6379", cfg.RedisAddr)
