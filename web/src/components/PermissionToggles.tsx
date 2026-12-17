@@ -1,3 +1,16 @@
+// Ported from seerr-team/seerr (https://github.com/seerr-team/seerr), file
+// src/components/PermissionEdit/index.tsx, commit 62f45d2b1fd4b697697d2b0af81c4d9f548fad6d.
+// Originally licensed under MIT. Ported/modified on 2026-12-17.
+// See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// Modifications: ported the permission tree's grouping/labels/nesting only, not the component
+// itself -- React Intl message catalog and per-media-server-type dynamic label text (Plex vs.
+// Jellyfin vs. Emby wording on the Watchlist entry) collapsed to one static English label each,
+// since Castrarium's PermissionToggles has no i18n layer yet and no need to vary by server type
+// for this label. Flag values (PermissionNode.bit) are Castrarium's own bitmask, assigned
+// independently of upstream's own Permission enum values -- see internal/auth/permissions.go's
+// own header for why. Limited, across two separate changes (#150, #151), to the bits
+// internal/auth/permissions.go actually defines.
 import {
   PermissionAdmin,
   PermissionAutoApprove,
@@ -12,6 +25,7 @@ import {
   PermissionManageRequests,
   PermissionManageSettings,
   PermissionManageUsers,
+  PermissionRecentView,
   PermissionRequest,
   PermissionRequest4K,
   PermissionRequest4KMovie,
@@ -22,6 +36,7 @@ import {
   PermissionRequestView,
   PermissionViewBlocklist,
   PermissionViewIssues,
+  PermissionWatchlistView,
 } from '../auth/permissions'
 
 interface PermissionNode {
@@ -31,9 +46,9 @@ interface PermissionNode {
 }
 
 // Mirrors seerr-team/seerr's real PermissionEdit tree (grouping + labels), limited to the bits
-// internal/auth/permissions.go actually defines -- #150. Three groups Seerr has are left out
-// because the underlying bits don't exist in Go yet, each tracked as its own issue rather than
-// faked here: View Recently Added / View Watchlists (#151), the whole Auto-Request group (#154).
+// internal/auth/permissions.go actually defines -- #150, #151. One top-level group Seerr has is
+// still left out because the underlying bits don't exist in Go yet, tracked at #154: the whole
+// Auto-Request group, a sibling of Request/Auto-Approve/Request 4K upstream.
 // PermissionManageSettings has no Seerr equivalent at all -- an original Castrarium addition,
 // placed alongside the other top-level admin-capability bits.
 export const PERMISSION_TREE: PermissionNode[] = [
@@ -46,6 +61,8 @@ export const PERMISSION_TREE: PermissionNode[] = [
     children: [
       { bit: PermissionRequestAdvanced, label: 'Advanced Requests' },
       { bit: PermissionRequestView, label: 'View Requests' },
+      { bit: PermissionRecentView, label: 'View Recently Added' },
+      { bit: PermissionWatchlistView, label: 'View Watchlists' },
     ],
   },
   {

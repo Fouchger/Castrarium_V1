@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { apiPut, ApiError } from '../api/client'
-import type { RequestView, SearchResult, User, WatchlistItem, WatchlistPage } from '../api/types'
+import type { RequestsResult, RequestView, SearchResult, User, WatchlistItem, WatchlistPage } from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
@@ -78,16 +78,23 @@ export function UserProfileView({
 }: {
   user: User
   requestsPath: string
-  watchlistPath: string
+  // null (#151): the viewer lacks PermissionWatchlistView/PermissionManageUsers for someone
+  // else's watchlist -- skip the fetch and hide the section entirely, rather than firing a
+  // request that would just come back 403.
+  watchlistPath: string | null
   headerActions?: ReactNode
 }) {
-  const requests = useApiGet<RequestView[]>(requestsPath)
+  // #161/#162/#163 changed GET /request's response to the paginated {pageInfo, results} shape;
+  // no `take` param here, so the backend still returns every matching row unbounded (take=0 means
+  // no limit) -- this view needs the full set to compute accurate movie/tv totals, not just the
+  // most recent few.
+  const requests = useApiGet<RequestsResult>(requestsPath)
   const watchlist = useApiGet<WatchlistPage>(watchlistPath)
 
   // GET /request returns every request in the system for an admin (ManageRequests/RequestView),
   // not just the caller's own -- filter to the user this view is actually showing, whether
   // that's "self" or another account on the admin detail page.
-  const ownRequests = (requests.data ?? []).filter((r) => r.requestedBy.id === user.id)
+  const ownRequests = (requests.data?.results ?? []).filter((r) => r.requestedBy.id === user.id)
   const movieRequests = ownRequests.filter((r) => r.mediaType === 'movie').length
   const tvRequests = ownRequests.filter((r) => r.mediaType === 'tv').length
   const recentResults = ownRequests.slice(0, 10).map(requestToSearchResult)
@@ -131,15 +138,17 @@ export function UserProfileView({
         {recentResults.length > 0 && <ResultsGrid results={recentResults} variant="carousel" />}
       </section>
 
-      <section className="discover-row">
-        <h2>Plex Watchlist</h2>
-        {watchlist.loading && <p className="empty-state">Loading…</p>}
-        {watchlist.error && <p className="error-text">{watchlist.error}</p>}
-        {!watchlist.loading && !watchlist.error && watchlistResults.length === 0 && (
-          <p className="empty-state">Nothing on their watchlist, or this account has no linked Plex watchlist.</p>
-        )}
-        {watchlistResults.length > 0 && <ResultsGrid results={watchlistResults} variant="carousel" />}
-      </section>
+      {watchlistPath !== null && (
+        <section className="discover-row">
+          <h2>Plex Watchlist</h2>
+          {watchlist.loading && <p className="empty-state">Loading…</p>}
+          {watchlist.error && <p className="error-text">{watchlist.error}</p>}
+          {!watchlist.loading && !watchlist.error && watchlistResults.length === 0 && (
+            <p className="empty-state">Nothing on their watchlist, or this account has no linked Plex watchlist.</p>
+          )}
+          {watchlistResults.length > 0 && <ResultsGrid results={watchlistResults} variant="carousel" />}
+        </section>
+      )}
     </div>
   )
 }
