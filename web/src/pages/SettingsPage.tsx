@@ -15,13 +15,7 @@ import type {
   SonarrServer,
   TestResult,
 } from '../api/types'
-import {
-  PermissionCreateIssues,
-  PermissionRequest,
-  PermissionRequestMovie,
-  PermissionRequestTV,
-  PermissionViewIssues,
-} from '../auth/permissions'
+import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
 
 type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'logs' | 'jobsCache' | 'about'
@@ -144,17 +138,6 @@ function GeneralSettingsTab() {
   )
 }
 
-// A representative subset of request-related permission bits for a brand-new account's default
-// -- not the admin-capability set UsersPage's own ADMIN_PERMISSION_TOGGLES offers (defaulting
-// every new signup to Admin/Manage Users/etc. would be a real foot-gun, not a convenience).
-const DEFAULT_PERMISSION_TOGGLES: { bit: number; label: string }[] = [
-  { bit: PermissionRequest, label: 'Request' },
-  { bit: PermissionRequestMovie, label: 'Request Movies' },
-  { bit: PermissionRequestTV, label: 'Request TV Series' },
-  { bit: PermissionCreateIssues, label: 'Create Issues' },
-  { bit: PermissionViewIssues, label: 'View Issues' },
-]
-
 /** Users (#125): the one field this backend actually persists for "what a new account can do
  * out of the box" -- GeneralSettings.defaultPermissions (migration 0010), applied by
  * auth.Service.CreateUser/ImportFromPlex/ImportFromJellyfin. A different settings-page tab from
@@ -205,14 +188,7 @@ function UsersSettingsTab() {
   return (
     <form onSubmit={save}>
       <SettingRow label="Default Permissions" help="Applied to new accounts an admin creates or imports (local, Plex, Jellyfin) -- not accounts that sign themselves up via SSO, which have their own separate default.">
-        <div className="permission-toggles">
-          {DEFAULT_PERMISSION_TOGGLES.map((p) => (
-            <label key={p.bit} className="permission-toggle">
-              <input type="checkbox" checked={(form.defaultPermissions & p.bit) !== 0} onChange={() => toggle(p.bit)} />
-              {p.label}
-            </label>
-          ))}
-        </div>
+        <PermissionToggles value={form.defaultPermissions} onChange={toggle} />
       </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}

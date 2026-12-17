@@ -1103,6 +1103,14 @@ input {
   font-size: 0.85rem;
 }
 
+/* A hierarchical tree (#150) reads worse as a wrapping flex row than a flat list does -- each
+   row's indentation needs its own line to be visible at all. */
+.permission-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
 /* Admin settings page (#95). */
 .settings-tabs {
   display: flex;
