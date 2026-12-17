@@ -160,6 +160,12 @@ export function RequestsPage() {
       () => apiDelete(`/request/${id}`),
       () => null,
     )
+  const removeFromService = (id: number) =>
+    act(
+      id,
+      () => apiDelete(`/request/${id}/service`),
+      (r) => r,
+    )
 
   function submitFilters(e: FormEvent) {
     e.preventDefault()
@@ -233,6 +239,7 @@ export function RequestsPage() {
                       {requestTitle(req)}
                     </p>
                     <p className="meta-text">{req.mediaType === 'movie' ? 'Movie' : 'Series'}</p>
+                    {req.profileName && <p className="meta-text">Profile: {req.profileName}</p>}
                     <p className="meta-text">
                       Requested {timeAgo(req.createdAt)} by {req.requestedBy.displayName}
                     </p>
@@ -254,6 +261,11 @@ export function RequestsPage() {
                             Decline
                           </button>
                         </>
+                      )}
+                      {(req.status === RequestStatus.Approved || req.status === RequestStatus.Completed) && (
+                        <button className="btn" disabled={busy} onClick={() => removeFromService(req.id)}>
+                          Remove from {req.mediaType === 'movie' ? 'Radarr' : 'Sonarr'}
+                        </button>
                       )}
                       <button className="btn btn-danger" disabled={busy} onClick={() => remove(req.id)}>
                         Delete Request

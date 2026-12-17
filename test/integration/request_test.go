@@ -55,6 +55,14 @@ type requestTestDeps struct {
 	// radarrShouldFail makes the fake Radarr server's add-movie endpoint return 500 -- set by a
 	// test (#100) to simulate a Radarr-side failure during ApproveRequest without touching TMDB.
 	radarrShouldFail bool
+	// radarrMovieExists/sonarrSeriesExists (#164) make the fake server's lookup endpoint report
+	// the title as already in its library (a non-zero id), so RemoveFromService has something
+	// to actually remove; radarrGotDelete/sonarrGotDelete record whether its DELETE endpoint was
+	// actually called.
+	radarrMovieExists  bool
+	sonarrSeriesExists bool
+	radarrGotDelete    bool
+	sonarrGotDelete    bool
 }
 
 func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
@@ -129,7 +137,11 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/api/v3/movie/lookup":
-			_, _ = w.Write([]byte(`[{"id":0,"title":"Test Movie","tmdbId":42}]`))
+			if deps.radarrMovieExists {
+				_, _ = w.Write([]byte(`[{"id":777,"title":"Test Movie","tmdbId":42}]`))
+			} else {
+				_, _ = w.Write([]byte(`[{"id":0,"title":"Test Movie","tmdbId":42}]`))
+			}
 		case r.URL.Path == "/api/v3/movie" && r.Method == http.MethodPost:
 			if deps.radarrShouldFail {
 				w.WriteHeader(http.StatusInternalServerError)
@@ -137,6 +149,11 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 			}
 			deps.radarrGotAdd = true
 			_, _ = w.Write([]byte(`{"id":500,"title":"Test Movie","tmdbId":42,"titleSlug":"test-movie-500"}`))
+		case r.URL.Path == "/api/v3/movie/777" && r.Method == http.MethodDelete:
+			deps.radarrGotDelete = true
+			w.WriteHeader(http.StatusOK)
+		case r.URL.Path == "/api/v3/qualityProfile":
+			_, _ = w.Write([]byte(`[{"id":1,"name":"HD-1080p"},{"id":2,"name":"Ultra-HD"}]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -147,10 +164,19 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/api/v3/series/lookup":
-			_, _ = w.Write([]byte(`[{"id":0,"title":"Test Show","tvdbId":9999}]`))
+			if deps.sonarrSeriesExists {
+				_, _ = w.Write([]byte(`[{"id":888,"title":"Test Show","tvdbId":9999}]`))
+			} else {
+				_, _ = w.Write([]byte(`[{"id":0,"title":"Test Show","tvdbId":9999}]`))
+			}
 		case r.URL.Path == "/api/v3/series" && r.Method == http.MethodPost:
 			deps.sonarrGotAdd = true
 			_, _ = w.Write([]byte(`{"id":600,"title":"Test Show","tvdbId":9999,"titleSlug":"test-show-600"}`))
+		case r.URL.Path == "/api/v3/series/888" && r.Method == http.MethodDelete:
+			deps.sonarrGotDelete = true
+			w.WriteHeader(http.StatusOK)
+		case r.URL.Path == "/api/v3/qualityProfile":
+			_, _ = w.Write([]byte(`[{"id":1,"name":"HD-1080p"},{"id":2,"name":"Ultra-HD"}]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -771,5 +797,77 @@ func TestViewRequests_SurvivesOneBadTMDBLookup(t *testing.T) {
 	}
 	if views[1].Media.Title != "" || views[1].Media.ID != 9999999 {
 		t.Errorf("views[1].Media = %+v, want an empty title with ID 9999999 (the graceful fallback)", views[1].Media)
+	}
+}
+
+func TestViewRequests_ResolvesProfileName(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "profile-name", int64(auth.PermissionRequestMovie))
+
+	// CreateMovieRequest resolves ServerID/ProfileID from the configured default Radarr server
+	// (movie.go's resolveMovieTarget) at creation time, before any approval happens -- so a
+	// still-Pending request already has them set, matching QualityProfileID: 1 from
+	// newRequestTestDeps' own CreateRadarrServer call.
+	req, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if req.ServerID == nil || req.ProfileID == nil {
+		t.Fatalf("CreateMovieRequest() = %+v, want ServerID/ProfileID both resolved", req)
+	}
+
+	views, err := svc.ViewRequests(ctx, []*db.MediaRequest{req})
+	if err != nil {
+		t.Fatalf("ViewRequests() returned error: %v", err)
+	}
+	if views[0].ProfileName != "HD-1080p" {
+		t.Errorf("ProfileName = %q, want %q (id 1 on the fake Radarr server's quality profile list)", views[0].ProfileName, "HD-1080p")
+	}
+}
+
+func TestRemoveFromService_RemovesMovieAndSeriesFromRadarrSonarr(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "remove-service", int64(auth.PermissionRequestMovie|auth.PermissionRequestTV))
+
+	deps.radarrMovieExists = true
+	movieReq, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if err := svc.RemoveFromService(ctx, movieReq.ID, false); err != nil {
+		t.Fatalf("RemoveFromService(movie) returned error: %v", err)
+	}
+	if !deps.radarrGotDelete {
+		t.Error("RemoveFromService(movie) never called the fake Radarr server's DELETE endpoint")
+	}
+
+	deps.sonarrSeriesExists = true
+	tvReq, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
+	if err != nil {
+		t.Fatalf("CreateTVRequest() returned error: %v", err)
+	}
+	if err := svc.RemoveFromService(ctx, tvReq.ID, false); err != nil {
+		t.Fatalf("RemoveFromService(tv) returned error: %v", err)
+	}
+	if !deps.sonarrGotDelete {
+		t.Error("RemoveFromService(tv) never called the fake Sonarr server's DELETE endpoint")
+	}
+}
+
+func TestRemoveFromService_NoServiceRecordWhenNeverAdded(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	ctx := context.Background()
+	requester := newRequestTestUser(t, deps, "remove-never-added", int64(auth.PermissionRequestMovie))
+
+	// deps.radarrMovieExists stays false -- the fake lookup endpoint reports id:0, matching a
+	// title that was requested but never actually added to Radarr's own library.
+	req, err := svc.CreateMovieRequest(ctx, requester, requests.CreateMovieRequestInput{TMDBID: 42})
+	if err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+	if err := svc.RemoveFromService(ctx, req.ID, false); !errors.Is(err, requests.ErrNoServiceRecord) {
+		t.Errorf("RemoveFromService() = %v, want ErrNoServiceRecord", err)
 	}
 }

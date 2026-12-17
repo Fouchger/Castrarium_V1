@@ -172,6 +172,31 @@ func (h *RequestHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// RemoveFromService handles DELETE /request/{id}/service?deleteFiles=. Removes the request's
+// underlying title from its configured Radarr/Sonarr server's own library (#164) -- the request
+// row itself is untouched; callers that also want it gone call DELETE /request/{id} separately.
+// Route-level gated to ManageRequests (see app.go), not re-checked here.
+func (h *RequestHandler) RemoveFromService(w http.ResponseWriter, r *http.Request) {
+	requestID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request id")
+		return
+	}
+	deleteFiles := r.URL.Query().Get("deleteFiles") == "true"
+	switch err := h.Requests.RemoveFromService(r.Context(), requestID, deleteFiles); {
+	case errors.Is(err, db.ErrMediaRequestNotFound):
+		writeJSONError(w, http.StatusNotFound, "request not found")
+	case errors.Is(err, requests.ErrNoServiceRecord):
+		writeJSONError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, requests.ErrNoServerConfigured):
+		writeJSONError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (h *RequestHandler) approverAndRequestID(w http.ResponseWriter, r *http.Request) (*db.User, int64, bool) {
 	approver, ok := UserFromContext(r.Context())
 	if !ok {
