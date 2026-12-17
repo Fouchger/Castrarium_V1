@@ -220,6 +220,9 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	aboutHandler := &api.AboutHandler{Version: version}
 	mux.HandleFunc("GET /settings/about", manageSettings(aboutHandler.Get))
 
+	statusHandler := &api.StatusHandler{Version: version, Settings: generalSettings}
+	mux.HandleFunc("GET /settings/status", manageSettings(statusHandler.Get))
+
 	metadataProvidersHandler := &api.MetadataProvidersHandler{TMDBConfigured: cfg.TMDBAPIKey != ""}
 	mux.HandleFunc("GET /settings/metadata-providers", manageSettings(metadataProvidersHandler.Get))
 

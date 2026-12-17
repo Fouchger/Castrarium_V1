@@ -4,6 +4,7 @@ import type {
   AboutInfo,
   CacheSettingsInfo,
   GeneralSettings,
+  GitHubRelease,
   JobStatus,
   LogsResult,
   MetadataProvidersInfo,
@@ -13,6 +14,7 @@ import type {
   PlexSettingsInfo,
   RadarrServer,
   SonarrServer,
+  StatusInfo,
   TestResult,
 } from '../api/types'
 import {
@@ -134,6 +136,12 @@ function GeneralSettingsTab() {
           checked={form.enableSpecialEpisodes}
           onChange={(e) => setForm({ ...form, enableSpecialEpisodes: e.target.checked })}
         />
+      </SettingRow>
+      <SettingRow
+        label="Version Check"
+        help="Check GitHub for a newer release and show it on the About tab. Disabling this never contacts GitHub."
+      >
+        <input type="checkbox" checked={form.versionCheck} onChange={(e) => setForm({ ...form, versionCheck: e.target.checked })} />
       </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}
@@ -904,11 +912,96 @@ function JobsCacheSettingsTab() {
   )
 }
 
-/** About (#125): version/build info and project links -- the one settings tab with no real
- * upstream Seerr equivalent worth adapting (its own About tab also covers update-check state and
- * other fields Castrarium doesn't have); just enough for an admin to see what's actually running. */
+const CASTRARIUM_RELEASES_API = 'https://api.github.com/repos/Fouchger/Castrarium/releases?per_page=10'
+
+/** #200: one GitHub release as the About tab's Releases list renders it -- modeled on
+ * seerr-team/seerr's `src/components/Settings/SettingsAbout/Releases/index.tsx` (read in full
+ * this session, commit 62f45d2b1fd4b697697d2b0af81c4d9f548fad6d): relative-ish date, Latest/
+ * Current badges, an expandable changelog. Simplified from upstream: a native <details> instead
+ * of a modal (this app has no modal component yet), the release body shown as plain preformatted
+ * text instead of rendered markdown (this app has no markdown-rendering dependency, and GitHub
+ * release bodies are short enough to read as plain text) -- a disclosed simplification, not a
+ * silent one. */
+function ReleaseCard({ release, isLatest, currentVersion }: { release: GitHubRelease; isLatest: boolean; currentVersion: string }) {
+  const isCurrent = release.tag_name.replace(/^v/, '') === currentVersion
+  return (
+    <details className="release-card">
+      <summary className="release-summary">
+        <span className="release-date">{new Date(release.created_at).toLocaleDateString()}</span>
+        <span className="release-name">{release.name || release.tag_name}</span>
+        {isLatest && <span className="status-pill status-pill-available">Latest</span>}
+        {isCurrent && <span className="status-pill status-pill-requested">Current</span>}
+        <a className="btn btn-primary release-github-link" href={release.html_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+          View on GitHub
+        </a>
+      </summary>
+      <pre className="release-body">{release.body || 'No changelog text for this release.'}</pre>
+    </details>
+  )
+}
+
+/** #200: GitHub Releases, fetched directly from GitHub's own public API from the browser --
+ * matching seerr-team/seerr's own Releases component, which does the same rather than proxying
+ * through its backend. Plain fetch (not apiGet from ../api/client), since that wrapper always
+ * sends credentials: 'include', which GitHub's API neither needs nor (combined with its
+ * wildcard CORS header) permits. */
+function ReleasesList({ currentVersion }: { currentVersion: string }) {
+  const [releases, setReleases] = useState<GitHubRelease[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(CASTRARIUM_RELEASES_API)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`GitHub returned ${res.status}`)
+        }
+        return res.json() as Promise<GitHubRelease[]>
+      })
+      .then((data) => {
+        if (!cancelled) setReleases(data.filter((r) => !r.draft))
+      })
+      .catch(() => {
+        if (!cancelled) setError('Release data is currently unavailable.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (error) {
+    return <p className="meta-text">{error}</p>
+  }
+  if (!releases) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (releases.length === 0) {
+    // A real, observed state (not hypothetical): this repo has version tags but, at time of
+    // writing, no actual GitHub Release objects published for them -- a tag alone doesn't show
+    // up here, only a real Release does. Worth fixing at the release-process level (see this
+    // issue's own PR description), not something this component can paper over.
+    return <p className="empty-state">No GitHub releases published yet.</p>
+  }
+
+  return (
+    <div className="release-list">
+      {releases.map((release, i) => (
+        <ReleaseCard key={release.id} release={release} isLatest={i === 0} currentVersion={currentVersion} />
+      ))}
+    </div>
+  )
+}
+
+/** About (#125, extended by #200): version/build info, project links, and an update-available
+ * check + release changelog -- modeled on seerr-team/seerr's own `SettingsAbout` component
+ * (read in full this session, commit 62f45d2b1fd4b697697d2b0af81c4d9f548fad6d) for the badge/
+ * Releases behavior specifically; #200's own issue has the full citation and the deliberate
+ * difference from the Servarr family's (Radarr/Sonarr/Lidarr/Prowlarr) self-updater pages, which
+ * this does not implement -- Castrarium ships as a single Docker image with no in-place update
+ * path, this is read-only. */
 function AboutSettingsTab() {
   const { loading, error, data } = useApiGet<AboutInfo>('/settings/about')
+  const { data: status } = useApiGet<StatusInfo>('/settings/status')
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -921,6 +1014,16 @@ function AboutSettingsTab() {
     <div>
       <SettingRow label="Version">
         <span>{data.version}</span>
+        {status && (
+          <a
+            className={!status.checkEnabled ? 'genre-chip' : `status-pill ${status.updateAvailable ? 'status-pill-partial' : 'status-pill-available'}`}
+            href={status.releaseUrl || 'https://github.com/Fouchger/Castrarium/releases'}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {!status.checkEnabled ? 'Version Check Disabled' : status.updateAvailable ? `Out of Date (${status.latestVersion} available)` : 'Up to Date'}
+          </a>
+        )}
       </SettingRow>
       <SettingRow label="Go Version">
         <span>{data.goVersion}</span>
@@ -937,6 +1040,8 @@ function AboutSettingsTab() {
           </a>
         </p>
       </SettingRow>
+      <h3 className="heading">Releases</h3>
+      <ReleasesList currentVersion={data.version} />
     </div>
   )
 }

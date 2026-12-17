@@ -44,6 +44,9 @@ func TestGeneralSettingsRepository_DefaultsExist(t *testing.T) {
 	if got.EnableSpecialEpisodes {
 		t.Error("EnableSpecialEpisodes default = true, want false")
 	}
+	if !got.VersionCheck {
+		t.Error("VersionCheck default = false, want true (migration 0012's DEFAULT true)")
+	}
 }
 
 func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
@@ -53,11 +56,12 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 	updated, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{
 		ApplicationTitle: "My Castrarium", DiscoverRegion: "US", OriginalLanguage: "en",
 		Locale: "en", HideAvailable: true, HideRequested: true, EnableSpecialEpisodes: true,
+		VersionCheck: false,
 	})
 	if err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
 	}
-	if updated.ApplicationTitle != "My Castrarium" || !updated.EnableSpecialEpisodes {
+	if updated.ApplicationTitle != "My Castrarium" || !updated.EnableSpecialEpisodes || updated.VersionCheck {
 		t.Errorf("UpdateGeneralSettings() = %+v", updated)
 	}
 
@@ -66,13 +70,15 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetGeneralSettings() after update returned error: %v", err)
 	}
-	if reread.ApplicationTitle != "My Castrarium" || !reread.HideAvailable || !reread.HideRequested || !reread.EnableSpecialEpisodes {
+	if reread.ApplicationTitle != "My Castrarium" || !reread.HideAvailable || !reread.HideRequested || !reread.EnableSpecialEpisodes || reread.VersionCheck {
 		t.Errorf("GetGeneralSettings() after update = %+v", reread)
 	}
 
 	// Restore defaults so other tests in this suite aren't affected by this one's changes --
-	// this table is a true singleton shared across the whole package.
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en"}); err != nil {
+	// this table is a true singleton shared across the whole package. VersionCheck must be
+	// restored explicitly too (its real default is true, not UpdateGeneralSettings' Go zero
+	// value) -- #200 added this field after this restore call already existed.
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true}); err != nil {
 		t.Fatalf("restoring default settings returned error: %v", err)
 	}
 }
