@@ -193,6 +193,69 @@ export function UserProfileView({
   )
 }
 
+/** WatchlistSyncSettings (#154): self-only toggle pair for the watchlist-sync background job --
+ * PUT /user/{id}/watchlist-sync, mirroring upstream's own per-user
+ * watchlistSyncMovies/watchlistSyncTv settings (UserGeneralSettings), minus the full tabbed
+ * settings page that lives in (upstream's own per-media-server-type "Watchlist" naming collapsed
+ * to "Plex Watchlist" here, matching this page's existing "Plex Watchlist" section heading). Only
+ * meaningful for a Plex-linked account, so ProfilePage only renders this when user.plexId is set. */
+function WatchlistSyncSettings({ user, onSaved }: { user: User; onSaved: (u: User) => void }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function toggle(field: 'watchlistSyncMovies' | 'watchlistSyncTv', value: boolean) {
+    setSaving(true)
+    setError(null)
+    try {
+      onSaved(
+        await apiPut<User>(`/user/${user.id}/watchlist-sync`, {
+          watchlistSyncMovies: field === 'watchlistSyncMovies' ? value : user.watchlistSyncMovies,
+          watchlistSyncTv: field === 'watchlistSyncTv' ? value : user.watchlistSyncTv,
+        }),
+      )
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="discover-row">
+      <h2>Watchlist Sync</h2>
+      <div className="setting-row">
+        <div className="setting-row-label">
+          <span>Auto-request movies</span>
+        </div>
+        <div className="setting-row-control">
+          <input
+            type="checkbox"
+            checked={user.watchlistSyncMovies}
+            disabled={saving}
+            onChange={(e) => toggle('watchlistSyncMovies', e.target.checked)}
+          />
+        </div>
+        <p className="meta-text">Automatically request movies added to your Plex Watchlist.</p>
+      </div>
+      <div className="setting-row">
+        <div className="setting-row-label">
+          <span>Auto-request series</span>
+        </div>
+        <div className="setting-row-control">
+          <input
+            type="checkbox"
+            checked={user.watchlistSyncTv}
+            disabled={saving}
+            onChange={(e) => toggle('watchlistSyncTv', e.target.checked)}
+          />
+        </div>
+        <p className="meta-text">Automatically request series added to your Plex Watchlist.</p>
+      </div>
+      {error && <p className="error-text">{error}</p>}
+    </section>
+  )
+}
+
 /** My Profile (#96): the signed-in user's own account view, via UserProfileView above, plus an
  * inline edit of the one field PUT /user/{id} lets a user change about themselves (username; a
  * permission change through this endpoint is refused server-side, #29's owner-only rule). "Edit
@@ -231,6 +294,7 @@ export function ProfilePage() {
           }
         />
       )}
+      {user.plexId && <WatchlistSyncSettings user={user} onSaved={setUser} />}
     </>
   )
 }

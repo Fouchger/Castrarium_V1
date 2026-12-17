@@ -27,6 +27,9 @@ export const PermissionViewBlocklist = 1 << 22
 export const PermissionRecentView = 1 << 23
 export const PermissionWatchlistView = 1 << 24
 export const PermissionManageIndexers = 1 << 25
+export const PermissionAutoRequest = 1 << 26
+export const PermissionAutoRequestMovie = 1 << 27
+export const PermissionAutoRequestTV = 1 << 28
 
 export function hasAnyPermission(granted: number, ...required: number[]): boolean {
   if ((granted & PermissionAdmin) !== 0) {

@@ -13,6 +13,8 @@ export interface User {
   permissions: number
   plexId?: string
   jellyfinUserId?: string
+  watchlistSyncMovies: boolean
+  watchlistSyncTv: boolean
   createdAt: string
   updatedAt: string
 }
