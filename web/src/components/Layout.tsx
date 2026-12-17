@@ -27,13 +27,18 @@ export function Layout() {
   // sees it blocking them -- it'll show the next time an admin signs in instead. 'unknown' means
   // "don't redirect yet, still checking" -- never flash the app then yank the admin to the
   // wizard, or (worse) flash the wizard then yank back.
-  const [firstRunNeeded, setFirstRunNeeded] = useState<'unknown' | boolean>(
-    user && hasAnyPermission(user.permissions, PermissionManageSettings) ? 'unknown' : false,
-  )
+  const canCheckFirstRun = !!user && hasAnyPermission(user.permissions, PermissionManageSettings)
+  const [firstRunNeeded, setFirstRunNeeded] = useState<'unknown' | boolean>(canCheckFirstRun ? 'unknown' : false)
+  // The "not an admin, so no check needed" branch is derived during render (it needs nothing
+  // async) rather than set at the top of the effect below, which now only runs the actual fetch.
+  const [trackedCanCheck, setTrackedCanCheck] = useState(canCheckFirstRun)
+  if (canCheckFirstRun !== trackedCanCheck) {
+    setTrackedCanCheck(canCheckFirstRun)
+    setFirstRunNeeded(canCheckFirstRun ? 'unknown' : false)
+  }
 
   useEffect(() => {
-    if (!user || !hasAnyPermission(user.permissions, PermissionManageSettings)) {
-      setFirstRunNeeded(false)
+    if (!canCheckFirstRun) {
       return
     }
     let cancelled = false
@@ -48,7 +53,7 @@ export function Layout() {
     return () => {
       cancelled = true
     }
-  }, [user])
+  }, [canCheckFirstRun])
 
   if (loading) {
     return null

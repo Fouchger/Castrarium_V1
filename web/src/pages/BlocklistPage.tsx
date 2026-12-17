@@ -39,9 +39,14 @@ export function BlocklistPage() {
   // per-item TMDB detail fetch #171 (Watchlist posters) already established.
   const [posters, setPosters] = useState<Record<string, MovieDetail | TVShowDetail | null>>({})
 
-  useEffect(() => {
+  // entries starts as a copy of the fetched data, then gets optimistically mutated locally
+  // (block/unblock below) -- re-synced from render, not an effect, whenever the fetch actually
+  // produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setEntries(data ?? [])
-  }, [data])
+  }
 
   useEffect(() => {
     let cancelled = false
