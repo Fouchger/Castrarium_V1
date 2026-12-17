@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiDelete, apiGet, apiPost, apiPut, ApiError } from '../api/client'
-import type { CreateUserResponse, User } from '../api/types'
+import type { CreateUserResponse, User, UsersResult } from '../api/types'
 import { PermissionAdmin } from '../auth/permissions'
 import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
@@ -18,23 +18,25 @@ function roleLabel(user: User): string {
   return (user.permissions & PermissionAdmin) !== 0 ? 'Admin' : 'Member'
 }
 
+// Maps this table's own column names to GET /user's `sort` param (#166) -- 'joined' sends no
+// `sort` at all, matching the backend's own default (most recently created first), the ordering
+// this list has always used.
 type SortColumn = 'user' | 'type' | 'role' | 'joined'
 
-function sortUsers(users: User[], column: SortColumn, direction: 'asc' | 'desc'): User[] {
-  const sorted = [...users].sort((a, b) => {
-    switch (column) {
-      case 'user':
-        return displayName(a).localeCompare(displayName(b))
-      case 'type':
-        return a.userType.localeCompare(b.userType)
-      case 'role':
-        return roleLabel(a).localeCompare(roleLabel(b))
-      case 'joined':
-        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    }
-  })
-  return direction === 'asc' ? sorted : sorted.reverse()
+function sortParam(column: SortColumn): string {
+  switch (column) {
+    case 'user':
+      return 'displayName'
+    case 'type':
+      return 'userType'
+    case 'role':
+      return 'role'
+    case 'joined':
+      return ''
+  }
 }
+
+const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100]
 
 function displayName(u: User): string {
   return u.username || u.email
@@ -147,19 +149,99 @@ function CreateUserForm({ onCreated, onClose }: { onCreated: (u: User) => void; 
   )
 }
 
+/** Bulk-editing form for every selected row (#167) -- reuses PermissionToggles/EditUserRow's same
+ * pattern, but starts from permissions 0 (there's no single meaningful "current value" across a
+ * mixed selection) and PUTs the bulk endpoint, which silently skips any selected id it can't
+ * touch (self, the owner unless you are the owner, another admin unless you're the owner -- see
+ * auth.Service.UpdateUsersPermissions) rather than failing the whole request. */
+function BulkEditForm({
+  ids,
+  onSaved,
+  onCancel,
+}: {
+  ids: number[]
+  onSaved: (updated: User[]) => void
+  onCancel: () => void
+}) {
+  const [permissions, setPermissions] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  function toggle(bit: number) {
+    setPermissions((p) => (p & bit ? p & ~bit : p | bit))
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      const updated = await apiPut<User[]>('/user', { ids, permissions })
+      onSaved(updated)
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form className="user-edit-row" onSubmit={save}>
+      <p className="meta-text">Setting permissions for {ids.length} selected user{ids.length === 1 ? '' : 's'}:</p>
+      <PermissionToggles value={permissions} onChange={toggle} />
+      {error && <p className="error-text">{error}</p>}
+      <div className="request-actions">
+        <button className="btn btn-primary" type="submit" disabled={saving}>
+          Save
+        </button>
+        <button className="btn" type="button" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
 /** Admin user management (#94): list every account, create a local one, import Plex users, edit
- * (username + a representative subset of permissions), delete. Enforcement is server-side
+ * (username + a representative subset of permissions), delete, search/sort/paginate (#166), and
+ * bulk-edit permissions across a selection (#167). Enforcement is server-side
  * (PermissionManageUsers on every /user route) -- this page only hides actions a non-admin
  * couldn't use anyway. */
 export function UsersPage() {
-  const { loading, error, data } = useApiGet<User[]>('/user')
+  const [rawQuery, setRawQuery] = useState('')
+  const [query, setQuery] = useState('')
+  const [sortColumn, setSortColumn] = useState<SortColumn>('joined')
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
+  const [pageSize, setPageSize] = useState(25)
+  const [page, setPage] = useState(0)
+
+  // Debounced search (#166): waits 300ms after the user stops typing before it actually changes
+  // the fetch, rather than firing a request per keystroke.
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setQuery(rawQuery)
+      setPage(0)
+    }, 300)
+    return () => clearTimeout(id)
+  }, [rawQuery])
+
+  const params = new URLSearchParams({
+    sortDirection: sortDirection === 'asc' ? 'asc' : 'desc',
+    take: String(pageSize),
+    skip: String(page * pageSize),
+  })
+  const sort = sortParam(sortColumn)
+  if (sort) params.set('sort', sort)
+  if (query) params.set('q', query)
+  const { loading, error, data } = useApiGet<UsersResult>(`/user?${params.toString()}`)
+
   const [users, setUsers] = useState<User[]>([])
   const [editingID, setEditingID] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
-  const [sortColumn, setSortColumn] = useState<SortColumn>('joined')
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
+  const [selectedIDs, setSelectedIDs] = useState<Set<number>>(new Set())
+  const [bulkEditing, setBulkEditing] = useState(false)
 
   function sortBy(column: SortColumn) {
     if (column === sortColumn) {
@@ -168,6 +250,7 @@ export function UsersPage() {
       setSortColumn(column)
       setSortDirection('asc')
     }
+    setPage(0)
   }
 
   function sortIndicator(column: SortColumn) {
@@ -178,15 +261,33 @@ export function UsersPage() {
   }
 
   useEffect(() => {
-    setUsers(data ?? [])
+    setUsers(data?.results ?? [])
+    setSelectedIDs(new Set())
   }, [data])
+
+  function toggleSelected(id: number) {
+    setSelectedIDs((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
+    })
+  }
+
+  function toggleSelectAll() {
+    setSelectedIDs((prev) => (prev.size === users.length ? new Set() : new Set(users.map((u) => u.id))))
+  }
 
   async function importPlexUsers() {
     setImporting(true)
     setActionError(null)
     try {
       await apiPost('/user/import-from-plex')
-      setUsers(await apiGet<User[]>('/user'))
+      const refreshed = await apiGet<UsersResult>(`/user?${params.toString()}`)
+      setUsers(refreshed.results)
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : 'something went wrong importing Plex users')
     } finally {
@@ -199,10 +300,31 @@ export function UsersPage() {
     try {
       await apiDelete(`/user/${id}`)
       setUsers((prev) => prev.filter((u) => u.id !== id))
+      setSelectedIDs((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : 'something went wrong')
     }
   }
+
+  function finishBulkEdit(updated: User[]) {
+    const byID = new Map(updated.map((u) => [u.id, u]))
+    setUsers((prev) => prev.map((u) => byID.get(u.id) ?? u))
+    if (updated.length < selectedIDs.size) {
+      setActionError(
+        `${updated.length} of ${selectedIDs.size} selected users were updated -- the rest (yourself, the owner account, or another admin's account) can't be changed this way.`,
+      )
+    } else {
+      setActionError(null)
+    }
+    setSelectedIDs(new Set())
+    setBulkEditing(false)
+  }
+
+  const isFiltered = query !== ''
 
   return (
     <div>
@@ -229,15 +351,58 @@ export function UsersPage() {
         />
       )}
 
+      <form className="browse-header" onSubmit={(e) => e.preventDefault()}>
+        <input
+          className="text-input"
+          type="search"
+          placeholder="Search by username or email"
+          value={rawQuery}
+          onChange={(e) => setRawQuery(e.target.value)}
+        />
+        <select
+          className="text-input"
+          value={pageSize}
+          onChange={(e) => {
+            setPageSize(Number(e.target.value))
+            setPage(0)
+          }}
+        >
+          {PAGE_SIZE_OPTIONS.map((size) => (
+            <option key={size} value={size}>
+              {size} per page
+            </option>
+          ))}
+        </select>
+        {selectedIDs.size > 0 && !bulkEditing && (
+          <button className="btn btn-primary" type="button" onClick={() => setBulkEditing(true)}>
+            Bulk Edit ({selectedIDs.size})
+          </button>
+        )}
+      </form>
+
+      {bulkEditing && (
+        <BulkEditForm ids={[...selectedIDs]} onSaved={finishBulkEdit} onCancel={() => setBulkEditing(false)} />
+      )}
+
       {loading && <p className="empty-state">Loading…</p>}
       {error && <p className="error-text">{error}</p>}
       {actionError && <p className="error-text">{actionError}</p>}
-      {!loading && !error && users.length === 0 && <p className="empty-state">No users yet.</p>}
+      {!loading && !error && users.length === 0 && (
+        <p className="empty-state">No users {isFiltered ? 'match this search.' : 'yet.'}</p>
+      )}
 
       {!loading && !error && users.length > 0 && (
         <table className="data-table">
           <thead>
             <tr>
+              <th>
+                <input
+                  type="checkbox"
+                  checked={selectedIDs.size === users.length}
+                  onChange={toggleSelectAll}
+                  aria-label="Select all"
+                />
+              </th>
               <th className="sortable-column" onClick={() => sortBy('user')}>
                 User{sortIndicator('user')}
               </th>
@@ -254,10 +419,10 @@ export function UsersPage() {
             </tr>
           </thead>
           <tbody>
-            {sortUsers(users, sortColumn, sortDirection).map((u) =>
+            {users.map((u) =>
               editingID === u.id ? (
                 <tr key={u.id}>
-                  <td colSpan={5}>
+                  <td colSpan={6}>
                     <EditUserRow
                       user={u}
                       onCancel={() => setEditingID(null)}
@@ -270,6 +435,14 @@ export function UsersPage() {
                 </tr>
               ) : (
                 <tr key={u.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selectedIDs.has(u.id)}
+                      onChange={() => toggleSelected(u.id)}
+                      aria-label={`Select ${displayName(u)}`}
+                    />
+                  </td>
                   <td>
                     <Link to={`/admin/users/${u.id}`}>{displayName(u)}</Link>
                     <p className="meta-text">{u.email}</p>
@@ -294,6 +467,19 @@ export function UsersPage() {
             )}
           </tbody>
         </table>
+      )}
+      {data && (
+        <div className="pagination-controls">
+          <button className="btn" type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+            Previous
+          </button>
+          <span className="meta-text">
+            Page {data.pageInfo.page} of {Math.max(data.pageInfo.pages, 1)} ({data.pageInfo.results} total)
+          </span>
+          <button className="btn" type="button" disabled={page + 1 >= data.pageInfo.pages} onClick={() => setPage((p) => p + 1)}>
+            Next
+          </button>
+        </div>
       )}
     </div>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiDelete, apiGet, apiPost, ApiError } from '../api/client'
 import { TMDB_POSTER_BASE } from '../api/tmdb'
-import type { BlocklistEntry, MovieDetail, SearchResponse, SearchResult, TVShowDetail, User } from '../api/types'
+import type { BlocklistEntry, MovieDetail, SearchResponse, SearchResult, TVShowDetail, User, UsersResult } from '../api/types'
 import { useApiGet } from '../hooks/useApiGet'
 
 function entryTitle(entry: BlocklistEntry): string {
@@ -22,7 +22,9 @@ function resultTitle(result: SearchResult): string {
  * a poster only shows for entries blocked from a search result in this same session. */
 export function BlocklistPage() {
   const { loading, error, data } = useApiGet<BlocklistEntry[]>('/blocklist')
-  const usersState = useApiGet<User[]>('/user')
+  // #166 changed GET /user's response to the paginated {pageInfo, results} shape; no `take`
+  // here, so the backend still returns every matching row unbounded (take=0 means no limit).
+  const usersState = useApiGet<UsersResult>('/user')
   const [entries, setEntries] = useState<BlocklistEntry[]>([])
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
@@ -32,7 +34,7 @@ export function BlocklistPage() {
   // resolved to a display name via the same admin-only GET /user this page already has access to
   // (#173). Keyed by id -> User rather than id -> name so a user that hasn't loaded yet just
   // shows nothing instead of "undefined".
-  const usersByID = new Map((usersState.data ?? []).map((u) => [u.id, u]))
+  const usersByID = new Map((usersState.data?.results ?? []).map((u) => [u.id, u]))
   // Each entry carries tmdbId+mediaType but no poster/backdrop -- backfilled with the same
   // per-item TMDB detail fetch #171 (Watchlist posters) already established.
   const [posters, setPosters] = useState<Record<string, MovieDetail | TVShowDetail | null>>({})

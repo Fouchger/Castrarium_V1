@@ -621,7 +621,7 @@ func TestListUsers_ListsEveryAccount(t *testing.T) {
 	owner := createRawUser(t, users, "list-users-owner", int64(auth.PermissionAdmin))
 	other := createRawUser(t, users, "list-users-other", 0)
 
-	list, err := svc.ListUsers(ctx)
+	list, _, err := svc.ListUsers(ctx, db.ListUsersOptions{})
 	if err != nil {
 		t.Fatalf("ListUsers() returned error: %v", err)
 	}
@@ -634,5 +634,58 @@ func TestListUsers_ListsEveryAccount(t *testing.T) {
 	}
 	if !ids[owner.ID] || !ids[other.ID] {
 		t.Errorf("ListUsers() = %+v, want both %d and %d", list, owner.ID, other.ID)
+	}
+}
+
+// TestListUsers_FiltersByQuery pins down #166's q param: a case-insensitive substring match
+// against email or username.
+func TestListUsers_FiltersByQuery(t *testing.T) {
+	users, svc := newUserManagementTestDeps(t)
+	ctx := context.Background()
+
+	createRawUser(t, users, "alice-search-target@example.com", 0)
+	createRawUser(t, users, "bob-other@example.com", 0)
+
+	list, total, err := svc.ListUsers(ctx, db.ListUsersOptions{Query: "ALICE-SEARCH"})
+	if err != nil {
+		t.Fatalf("ListUsers(q) returned error: %v", err)
+	}
+	if total != 1 || len(list) != 1 || list[0].Email != "alice-search-target@example.com" {
+		t.Fatalf("ListUsers(q=ALICE-SEARCH) = %+v (total %d), want exactly alice-search-target@example.com", list, total)
+	}
+}
+
+// TestListUsers_SortsByRoleAndPaginates pins down #166's role sort (owner first, then Admin,
+// then everyone else -- mirroring seerr-team/seerr's own CASE expression, not an alphabetical
+// "Admin"/"Member"/"Owner" compare) and Take/Skip pagination.
+func TestListUsers_SortsByRoleAndPaginates(t *testing.T) {
+	users, svc := newUserManagementTestDeps(t)
+	ctx := context.Background()
+
+	owner := createRawUser(t, users, "role-sort-owner", int64(auth.PermissionAdmin)) // id 1, after TRUNCATE...RESTART IDENTITY
+	member := createRawUser(t, users, "role-sort-member", 0)
+	admin := createRawUser(t, users, "role-sort-admin", int64(auth.PermissionAdmin))
+
+	ascending, total, err := svc.ListUsers(ctx, db.ListUsersOptions{SortBy: "role", Descending: false})
+	if err != nil {
+		t.Fatalf("ListUsers(role) returned error: %v", err)
+	}
+	if total != 3 || len(ascending) != 3 {
+		t.Fatalf("ListUsers(role) = %d users (total %d), want 3", len(ascending), total)
+	}
+	if ascending[0].ID != owner.ID || ascending[1].ID != admin.ID || ascending[2].ID != member.ID {
+		t.Fatalf("ListUsers(role ascending) order = %+v, want owner(%d), admin(%d), member(%d) in that order",
+			ascending, owner.ID, admin.ID, member.ID)
+	}
+
+	page, total, err := svc.ListUsers(ctx, db.ListUsersOptions{SortBy: "role", Descending: false, Take: 1, Skip: 1})
+	if err != nil {
+		t.Fatalf("ListUsers(paginated) returned error: %v", err)
+	}
+	if total != 3 {
+		t.Errorf("ListUsers(paginated).Total = %d, want 3 (the total ignores Take/Skip)", total)
+	}
+	if len(page) != 1 || page[0].ID != admin.ID {
+		t.Fatalf("ListUsers(role, Take=1, Skip=1) = %+v, want just admin(%d)", page, admin.ID)
 	}
 }

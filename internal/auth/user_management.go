@@ -247,10 +247,10 @@ func (s *Service) DeleteUser(ctx context.Context, requesterID, targetID int64) (
 	return target, nil
 }
 
-// ListUsers lists every account, most recently created first -- #94's admin user list.
+// ListUsers lists accounts matching opts (#94's admin user list, #166's filter/sort/pagination).
 // Authorization (PermissionManageUsers) is the HTTP layer's job, same posture as CreateUser.
-func (s *Service) ListUsers(ctx context.Context) ([]*db.User, error) {
-	return s.users.ListUsers(ctx)
+func (s *Service) ListUsers(ctx context.Context, opts db.ListUsersOptions) ([]*db.User, int, error) {
+	return s.users.ListUsers(ctx, opts)
 }
 
 // GetUserByID looks up a single account by id -- for an admin-only endpoint that needs another

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { apiDelete, ApiError } from '../api/client'
-import type { User } from '../api/types'
+import type { User, UsersResult } from '../api/types'
 import { useApiGet } from '../hooks/useApiGet'
 import { EditUserRow } from './UsersPage'
 import { UserProfileView } from './ProfilePage'
@@ -17,12 +17,15 @@ import { UserProfileView } from './ProfilePage'
 export function UserDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { loading, error, data } = useApiGet<User[]>('/user')
+  // #166 changed GET /user's response to the paginated {pageInfo, results} shape; no `take` here,
+  // so the backend still returns every matching row unbounded (take=0 means no limit) -- this
+  // page needs the full list to find its target by id, same as before.
+  const { loading, error, data } = useApiGet<UsersResult>('/user')
   const [editing, setEditing] = useState(false)
   const [override, setOverride] = useState<User | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  const user = override ?? data?.find((u) => String(u.id) === id) ?? null
+  const user = override ?? data?.results.find((u) => String(u.id) === id) ?? null
 
   async function remove() {
     if (!user) return

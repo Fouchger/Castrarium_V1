@@ -325,20 +325,90 @@ func (r *UserRepository) GetByIDs(ctx context.Context, ids []int64) ([]*User, er
 	return users, nil
 }
 
-// ListUsers lists every user, most recently created first -- #94's admin user list. There is no
-// pagination yet; a real gap once the user base is large, same posture #91/#93 already disclosed
-// for ListAllMediaRequests/ListAllIssues.
-func (r *UserRepository) ListUsers(ctx context.Context) ([]*User, error) {
-	const stmt = `
+// ListUsersOptions filters/sorts/paginates ListUsers -- #166, verified against seerr-team/seerr's
+// own GET /user route (commit 62f45d2b, see NOTICE.md).
+type ListUsersOptions struct {
+	// Query, when non-empty, restricts results to users whose email or username contains it
+	// (case-insensitive). Upstream also matches a separate plexUsername/jellyfinUsername column;
+	// Castrarium's User has neither -- one display name (username) regardless of login method.
+	Query string
+	// SortBy is "displayName", "userType", "role", "updatedAt", "createdAt", or anything else
+	// (including empty), which means id -- Castrarium's own original default ordering (#94: most
+	// recently created first, with Descending defaulting true same as ListMediaRequests), not
+	// upstream's own default (id ASC, oldest first) -- a deliberate, disclosed difference so an
+	// existing admin's list doesn't silently reorder itself on upgrade.
+	SortBy string
+	// "role" mirrors upstream's own CASE expression: the owner (id 1) sorts first, an Admin
+	// next, everyone else last -- not a plain alphabetical "Admin"/"Member"/"Owner" compare.
+	Descending bool
+	// Take <= 0 means no limit (every matching row).
+	Take int
+	Skip int
+}
+
+// ListUsers lists users matching opts, alongside the total count of matching rows (before Take/
+// Skip) for pagination -- #166. There is no "requests" sort (upstream's correlated
+// COUNT(MediaRequest) subquery) since no UsersPage.tsx column needs it.
+func (r *UserRepository) ListUsers(ctx context.Context, opts ListUsersOptions) ([]*User, int, error) {
+	var (
+		where []string
+		args  []any
+	)
+	addArg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if opts.Query != "" {
+		p := addArg("%" + strings.ToLower(opts.Query) + "%")
+		where = append(where, "(LOWER(email) LIKE "+p+" OR LOWER(COALESCE(username, '')) LIKE "+p+")")
+	}
+	whereClause := ""
+	if len(where) > 0 {
+		whereClause = " WHERE " + strings.Join(where, " AND ")
+	}
+
+	var total int
+	countStmt := `SELECT count(*) FROM users` + whereClause
+	if err := r.pool.QueryRow(ctx, countStmt, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("counting users: %w", err)
+	}
+
+	// sortColumn is never user input directly interpolated -- SortBy is matched against a fixed
+	// whitelist first, same pattern as ListMediaRequests.
+	sortColumn := "id"
+	switch opts.SortBy {
+	case "displayName":
+		sortColumn = "LOWER(COALESCE(username, email))"
+	case "userType":
+		sortColumn = "user_type"
+	case "role":
+		sortColumn = "(CASE WHEN id = 1 THEN 0 WHEN (permissions & 1) != 0 THEN 1 ELSE 2 END)"
+	case "updatedAt":
+		sortColumn = "updated_at"
+	case "createdAt":
+		sortColumn = "created_at"
+	}
+	direction := "ASC"
+	if opts.Descending {
+		direction = "DESC"
+	}
+
+	stmt := `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
 		       reset_password_token, reset_password_expires_at, created_at, updated_at
-		FROM users
-		ORDER BY id DESC`
+		FROM users` + whereClause +
+		fmt.Sprintf(" ORDER BY %s %s, id %s", sortColumn, direction, direction)
+	if opts.Take > 0 {
+		stmt += " LIMIT " + addArg(opts.Take)
+	}
+	if opts.Skip > 0 {
+		stmt += " OFFSET " + addArg(opts.Skip)
+	}
 
-	rows, err := r.pool.Query(ctx, stmt)
+	rows, err := r.pool.Query(ctx, stmt, args...)
 	if err != nil {
-		return nil, fmt.Errorf("querying users: %w", err)
+		return nil, 0, fmt.Errorf("querying users: %w", err)
 	}
 	defer rows.Close()
 
@@ -346,14 +416,14 @@ func (r *UserRepository) ListUsers(ctx context.Context) ([]*User, error) {
 	for rows.Next() {
 		u, err := scanUser(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		users = append(users, u)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading users: %w", err)
+		return nil, 0, fmt.Errorf("reading users: %w", err)
 	}
-	return users, nil
+	return users, total, nil
 }
 
 // PromoteLocalUserToPlex converts a local-auth account that Plex import (#29) separately matched
