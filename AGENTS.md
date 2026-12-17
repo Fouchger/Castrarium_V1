@@ -223,6 +223,13 @@ short version, binding on every contributor and agent:
 
 - `main` is production only. `dev` is the consolidated development branch. Every piece of work
   happens on its own `feature/<slug>` / `fix/<slug>` / `chore/<slug>` branch cut from `dev`.
+- **Every piece of work happens in its own git worktree, not just its own branch.** Multiple
+  contributors and AI agent sessions routinely work in this repository at the same time; a
+  correctly-named branch alone does not stop one of them from switching the single shared
+  checkout out from under another one mid-work (observed directly, repeatedly). A separate
+  worktree — a genuinely separate working directory for the same repo (`git worktree add`) —
+  does. Work directly in the shared primary checkout only when you are certain nothing else is
+  using it.
 - **Never commit or push directly to `dev` or `main`.** Always branch from `dev`, open a pull
   request back into `dev`, and stop there.
 - **Never merge your own pull request, and never merge anyone else's.** Only the administrator
