@@ -108,7 +108,16 @@ reporting), #48 (watchlist sync), #49 (a real settings subsystem, replacing env-
 
 The project's built-in workflows handle most `Status` transitions automatically:
 
-- **Auto-add to project** — adds the item to the board when it's created in the repo.
+- **Auto-add to project** — adds the item to the board when it's created in the repo. **Confirmed
+  unreliable in practice** (#179 — 37 issues filed via the API in one session never got picked up,
+  had to be added by hand with `gh project item-add`): check Project 8 → Settings → Workflows →
+  "Auto-add to project" is actually turned on if you notice a new issue missing from the board.
+  As a backstop that doesn't depend on that setting,
+  [`.github/workflows/add-to-project.yml`](../.github/workflows/add-to-project.yml) runs on every
+  `issues: opened` event and adds it directly — needs a classic PAT with `repo`+`project` scopes
+  in the `ADD_TO_PROJECT_PAT` repo secret (the administrator's to create; `GITHUB_TOKEN` can't
+  manage a user-owned Projects v2 board). If a new issue still isn't appearing on the board, check
+  this workflow's run in the Actions tab before assuming the native setting is the problem.
 - **Item added to project** → sets `Status: Todo`.
 - **Pull request linked to issue** → sets `Status: In Progress` the moment a PR references the
   issue (see "Linking your PR" below).

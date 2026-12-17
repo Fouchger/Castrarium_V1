@@ -1,0 +1,26 @@
+name: Add new issues to project board
+
+# Belt-and-suspenders fix for a gap found during the Seerr-parity audit (#179): issues filed via
+# the API/CLI were not being picked up by the project's own "Auto-add to project" workflow
+# (Project 8 -> Settings -> Workflows), despite docs/project-board.md documenting that as already
+# configured. Keep that native setting enabled too -- this workflow is a backstop, not a
+# replacement for it.
+#
+# Requires a secret named ADD_TO_PROJECT_PAT: a classic personal access token with `repo` and
+# `project` scopes, created by the project's owner (Fouchger) and added under
+# Settings -> Secrets and variables -> Actions. The default GITHUB_TOKEN cannot manage a
+# user-owned Projects v2 board, so this cannot run on GITHUB_TOKEN alone.
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  add-to-project:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add issue to project
+        uses: actions/add-to-project@v1
+        with:
+          project-url: https://github.com/users/Fouchger/projects/8
+          github-token: ${{ secrets.ADD_TO_PROJECT_PAT }}
