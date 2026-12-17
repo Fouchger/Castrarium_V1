@@ -47,9 +47,11 @@ export function IssueDetailPage() {
   const [draft, setDraft] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // IssueView.media is a plain SearchResult -- no backdropPath -- so the hero image is backfilled
-  // with the same per-item TMDB detail fetch #171 (Watchlist posters) already established.
+  // IssueView.media is a plain SearchResult -- no backdropPath or plexUrl -- so both are
+  // backfilled from the same per-item TMDB detail fetch #171 (Watchlist posters) and #124
+  // (Play on Plex) already established, in one combined request rather than two.
   const [backdropPath, setBackdropPath] = useState<string | undefined>(undefined)
+  const [plexUrl, setPlexUrl] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     setIssue(data)
@@ -64,10 +66,12 @@ export function IssueDetailPage() {
       .then((detail) => {
         if (!cancelled) {
           setBackdropPath(detail.backdropPath)
+          setPlexUrl(detail.plexUrl)
         }
       })
       .catch(() => {
-        /* no hero image if the lookup fails -- not worth surfacing as a page-level error */
+        /* no hero image or deep link if the lookup fails -- not worth surfacing as a
+           page-level error */
       })
     return () => {
       cancelled = true
@@ -142,9 +146,14 @@ export function IssueDetailPage() {
         <span className={issue.status === IssueStatus.Resolved ? 'status-pill status-pill-available' : 'status-pill status-pill-requested'}>
           {issue.status === IssueStatus.Resolved ? 'Resolved' : 'Open'}
         </span>
-        {canManage && (
-          <div className="request-actions">
-            {issue.status === IssueStatus.Open ? (
+        <div className="request-actions">
+          {plexUrl && (
+            <a className="btn plex-play-button" href={plexUrl} target="_blank" rel="noreferrer">
+              ▶ Play on Plex
+            </a>
+          )}
+          {canManage &&
+            (issue.status === IssueStatus.Open ? (
               <button className="btn btn-secondary" disabled={busy} onClick={() => setStatus('resolve')}>
                 Resolve
               </button>
@@ -152,9 +161,8 @@ export function IssueDetailPage() {
               <button className="btn" disabled={busy} onClick={() => setStatus('reopen')}>
                 Reopen
               </button>
-            )}
-          </div>
-        )}
+            ))}
+        </div>
       </div>
       {actionError && <p className="error-text">{actionError}</p>}
 
