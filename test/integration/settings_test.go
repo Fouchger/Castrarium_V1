@@ -4,9 +4,14 @@ package integration
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 )
@@ -79,10 +84,43 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 
 	// Restore defaults so other tests in this suite aren't affected by this one's changes --
 	// this table is a true singleton shared across the whole package. VersionCheck/
-	// BackupRetentionDays must be restored explicitly too (their real defaults aren't
-	// UpdateGeneralSettings' Go zero values) -- #200/#199 each added a field after this restore
-	// call already existed.
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28}); err != nil {
+	// BackupRetentionDays/LocalLogin/PlexLogin/MovieQuotaDays/TVQuotaDays must be restored
+	// explicitly too (their real defaults aren't UpdateGeneralSettings' Go zero values) --
+	// #200/#199/#152/#153 each added a field after this restore call already existed.
+	// LocalLogin/PlexLogin matter most: leaving them at Go's zero value (false) would silently
+	// lock every other test in this package's own POST /auth/local calls out for the rest of
+	// the run.
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
 		t.Fatalf("restoring default settings returned error: %v", err)
+	}
+}
+
+// TestGeneralSettingsHandler_RejectsDisablingBothLoginMethods pins down #152's server-side guard
+// (mirroring upstream's own atLeastOneAuth check): PUT /settings/general must reject a body that
+// would leave both LocalLogin and PlexLogin false, and must not persist it.
+func TestGeneralSettingsHandler_RejectsDisablingBothLoginMethods(t *testing.T) {
+	settings := newGeneralSettingsTestDeps(t)
+	ctx := context.Background()
+
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
+		t.Fatalf("seeding a known-good starting state returned error: %v", err)
+	}
+
+	handler := &api.GeneralSettingsHandler{Settings: settings}
+	body, _ := json.Marshal(db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", LocalLogin: false, PlexLogin: false})
+	req := httptest.NewRequest(http.MethodPut, "/settings/general", strings.NewReader(string(body)))
+	rec := httptest.NewRecorder()
+	handler.Update(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT with both login methods disabled status = %d, want 400", rec.Code)
+	}
+
+	reread, err := settings.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	if !reread.LocalLogin || !reread.PlexLogin {
+		t.Errorf("GetGeneralSettings() after a rejected update = %+v, want the pre-update LocalLogin/PlexLogin preserved", reread)
 	}
 }

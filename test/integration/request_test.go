@@ -65,7 +65,18 @@ type requestTestDeps struct {
 	sonarrGotDelete    bool
 }
 
-func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
+// testQuota is a convenience grouping for newRequestTestDeps' quota argument -- #153 moved the
+// request quota from requests.QuotaConfig (a fixed constructor argument) to GeneralSettings
+// columns read fresh per-call, so this helper now seeds those columns directly instead of
+// passing the values into requests.NewService.
+type testQuota struct {
+	MovieLimit int
+	MovieDays  int
+	TVLimit    int
+	TVDays     int
+}
+
+func newRequestTestDeps(t *testing.T, quota testQuota) (*requests.Service, *requestTestDeps, *httptest.Server, *httptest.Server) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -198,8 +209,16 @@ func newRequestTestDeps(t *testing.T, quota requests.QuotaConfig) (*requests.Ser
 		t.Fatalf("CreateSonarrServer() returned error: %v", err)
 	}
 
+	// #153: seed the quota this test wants directly into general_settings, since
+	// requests.NewService no longer takes a QuotaConfig -- checkQuota reads these columns fresh
+	// on every call instead.
+	if _, err := pool.Exec(ctx, "UPDATE general_settings SET movie_quota_limit = $1, movie_quota_days = $2, tv_quota_limit = $3, tv_quota_days = $4 WHERE id = 1",
+		quota.MovieLimit, quota.MovieDays, quota.TVLimit, quota.TVDays); err != nil {
+		t.Fatalf("seeding request quota settings: %v", err)
+	}
+
 	notifier := notifications.NewManager(deps.notificationAgents, nil)
-	svc := requests.NewService(deps.media, deps.reqs, deps.users, deps.servers, tmdbClient, quota, deps.generalSettings, notifier)
+	svc := requests.NewService(deps.media, deps.reqs, deps.users, deps.servers, tmdbClient, deps.generalSettings, notifier)
 	return svc, deps, radarr, sonarr
 }
 
@@ -222,7 +241,7 @@ func newRequestTestUser(t *testing.T, deps *requestTestDeps, label string, permi
 }
 
 func TestCreateMovieRequest_AutoApprovedSendsToRadarr(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "movie-auto-approve", int64(auth.PermissionRequestMovie|auth.PermissionAutoApproveMovie))
 
 	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
@@ -249,7 +268,7 @@ func TestCreateMovieRequest_AutoApprovedSendsToRadarr(t *testing.T) {
 }
 
 func TestCreateMovieRequest_PendingWithoutAutoApprove(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "movie-pending", int64(auth.PermissionRequestMovie))
 
 	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
@@ -265,7 +284,7 @@ func TestCreateMovieRequest_PendingWithoutAutoApprove(t *testing.T) {
 }
 
 func TestCreateMovieRequest_NoPermissionDenied(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "movie-no-permission", 0)
 
 	_, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42})
@@ -275,7 +294,7 @@ func TestCreateMovieRequest_NoPermissionDenied(t *testing.T) {
 }
 
 func TestCreateMovieRequest_DuplicateRejected(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "movie-duplicate", int64(auth.PermissionRequestMovie))
 
 	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
@@ -287,7 +306,7 @@ func TestCreateMovieRequest_DuplicateRejected(t *testing.T) {
 }
 
 func TestCreateMovieRequest_QuotaExceeded(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{MovieLimit: 1, MovieDays: 7})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{MovieLimit: 1, MovieDays: 7})
 	requester := newRequestTestUser(t, deps, "movie-quota", int64(auth.PermissionRequestMovie))
 
 	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
@@ -299,7 +318,7 @@ func TestCreateMovieRequest_QuotaExceeded(t *testing.T) {
 }
 
 func TestCreateMovieRequest_ManageRequestsBypassesQuota(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{MovieLimit: 1, MovieDays: 7})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{MovieLimit: 1, MovieDays: 7})
 	requester := newRequestTestUser(t, deps, "movie-quota-bypass", int64(auth.PermissionManageRequests))
 
 	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
@@ -311,7 +330,7 @@ func TestCreateMovieRequest_ManageRequestsBypassesQuota(t *testing.T) {
 }
 
 func TestCreateTVRequest_AllSeasonsExcludesSpecialsAndSendsToSonarr(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "tv-all-seasons", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
 
 	req, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
@@ -340,7 +359,7 @@ func TestCreateTVRequest_AllSeasonsExcludesSpecialsAndSendsToSonarr(t *testing.T
 }
 
 func TestCreateTVRequest_EnableSpecialEpisodesSettingIncludesSeasonZero(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "tv-special-episodes", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
 	ctx := context.Background()
 
@@ -349,11 +368,11 @@ func TestCreateTVRequest_EnableSpecialEpisodesSettingIncludesSeasonZero(t *testi
 	// always replaces every column, so omitting either would leave the row on its Go zero value
 	// instead of its real default (migrations 0012/0013), affecting whichever test runs next.
 	// #200/#199 each added a field after this test already existed.
-	if _, err := deps.generalSettings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: true, VersionCheck: true, BackupRetentionDays: 28}); err != nil {
+	if _, err := deps.generalSettings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: true, VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = deps.generalSettings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: false, VersionCheck: true, BackupRetentionDays: 28})
+		_, _ = deps.generalSettings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: false, VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7})
 	})
 
 	req, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
@@ -380,7 +399,7 @@ func TestCreateTVRequest_EnableSpecialEpisodesSettingIncludesSeasonZero(t *testi
 }
 
 func TestCreateTVRequest_NoSeasonsAvailableWhenAlreadyRequested(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "tv-no-seasons", int64(auth.PermissionRequestTV))
 
 	if _, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, Seasons: []int{1}}); err != nil {
@@ -392,7 +411,7 @@ func TestCreateTVRequest_NoSeasonsAvailableWhenAlreadyRequested(t *testing.T) {
 }
 
 func TestApproveRequest_PendingBecomesApprovedAndSentToRadarr(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "approve-requester", int64(auth.PermissionRequestMovie))
 	admin := newRequestTestUser(t, deps, "approve-admin", int64(auth.PermissionManageRequests))
 
@@ -420,7 +439,7 @@ func TestApproveRequest_PendingBecomesApprovedAndSentToRadarr(t *testing.T) {
 }
 
 func TestDeclineRequest_PendingBecomesDeclined(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "decline-requester", int64(auth.PermissionRequestMovie))
 	admin := newRequestTestUser(t, deps, "decline-admin", int64(auth.PermissionManageRequests))
 
@@ -442,7 +461,7 @@ func TestDeclineRequest_PendingBecomesDeclined(t *testing.T) {
 }
 
 func TestApproveRequest_AlreadyDecidedRejected(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "already-decided-requester", int64(auth.PermissionRequestMovie))
 	admin := newRequestTestUser(t, deps, "already-decided-admin", int64(auth.PermissionManageRequests))
 
@@ -463,7 +482,7 @@ func TestApproveRequest_AlreadyDecidedRejected(t *testing.T) {
 // Radarr/Sonarr send fails must stay Pending (and so be retryable with a plain ApproveRequest
 // call) rather than getting stuck in Approved with no way back.
 func TestApproveRequest_FailedSendLeavesRequestPendingForRetry(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "approve-retry-requester", int64(auth.PermissionRequestMovie))
 	admin := newRequestTestUser(t, deps, "approve-retry-admin", int64(auth.PermissionManageRequests))
 
@@ -503,7 +522,7 @@ func TestApproveRequest_FailedSendLeavesRequestPendingForRetry(t *testing.T) {
 // (#49 already proved that pattern for GeneralSettings; this is the same proof for
 // NotificationAgentConfig).
 func TestCreateMovieRequest_NotifiesConfiguredWebhook(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 
 	var gotNotification bool
 	var gotBody map[string]any
@@ -541,7 +560,7 @@ func TestCreateMovieRequest_NotifiesConfiguredWebhook(t *testing.T) {
 // verification criterion: block a title, confirm a request attempt is rejected, unblock,
 // confirm it's requestable again.
 func TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	blocklistSvc := blocklist.NewService(deps.blocklist, deps.media)
 	ctx := context.Background()
 
@@ -566,7 +585,7 @@ func TestCreateMovieRequest_BlocklistedTitleRejectedThenAllowedAfterUnblock(t *t
 }
 
 func TestListRequests_ReturnsEveryRequestOrScopedToOneUser(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requesterA := newRequestTestUser(t, deps, "list-all-a", int64(auth.PermissionRequestMovie))
 	requesterB := newRequestTestUser(t, deps, "list-all-b", int64(auth.PermissionRequestMovie))
@@ -598,7 +617,7 @@ func TestListRequests_ReturnsEveryRequestOrScopedToOneUser(t *testing.T) {
 }
 
 func TestListRequests_FiltersByMediaTypeAndStatus(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	// Deliberately no PermissionManageRequests/AutoApprove -- the movie request must land as
 	// Pending (not auto-approved) so DeclineRequest below has something to actually decide.
@@ -635,7 +654,7 @@ func TestListRequests_FiltersByMediaTypeAndStatus(t *testing.T) {
 }
 
 func TestListRequests_SortsAndPaginates(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "list-sort-page", int64(auth.PermissionRequestMovie))
 
@@ -671,7 +690,7 @@ func TestListRequests_SortsAndPaginates(t *testing.T) {
 }
 
 func TestViewRequests_EnrichesMediaAndUsers(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "view-requests-movie", int64(auth.PermissionRequestMovie))
 	approver := newRequestTestUser(t, deps, "view-requests-approver", int64(auth.PermissionManageRequests))
@@ -708,7 +727,7 @@ func TestViewRequests_EnrichesMediaAndUsers(t *testing.T) {
 }
 
 func TestViewRequests_DedupesRepeatedTMDBLookups(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "view-requests-tv", int64(auth.PermissionRequestTV))
 
@@ -739,7 +758,7 @@ func TestViewRequests_DedupesRepeatedTMDBLookups(t *testing.T) {
 }
 
 func TestDeleteRequest_RemovesRow(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "delete-request", int64(auth.PermissionRequestMovie))
 
@@ -757,14 +776,14 @@ func TestDeleteRequest_RemovesRow(t *testing.T) {
 }
 
 func TestDeleteRequest_NotFound(t *testing.T) {
-	svc, _, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, _, _, _ := newRequestTestDeps(t, testQuota{})
 	if err := svc.DeleteRequest(context.Background(), 999999999); !errors.Is(err, db.ErrMediaRequestNotFound) {
 		t.Fatalf("DeleteRequest() for a nonexistent id = %v, want db.ErrMediaRequestNotFound", err)
 	}
 }
 
 func TestViewRequests_SurvivesOneBadTMDBLookup(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "view-requests-bad-tmdb", int64(auth.PermissionRequestMovie))
 
@@ -801,7 +820,7 @@ func TestViewRequests_SurvivesOneBadTMDBLookup(t *testing.T) {
 }
 
 func TestViewRequests_ResolvesProfileName(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "profile-name", int64(auth.PermissionRequestMovie))
 
@@ -827,7 +846,7 @@ func TestViewRequests_ResolvesProfileName(t *testing.T) {
 }
 
 func TestRemoveFromService_RemovesMovieAndSeriesFromRadarrSonarr(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "remove-service", int64(auth.PermissionRequestMovie|auth.PermissionRequestTV))
 
@@ -857,7 +876,7 @@ func TestRemoveFromService_RemovesMovieAndSeriesFromRadarrSonarr(t *testing.T) {
 }
 
 func TestRemoveFromService_NoServiceRecordWhenNeverAdded(t *testing.T) {
-	svc, deps, _, _ := newRequestTestDeps(t, requests.QuotaConfig{})
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	ctx := context.Background()
 	requester := newRequestTestUser(t, deps, "remove-never-added", int64(auth.PermissionRequestMovie))
 

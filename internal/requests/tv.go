@@ -83,7 +83,7 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 		return nil, ErrNoSeasonsAvailable
 	}
 
-	if err := s.checkQuota(ctx, requester.ID, requester.Permissions, db.MediaTypeTV, s.quota.TVLimit, s.quota.TVDays); err != nil {
+	if err := s.checkQuota(ctx, requester.ID, requester.Permissions, db.MediaTypeTV); err != nil {
 		return nil, err
 	}
 

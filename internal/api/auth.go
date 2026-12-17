@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/db"
 )
 
 // sessionCookieName is the cookie carrying the session id. No other data is stored client-side.
@@ -23,6 +24,11 @@ type AuthHandler struct {
 	PlexLogin      auth.PlexLoginConfig
 	JellyfinServer auth.JellyfinServerConfig
 	JellyfinLogin  auth.JellyfinLoginConfig
+	// Settings (#152) backs the LocalLogin/PlexLogin gates and the live NewSSOLogin override on
+	// PlexLogin/JellyfinLogin.AutoCreateAccounts below -- read fresh on every call, not baked
+	// into the PlexLogin/JellyfinLogin fields above at startup, so an admin's change here takes
+	// effect without a restart.
+	Settings *db.GeneralSettingsRepository
 }
 
 type loginRequest struct {
@@ -48,6 +54,18 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	// #152: gated here, not in auth.Service.Login, so the setting read stays an HTTP-layer
+	// concern like every other GeneralSettings-driven check this package already does.
+	settings, err := h.Settings.GetGeneralSettings(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if !settings.LocalLogin {
+		writeJSONError(w, http.StatusForbidden, "local sign-in is disabled")
 		return
 	}
 
@@ -122,7 +140,19 @@ func (h *AuthHandler) LoginPlex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, sessionID, err := h.Auth.LoginWithPlex(r.Context(), req.AuthToken, h.PlexLogin)
+	settings, err := h.Settings.GetGeneralSettings(r.Context())
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if !settings.PlexLogin {
+		writeJSONError(w, http.StatusForbidden, "plex sign-in is disabled")
+		return
+	}
+	plexLogin := h.PlexLogin
+	plexLogin.AutoCreateAccounts = settings.NewSSOLogin
+
+	user, sessionID, err := h.Auth.LoginWithPlex(r.Context(), req.AuthToken, plexLogin)
 	if errors.Is(err, auth.ErrPlexAccessDenied) {
 		writeJSONError(w, http.StatusForbidden, "plex account does not have access to this server")
 		return

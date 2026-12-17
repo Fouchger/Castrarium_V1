@@ -38,6 +38,16 @@ func (h *GeneralSettingsHandler) Update(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// #152: mirrors upstream's own atLeastOneAuth check -- never let an admin save a state with
+	// every sign-in method disabled at once. Jellyfin's own login path is independent of both
+	// these flags (see GeneralSettings' own doc comment), so this is stricter than strictly
+	// necessary for an instance that's moved entirely to Jellyfin -- a deliberate, disclosed
+	// simplification matching upstream's own single-media-server-type posture, not a bug.
+	if !settings.LocalLogin && !settings.PlexLogin {
+		writeJSONError(w, http.StatusBadRequest, "at least one of local or Plex sign-in must stay enabled")
+		return
+	}
+
 	updated, err := h.Settings.UpdateGeneralSettings(r.Context(), settings)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")

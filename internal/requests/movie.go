@@ -30,7 +30,7 @@ func (s *Service) CreateMovieRequest(ctx context.Context, requester *db.User, in
 	if !canRequestMovie(requester.Permissions, in.Is4K) {
 		return nil, ErrPermissionDenied
 	}
-	if err := s.checkQuota(ctx, requester.ID, requester.Permissions, db.MediaTypeMovie, s.quota.MovieLimit, s.quota.MovieDays); err != nil {
+	if err := s.checkQuota(ctx, requester.ID, requester.Permissions, db.MediaTypeMovie); err != nil {
 		return nil, err
 	}
 

@@ -17,11 +17,11 @@ func TestStatusHandler_Get_VersionCheckDisabled(t *testing.T) {
 	settings := newGeneralSettingsTestDeps(t)
 	ctx := context.Background()
 
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: false, BackupRetentionDays: 28}); err != nil {
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: false, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = settings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28})
+		_, _ = settings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7})
 	})
 
 	githubCalled := false
@@ -59,11 +59,11 @@ func TestStatusHandler_Get_VersionCheckEnabled(t *testing.T) {
 	settings := newGeneralSettingsTestDeps(t)
 	ctx := context.Background()
 
-	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28}); err != nil {
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7}); err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = settings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28})
+		_, _ = settings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7})
 	})
 
 	fakeGitHub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

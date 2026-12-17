@@ -94,8 +94,10 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
 		PlexLogin: auth.PlexLoginConfig{
-			MachineID:          cfg.PlexMachineID,
-			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
+			MachineID: cfg.PlexMachineID,
+			// AutoCreateAccounts here is only the error-path fallback LoginJellyfin's own doc
+			// comment describes -- #152 moved the real, live value to GeneralSettings.NewSSOLogin,
+			// read fresh on every call in internal/api/auth.go/jellyfin.go.
 			DefaultPermissions: cfg.DefaultSSOPermissions,
 		},
 		JellyfinServer: auth.JellyfinServerConfig{
@@ -106,9 +108,9 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 			IsEmby:   cfg.JellyfinIsEmby,
 		},
 		JellyfinLogin: auth.JellyfinLoginConfig{
-			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
 			DefaultPermissions: cfg.DefaultSSOPermissions,
 		},
+		Settings: generalSettings,
 	}
 
 	tmdbClient := metadata.NewTMDBClient(cfg.TMDBAPIKey)
@@ -330,10 +332,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
-	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, requests.QuotaConfig{
-		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
-		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
-	}, generalSettings, notificationManager)
+	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, generalSettings, notificationManager)
 	requestHandler := &api.RequestHandler{Requests: requestService}
 	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
 	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))
