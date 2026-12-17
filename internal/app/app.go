@@ -265,6 +265,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
 	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
 	mux.HandleFunc("DELETE /request/{id}", manageRequests(requestHandler.Delete))
+	mux.HandleFunc("DELETE /request/{id}/service", manageRequests(requestHandler.RemoveFromService))
 
 	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
 	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}

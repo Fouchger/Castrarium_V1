@@ -32,6 +32,10 @@ type RequestView struct {
 	Media       metadata.SearchResult `json:"media"`
 	RequestedBy UserSummary           `json:"requestedBy"`
 	ModifiedBy  *UserSummary          `json:"modifiedBy,omitempty"`
+	// ProfileName is the human-readable quality profile name resolved from the request's
+	// configured Radarr/Sonarr server (#164) -- empty if the request has no ServerID/ProfileID
+	// yet (still Pending, no server resolved), or if that server is unreachable right now.
+	ProfileName string `json:"profileName,omitempty"`
 }
 
 // ViewRequests enriches reqs for #91's list UI: one TMDB call per unique underlying title (not
@@ -48,6 +52,9 @@ func (s *Service) ViewRequests(ctx context.Context, reqs []*db.MediaRequest) ([]
 		tmdbID    int64
 	}
 	mediaCache := map[mediaKey]metadata.SearchResult{}
+	// profileCache is keyed by (mediaType, serverID) -- one GetQualityProfiles call per unique
+	// server across the whole list, not per request, same dedup reasoning as mediaCache above.
+	profileCache := map[profileKey]map[int64]string{}
 
 	views := make([]*RequestView, 0, len(reqs))
 	for _, req := range reqs {
@@ -84,9 +91,52 @@ func (s *Service) ViewRequests(ctx context.Context, reqs []*db.MediaRequest) ([]
 				view.ModifiedBy = &modifier
 			}
 		}
+		if req.ServerID != nil && req.ProfileID != nil {
+			view.ProfileName = s.profileName(ctx, profileCache, profileKey{mediaType: req.MediaType, serverID: *req.ServerID}, req, *req.ProfileID)
+		}
 		views = append(views, view)
 	}
 	return views, nil
+}
+
+// profileKey identifies one Radarr/Sonarr server's quality-profile list within ViewRequests'
+// per-call profileCache (#164) -- mediaType decides whether serverID refers to a Radarr or
+// Sonarr server row, since the two id spaces are independent.
+type profileKey struct {
+	mediaType db.MediaType
+	serverID  int64
+}
+
+// profileName resolves profileID to its human-readable name on req's configured server,
+// fetching and caching that server's whole profile list (keyed by key) the first time any
+// request in this ViewRequests call needs it. A server that's unreachable, or a profile id that
+// no longer exists on it (deleted after the request was made), just means an empty name --
+// never an error that would take the rest of the list down with it, same resilience posture as
+// the TMDB lookup above.
+func (s *Service) profileName(ctx context.Context, cache map[profileKey]map[int64]string, key profileKey, req *db.MediaRequest, profileID int64) string {
+	profiles, ok := cache[key]
+	if !ok {
+		profiles = map[int64]string{}
+		if req.MediaType == db.MediaTypeMovie {
+			if server, err := s.servers.GetRadarrServerByID(ctx, key.serverID); err == nil {
+				if list, err := radarrClientFor(server).GetQualityProfiles(ctx); err == nil {
+					for _, p := range list {
+						profiles[p.ID] = p.Name
+					}
+				}
+			}
+		} else {
+			if server, err := s.servers.GetSonarrServerByID(ctx, key.serverID); err == nil {
+				if list, err := sonarrClientFor(server).GetQualityProfiles(ctx); err == nil {
+					for _, p := range list {
+						profiles[p.ID] = p.Name
+					}
+				}
+			}
+		}
+		cache[key] = profiles
+	}
+	return profiles[profileID]
 }
 
 func (s *Service) loadRequestUsers(ctx context.Context, reqs []*db.MediaRequest) (map[int64]UserSummary, error) {

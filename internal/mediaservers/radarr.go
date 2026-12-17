@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // RadarrQualityProfile is one quality profile configured on a Radarr instance.
@@ -169,4 +170,20 @@ func (c *RadarrClient) AddMovie(ctx context.Context, opts AddMovieOptions) (*Rad
 		return nil, fmt.Errorf("decoding radarr add-movie response: %w", err)
 	}
 	return &movie, nil
+}
+
+// DeleteMovie removes radarrMovieID from Radarr's own library -- #164's "Remove from Radarr"
+// action. deleteFiles controls whether the movie's downloaded files are deleted along with the
+// library entry (false just un-tracks it, matching Radarr's own default). Not a port -- this
+// method's shape (the DELETE endpoint + its deleteFiles/addImportExclusion query params) is
+// written directly against Radarr's own public v3 API docs, not read from or transliterated
+// against upstream Seerr's own equivalent implementation this session (see this file's own
+// NOTICE.md entry for what was actually verified against Seerr's source vs. not).
+// DELETE /api/v3/movie/{id}?deleteFiles=&addImportExclusion=false.
+func (c *RadarrClient) DeleteMovie(ctx context.Context, radarrMovieID int64, deleteFiles bool) error {
+	path := fmt.Sprintf("/api/v3/movie/%d?%s", radarrMovieID, url.Values{
+		"deleteFiles":        {strconv.FormatBool(deleteFiles)},
+		"addImportExclusion": {"false"},
+	}.Encode())
+	return c.httpClient.delete(ctx, c.baseURL, path, c.apiKey)
 }

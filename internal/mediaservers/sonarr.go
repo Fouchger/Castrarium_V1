@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // SonarrQualityProfile is one quality profile configured on a Sonarr instance.
@@ -215,6 +216,19 @@ func (c *SonarrClient) AddSeries(ctx context.Context, opts AddSeriesOptions) (*S
 		return nil, fmt.Errorf("decoding sonarr add-series response: %w", err)
 	}
 	return &series, nil
+}
+
+// DeleteSeries removes sonarrSeriesID from Sonarr's own library -- #164's "Remove from Sonarr"
+// action. deleteFiles controls whether the series' downloaded files are deleted along with the
+// library entry (false just un-tracks it, matching Sonarr's own default). Not a port -- same
+// posture as RadarrClient.DeleteMovie: written directly against Sonarr's own public v3 API
+// docs, not read from or transliterated against upstream Seerr's own equivalent this session.
+// DELETE /api/v3/series/{id}?deleteFiles=.
+func (c *SonarrClient) DeleteSeries(ctx context.Context, sonarrSeriesID int64, deleteFiles bool) error {
+	path := fmt.Sprintf("/api/v3/series/%d?%s", sonarrSeriesID, url.Values{
+		"deleteFiles": {strconv.FormatBool(deleteFiles)},
+	}.Encode())
+	return c.httpClient.delete(ctx, c.baseURL, path, c.apiKey)
 }
 
 // buildSeasonList matches upstream's buildSeasonList: mark every season in wantSeasons as

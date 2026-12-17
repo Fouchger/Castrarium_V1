@@ -227,6 +227,10 @@ export interface RequestView {
   media: SearchResult
   requestedBy: UserSummary
   modifiedBy?: UserSummary
+  // profileName (#164) is the quality profile's human-readable name, resolved live from the
+  // request's configured Radarr/Sonarr server -- absent if no server/profile is resolved yet,
+  // or if that server is unreachable right now.
+  profileName?: string
 }
 
 // GET /request's response shape (#161/#162/#163): internal/api.RequestsResult, mirroring
