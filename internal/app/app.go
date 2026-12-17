@@ -20,6 +20,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
 	"github.com/Fouchger/Castrarium/internal/issues"
+	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/media"
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
 	"github.com/Fouchger/Castrarium/internal/metadata"
@@ -32,11 +33,12 @@ import (
 
 // App holds every long-lived dependency Castrarium needs, so Close can release them cleanly.
 type App struct {
-	Config config.Config
-	DB     *pgxpool.Pool
-	Redis  *redis.Client
-	Server *http.Server
-	logger *slog.Logger
+	Config    config.Config
+	DB        *pgxpool.Pool
+	Redis     *redis.Client
+	Server    *http.Server
+	Scheduler *jobs.Scheduler
+	logger    *slog.Logger
 }
 
 // New loads config, connects to Postgres and Redis, runs migrations, and builds the HTTP server.
@@ -62,6 +64,13 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 		pool.Close()
 		return nil, fmt.Errorf("connecting to redis: %w", err)
 	}
+
+	// Mirrors every log record from here on into Redis (#133's Logs settings tab), in addition
+	// to stdout -- reassigning logger means every dependency built below (and App.logger itself)
+	// picks this up automatically. Bootstrap logging before this point (config/Postgres/Redis
+	// connection) can't flow through it -- the Logs tab itself needs Redis to already be up.
+	logStore := cache.NewLogStore(redisClient, 1000)
+	logger = slog.New(cache.NewLogHandler(logger.Handler(), logStore))
 
 	emailSender := newEmailSender(cfg, logger)
 
@@ -217,6 +226,24 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	networkSettingsHandler := &api.NetworkSettingsHandler{HTTPAddr: cfg.HTTPAddr, AppURL: cfg.AppURL}
 	mux.HandleFunc("GET /settings/network", manageSettings(networkSettingsHandler.Get))
 
+	// #133: no job is registered yet -- see its tracking issue for why (no existing periodic
+	// business process to hook into today). Start is still called so this is real, running
+	// infrastructure from boot, not a scheduler that merely exists in memory unstarted.
+	jobScheduler := jobs.NewScheduler(db.NewScheduledJobRepository(pool), logger)
+	jobScheduler.Start()
+	jobsSettingsHandler := &api.JobsSettingsHandler{Scheduler: jobScheduler}
+	mux.HandleFunc("GET /settings/jobs", manageSettings(jobsSettingsHandler.List))
+	mux.HandleFunc("POST /settings/jobs/{id}/run", manageSettings(jobsSettingsHandler.Run))
+	mux.HandleFunc("POST /settings/jobs/{id}/cancel", manageSettings(jobsSettingsHandler.Cancel))
+	mux.HandleFunc("POST /settings/jobs/{id}/schedule", manageSettings(jobsSettingsHandler.Reschedule))
+
+	logsSettingsHandler := &api.LogsSettingsHandler{Logs: logStore}
+	mux.HandleFunc("GET /settings/logs", manageSettings(logsSettingsHandler.Get))
+
+	cacheSettingsHandler := &api.CacheSettingsHandler{Redis: redisClient}
+	mux.HandleFunc("GET /settings/cache", manageSettings(cacheSettingsHandler.Get))
+	mux.HandleFunc("POST /settings/cache/{id}/flush", manageSettings(cacheSettingsHandler.Flush))
+
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
 	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, requests.QuotaConfig{
@@ -253,11 +280,12 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 
 	return &App{
-		Config: cfg,
-		DB:     pool,
-		Redis:  redisClient,
-		Server: srv,
-		logger: logger,
+		Config:    cfg,
+		DB:        pool,
+		Redis:     redisClient,
+		Server:    srv,
+		Scheduler: jobScheduler,
+		logger:    logger,
 	}, nil
 }
 
@@ -276,9 +304,17 @@ func newEmailSender(cfg config.Config, logger *slog.Logger) notifications.EmailS
 	})
 }
 
+// Logger returns the logger New built -- mirroring records into the Logs settings tab's ring
+// buffer (#133), unlike whatever *slog.Logger the caller originally passed in. cmd/castrarium
+// should log through this one for everything after New returns, not its own original logger
+// variable, or its own log lines (e.g. "listening", "shutting down") would silently never reach
+// the Logs tab.
+func (a *App) Logger() *slog.Logger { return a.logger }
+
 // Close releases the database and cache connections. The HTTP server is shut down separately
 // (see server.Shutdown) so callers can drain in-flight requests first.
 func (a *App) Close() {
+	a.Scheduler.Stop()
 	a.DB.Close()
 	if err := a.Redis.Close(); err != nil {
 		a.logger.Error("closing redis client", "error", err)

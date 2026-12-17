@@ -33,6 +33,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer a.Close()
+	// From here on, log through the one app.New actually built (mirrors into the Logs settings
+	// tab's ring buffer, #133) -- not the original logger variable above, which never reaches it.
+	logger = a.Logger()
 
 	go func() {
 		logger.Info("listening", "addr", a.Config.HTTPAddr)
