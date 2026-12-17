@@ -268,3 +268,147 @@ func TestClient_Search_RequiresLoginFirst(t *testing.T) {
 func renderFixture(tmpl, url string) string {
 	return strings.ReplaceAll(tmpl, "%s", url)
 }
+
+// crossRefYAML mirrors the real pattern found translating 1337x.yml (#239/#246): "title" isn't
+// extracted directly, it's built from two other fields (title_optional, a value-only-present-
+// sometimes helper field; title_default, always present) via a Text template with a fallback, and
+// then has its own filter chain applied on top of whichever one won.
+const crossRefYAML = `
+id: crossref
+name: Cross-Reference Test
+description: a test site for cross-referencing Text fields
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /search
+  rows:
+    selector: "tr.torrent"
+  fields:
+    title_optional:
+      selector: "td.name a.full-title"
+      optional: true
+    title_default:
+      selector: "td.name a.short-title"
+    title:
+      text: "{{ if .Result.title_optional }}{{ .Result.title_optional }}{{ else }}{{ .Result.title_default }}{{ end }}"
+      filters:
+        - name: replace
+          args: ["_", " "]
+`
+
+const crossRefResponseHTML = `
+<html><body><table>
+<tr class="torrent">
+  <td class="name">
+    <a class="short-title" href="/d/1">Short_Title_1</a>
+  </td>
+</tr>
+<tr class="torrent">
+  <td class="name">
+    <a class="short-title" href="/d/2">Short_Title_2</a>
+    <a class="full-title" href="/d/2">Full_Title_Two_Unabridged</a>
+  </td>
+</tr>
+</table></body></html>
+`
+
+func TestClient_Search_CrossReferencingTextField(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(crossRefResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(crossRefYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	results, err := client.Search(context.Background(), Query{Keywords: "x"})
+	if err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("Search() returned %d results, want 2", len(results))
+	}
+	// Row 1 has no title_optional, so title falls back to title_default.
+	if results[0].Title != "Short Title 1" {
+		t.Errorf("results[0].Title = %q, want %q", results[0].Title, "Short Title 1")
+	}
+	// Row 2 has title_optional, which wins over title_default.
+	if results[1].Title != "Full Title Two Unabridged" {
+		t.Errorf("results[1].Title = %q, want %q", results[1].Title, "Full Title Two Unabridged")
+	}
+}
+
+const andMatchYAML = `
+id: andmatchtest
+name: Andmatch Test
+description: a test site with no server-side search, filtered client-side
+language: en-US
+type: public
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /browse
+  rows:
+    selector: "tr.torrent"
+    filters:
+      - name: andmatch
+  fields:
+    title:
+      selector: "td.name"
+`
+
+const andMatchResponseHTML = `
+<html><body><table>
+<tr class="torrent"><td class="name">Ubuntu Linux 24.04 Desktop</td></tr>
+<tr class="torrent"><td class="name">Debian Linux 12 Server</td></tr>
+<tr class="torrent"><td class="name">Fedora Workstation 40</td></tr>
+</table></body></html>
+`
+
+func TestClient_Search_AndMatchFiltersRowsByKeyword(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The server ignores the query entirely -- it always returns the same unfiltered listing,
+		// exactly the real-world case andmatch exists for.
+		w.Write([]byte(andMatchResponseHTML))
+	}))
+	defer srv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(andMatchYAML, srv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	results, err := client.Search(context.Background(), Query{Keywords: "linux"})
+	if err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("Search() with keywords=\"linux\" returned %d results, want 2 (Ubuntu + Debian, not Fedora)", len(results))
+	}
+
+	all, err := client.Search(context.Background(), Query{Keywords: ""})
+	if err != nil {
+		t.Fatalf("Search() with no keywords returned error: %v", err)
+	}
+	if len(all) != 3 {
+		t.Fatalf("Search() with no keywords returned %d results, want 3 (no filtering applied)", len(all))
+	}
+}
