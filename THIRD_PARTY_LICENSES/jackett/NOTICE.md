@@ -2,36 +2,42 @@
 
 - **Upstream:** https://github.com/Jackett/Jackett
 - **License:** GNU General Public License v2.0 (GPL-2.0) — the plain version-2 text, as published
-  in upstream's own `LICENSE` file. No "or (at your option) any later version" grant was found
-  anywhere in that repository: not in the `LICENSE` file itself (only the FSF's own standard
-  template text at the bottom, which is generic instructional boilerplate included in every copy
-  of the GPL-2.0 license, not a statement Jackett customized to its own project), not in the
-  README's "License and Credits" section, and not in any per-file header (Jackett's own source
-  files carry no license header at all).
+  in upstream's own `LICENSE` file. No "or (at your option) any later version" grant is stated in
+  any per-file header in that repository (checked a sampled source file,
+  `src/Jackett.Common/IndexerException.cs` — no header at all) or in the README.
 - **Copyright:** The Jackett project contributors.
 
 ## How Castrarium uses this project
 
-**Castrarium does not use, copy, modify, link against, or redistribute any Jackett source code,
-binary, or data.** Jackett surfaced during #184's licensing review of Prowlarr's bundled indexer
-definitions catalog: that catalog turned out not to live in Prowlarr's own repository at all, but
-to be synced from Jackett (confirmed by reading `Prowlarr/Indexers`' own README and sync tooling).
-Having traced the provenance chain that far, Jackett itself was reviewed on its own terms as part
-of the same investigation.
+Castrarium ports Jackett's per-site indexer definitions (login flow, search parameters, category
+mappings, response-parsing rules) into its own originally-structured Go-based indexer definition
+format, under Castrarium's own GPL-3.0 license.
 
-**Why it isn't used:** Jackett is licensed GPL-2.0 only, not GPL-2.0-or-later. GPL-2.0-only code is
-not license-compatible for inclusion into Castrarium's GPL-3.0 codebase as a combined/derivative
-work, under the FSF's own GPL version-compatibility rules — GPL-3.0 can incorporate GPL-2.0-**or-
-later** code (see qBittorrent's own entry in this directory for an example), but not GPL-2.0-
-**only** code, absent separate permission from the copyright holders. Nothing found during this
-review establishes that permission. This is documented in full, with the complete evidence trail,
-in [`/docs/adr/0002-indexer-definitions-catalog-not-ported.md`](../../docs/adr/0002-indexer-definitions-catalog-not-ported.md)
-and summarized in [`../prowlarr/NOTICE.md`](../prowlarr/NOTICE.md).
+**Basis for doing so under GPL-3.0:** GPL-2.0 §9 provides that "if the Program does not specify a
+version number of this License, you may choose any version ever published by the Free Software
+Foundation." Jackett's own files carry no per-file version notice, so Castrarium relies on that
+fallback to treat Jackett's code as available under any GPL version, including GPL-3.0. This is a
+disclosed interpretation Castrarium's administrator chose to rely on after reviewing the
+ambiguity — not an uncontested reading, and not one Jackett's own maintainers have confirmed (a
+community member asked them to state the license explicitly in
+[`Prowlarr/Indexers#1087`](https://github.com/Prowlarr/Indexers/issues/1087) and never received an
+answer). Full reasoning:
+[`/docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md`](../../docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md)
+(supersedes [ADR 0002](../../docs/adr/0002-indexer-definitions-catalog-not-ported.md), which
+originally declined to port this catalog on the more conservative reading).
 
-Because no Jackett source, binary, or data is incorporated into Castrarium, none of Jackett's
-license obligations attach to Castrarium's own code. This entry exists purely as an honest record
-of a project Castrarium reviewed and chose not to reuse, so the question isn't silently
-re-litigated by a future contributor unaware of the finding above. Castrarium does not run Jackett
-(or Prowlarr) as an external dependency either — indexer support is built as Castrarium's own
-originally-authored Torznab/Newznab protocol clients and manual add-by-URL, not by depending on
-either project at runtime.
+## Files containing ported/adapted Jackett definitions
+
+Given the scale (~589 upstream files), provenance is tracked **per translation batch** rather than
+per individual site, per #184's own acceptance criteria allowing this grouping when per-file
+entries would be impractical. Each batch's entry below must record: the Castrarium files it
+produced, the exact Jackett commit(s) each definition in the batch was read from, the nature of
+the translation (format/engine change, not an algorithmic rewrite of the scraping logic itself),
+and who reviewed it.
+
+| Batch | Castrarium files | Jackett source @ revision | Nature of reuse | Modifications | Reviewer |
+|---|---|---|---|---|---|
+| _none yet_ | | | | | |
+
+Currently: no definitions ported yet — the engine this format needs is built first, then batches
+land behind it.

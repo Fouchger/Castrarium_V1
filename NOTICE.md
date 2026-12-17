@@ -18,6 +18,7 @@ unmodified Docker image) live in [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/
 | Indexer management | [Prowlarr](https://github.com/Prowlarr/Prowlarr) | GPL-3.0 | [THIRD_PARTY_LICENSES/prowlarr](THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) |
 | Subtitles | [Bazarr](https://github.com/morpheus65535/bazarr) | GPL-3.0 | [THIRD_PARTY_LICENSES/bazarr](THIRD_PARTY_LICENSES/bazarr/NOTICE.md) |
 | Media requests | [Overseerr](https://github.com/sct/overseerr) / [Jellyseerr](https://github.com/Fallenbagel/jellyseerr) / [Seerr](https://github.com/seerr-team/seerr) | MIT | [THIRD_PARTY_LICENSES/seerr](THIRD_PARTY_LICENSES/seerr/NOTICE.md) |
+| Indexer definitions (per-site scraping rules) | [Jackett](https://github.com/Jackett/Jackett) | GPL-2.0, ported under its §9 version fallback — see [`jackett/NOTICE.md`](THIRD_PARTY_LICENSES/jackett/NOTICE.md) for the full basis | [THIRD_PARTY_LICENSES/jackett](THIRD_PARTY_LICENSES/jackett/NOTICE.md) |
 
 ## Applications Castrarium integrates with but does not modify
 
@@ -29,15 +30,6 @@ publish for third-party clients:
 |---|---|---|
 | [qBittorrent](https://github.com/qbittorrent/qBittorrent) | GPL-2.0-or-later (source) / GPL-3.0-or-later (binary distribution) | [THIRD_PARTY_LICENSES/qbittorrent](THIRD_PARTY_LICENSES/qbittorrent/NOTICE.md) |
 | [Gluetun](https://github.com/qdm12/gluetun) | MIT | [THIRD_PARTY_LICENSES/gluetun](THIRD_PARTY_LICENSES/gluetun/NOTICE.md) |
-
-## Projects reviewed and not used
-
-A project Castrarium's attribution process looked at closely enough to reach a real licensing
-decision about, but doesn't draw on or integrate with at all:
-
-| Project | License | Why not | Detail |
-|---|---|---|---|
-| [Jackett](https://github.com/Jackett/Jackett) | GPL-2.0 (version 2 only) | Surfaced as the true origin of Prowlarr's indexer definitions catalog (#184); GPL-2.0-only code isn't compatible for inclusion in Castrarium's GPL-3.0 codebase | [THIRD_PARTY_LICENSES/jackett](THIRD_PARTY_LICENSES/jackett/NOTICE.md) |
 
 ## Infrastructure
 
