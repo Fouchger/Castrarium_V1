@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
+import { FirstRunPage } from './pages/FirstRunPage'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { BlocklistPage } from './pages/BlocklistPage'
 import { BrowsePage } from './pages/BrowsePage'
@@ -24,6 +25,7 @@ export function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/first-run" element={<FirstRunPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
           <Route element={<Layout />}>

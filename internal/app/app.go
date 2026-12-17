@@ -21,6 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
+	"github.com/Fouchger/Castrarium/internal/firstrun"
 	"github.com/Fouchger/Castrarium/internal/issues"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/media"
@@ -227,6 +228,45 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 
 	metadataProvidersHandler := &api.MetadataProvidersHandler{TMDBConfigured: cfg.TMDBAPIKey != ""}
 	mux.HandleFunc("GET /settings/metadata-providers", manageSettings(metadataProvidersHandler.Get))
+
+	// #201: first-run wizard. Each step's Completed check reuses an existing read path rather
+	// than tracking its own state -- it's always accurate even if the underlying config changed
+	// outside the wizard (e.g. an admin adds a Radarr server from the Services tab directly).
+	//
+	// Deliberately NOT registering a "metadata provider" step, despite that issue's own first
+	// draft asking for one -- checked deploy/docker/install.sh and docker-compose.yml directly:
+	// install.sh's guided setup makes a TMDB key mandatory (a required whiptail prompt, no way
+	// to finish setup without one), and the compose file's own
+	// `${CASTRARIUM_TMDB_API_KEY:?set CASTRARIUM_TMDB_API_KEY in .env}` makes the container
+	// refuse to even start without it. In the one real deployment path this app has, cfg.
+	// TMDBAPIKey is never empty by the time anyone reaches a login screen -- a first-run step
+	// checking it could structurally never show as incomplete, pure dead weight repeating what
+	// install.sh already enforces. Media Server Connection is the one step genuinely left to the
+	// in-app wizard, since neither install.sh nor the compose file configures Radarr/Sonarr at
+	// all.
+	firstRunSteps := firstrun.NewRegistry()
+	firstRunSteps.Register(firstrun.Step{
+		ID:          "media-server",
+		Title:       "Media Server Connection",
+		Description: "Connect at least one Radarr or Sonarr instance so approved requests can actually be fulfilled.",
+		Completed: func(ctx context.Context) (bool, error) {
+			radarrs, err := mediaServers.ListRadarrServers(ctx)
+			if err != nil {
+				return false, err
+			}
+			if len(radarrs) > 0 {
+				return true, nil
+			}
+			sonarrs, err := mediaServers.ListSonarrServers(ctx)
+			if err != nil {
+				return false, err
+			}
+			return len(sonarrs) > 0, nil
+		},
+	})
+	firstRunHandler := &api.FirstRunHandler{Steps: firstRunSteps, Settings: generalSettings}
+	mux.HandleFunc("GET /firstrun/status", api.RequireAuth(authService, firstRunHandler.Status))
+	mux.HandleFunc("POST /firstrun/complete", manageSettings(firstRunHandler.Complete))
 
 	plexSettingsHandler := &api.PlexSettingsHandler{Client: plexServerClient}
 	mux.HandleFunc("GET /settings/plex", manageSettings(plexSettingsHandler.Get))
