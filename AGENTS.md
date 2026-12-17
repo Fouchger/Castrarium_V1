@@ -6,8 +6,8 @@ repository. Read this before writing code here.
 ## What Castrarium is
 
 Castrarium is a single Go service that replaces the need to run a separate Radarr, Sonarr,
-Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr and autobrr instance. One binary, one
-database, one UI, covering:
+Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr and autobrr instance. One codebase, one
+module, one database, one UI, covering:
 
 - **Indexer management** (Prowlarr-equivalent) — Torznab/Newznab indexer config, search
   aggregation.
@@ -28,6 +28,24 @@ database, one UI, covering:
 
 Stack: **Go**, **PostgreSQL** (primary datastore), **Redis** (caching, job queues, rate limiting,
 pub/sub for live UI updates).
+
+### One main binary, plus an optional worker process where that genuinely fits better
+
+The default is still one binary (`cmd/castrarium`) serving the API and the web UI, with
+`internal/jobs` handling anything periodic (RSS sweeps, library scans, queue processing) as a
+scheduled task inside that same process — that covers the overwhelming majority of background
+work, and is still where new background work should go by default.
+
+A second, additional binary (`cmd/<name>`) and its own `deploy/docker/docker-compose.yml`
+service — built from this same repository and module, never a separate project — is justified
+only when a component is a genuinely long-lived, stateful connection that wants its own process
+lifecycle: independent restart/backoff, surviving an API-server redeploy without dropping its own
+session. The clearest example is autobrr's IRC announce listener (reserved domain:
+`internal/autobrr/`) — an always-open IRC connection has nothing in common with a periodic sweep,
+and bolting it onto the API binary as a goroutine would mean an API restart silently drops it.
+See [`docs/adr/0004-optional-worker-processes.md`](docs/adr/0004-optional-worker-processes.md) for
+the full reasoning. This is an exception, not a new default: before adding a worker binary for
+anything else, check whether `internal/jobs`'s existing scheduler already covers it.
 
 ## License and attribution — read this before porting any code
 
@@ -182,7 +200,9 @@ canonical license texts.
 ## Repository layout
 
 ```
-cmd/castrarium/        Entry point — single binary, wires everything in internal/ together.
+cmd/castrarium/        Entry point — the main binary, wires everything in internal/ together,
+                       serves the API and the web UI. The default; see "What Castrarium is" above
+                       for when an additional cmd/<name> worker binary is actually justified.
 internal/
   app/                 Bootstrap/dependency wiring.
   config/              Configuration loading (env, file, defaults).
