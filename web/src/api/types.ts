@@ -245,6 +245,18 @@ export interface RequestsResult {
   results: RequestView[]
 }
 
+// GET /user's response shape (#166): internal/api.UsersResult, mirroring RequestsResult's own
+// pagination shape above for consistency across the app's paginated lists.
+export interface UsersResult {
+  pageInfo: {
+    pages: number
+    pageSize: number
+    results: number
+    page: number
+  }
+  results: User[]
+}
+
 // GET /watchlist's shape (#92) -- internal/watchlist.Page/Item. Item carries no poster/overview
 // (just tmdbId/mediaType/title), unlike SearchResult -- a real gap in what the backend returns,
 // not something this page's own mapping can add back.
