@@ -277,6 +277,10 @@ export interface GeneralSettings {
   hideAvailable: boolean
   hideRequested: boolean
   enableSpecialEpisodes: boolean
+  // #125's Users settings tab -- the permission bitmask new admin-created/imported accounts
+  // get. A different UI grouping ("Users" tab, not "General") from this same interface's other
+  // fields, but the same backing row/endpoint.
+  defaultPermissions: number
   updatedAt: string
 }
 
@@ -340,4 +344,28 @@ export interface AboutInfo {
   goVersion: string
   repoUrl: string
   licenseUrl: string
+}
+
+// GET /settings/metadata-providers's shape (#125): internal/api.MetadataProvidersInfo.
+export interface MetadataProvidersInfo {
+  tmdbConfigured: boolean
+}
+
+// GET /settings/plex's shape (#125): internal/api.PlexSettingsInfo.
+export interface PlexLibraryStatus {
+  title: string
+  type: string
+}
+
+export interface PlexSettingsInfo {
+  configured: boolean
+  reachable: boolean
+  error?: string
+  libraries?: PlexLibraryStatus[]
+}
+
+// GET /settings/network's shape (#125): internal/api.NetworkSettingsInfo.
+export interface NetworkSettingsInfo {
+  httpAddr: string
+  appUrl: string
 }

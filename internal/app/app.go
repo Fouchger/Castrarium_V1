@@ -68,10 +68,15 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	users := db.NewUserRepository(pool)
 	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
 	loginLimiter := cache.NewLoginRateLimiter(redisClient)
+	// Constructed here (not down with the other /settings/general wiring below) so authService
+	// can read the configured default-permissions setting (#125's Users settings tab) for
+	// admin-created/imported accounts.
+	generalSettings := db.NewGeneralSettingsRepository(pool)
 	authService := auth.NewService(users, sessions,
 		auth.WithEmailSender(emailSender),
 		auth.WithAppURL(cfg.AppURL),
 		auth.WithLoginRateLimiter(loginLimiter),
+		auth.WithGeneralSettings(generalSettings),
 	)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
@@ -107,10 +112,16 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("GET /search", api.RequireAuth(authService, searchHandler.Search))
 
-	var discoverOpts []discover.Option
+	// Shared by the discover wiring below (#123's Recently Added) and the Plex settings tab
+	// (#125) -- one client per configured server, not reconstructed per use.
+	var plexServerClient *auth.PlexServerClient
 	if cfg.PlexServerHostname != "" && cfg.PlexServerToken != "" {
 		plexServerBaseURL := mediaservers.ServerConfig{Hostname: cfg.PlexServerHostname, Port: cfg.PlexServerPort, UseSSL: cfg.PlexServerUseSSL}.BaseURL()
-		discoverOpts = append(discoverOpts, discover.WithPlexServerClient(auth.NewPlexServerClient(plexServerBaseURL, cfg.PlexServerToken)))
+		plexServerClient = auth.NewPlexServerClient(plexServerBaseURL, cfg.PlexServerToken)
+	}
+	var discoverOpts []discover.Option
+	if plexServerClient != nil {
+		discoverOpts = append(discoverOpts, discover.WithPlexServerClient(plexServerClient))
 	}
 	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool), discoverOpts...)
 	discoverHandler := &api.DiscoverHandler{Discover: discoverService}
@@ -183,7 +194,6 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("DELETE /settings/sonarr/{id}", manageSettings(mediaServerHandler.DeleteSonarrServer))
 	mux.HandleFunc("POST /settings/sonarr/test", manageSettings(mediaServerHandler.TestSonarrConnection))
 
-	generalSettings := db.NewGeneralSettingsRepository(pool)
 	generalSettingsHandler := &api.GeneralSettingsHandler{Settings: generalSettings}
 	mux.HandleFunc("GET /settings/general", manageSettings(generalSettingsHandler.Get))
 	mux.HandleFunc("PUT /settings/general", manageSettings(generalSettingsHandler.Update))
@@ -197,6 +207,15 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 
 	aboutHandler := &api.AboutHandler{Version: version}
 	mux.HandleFunc("GET /settings/about", manageSettings(aboutHandler.Get))
+
+	metadataProvidersHandler := &api.MetadataProvidersHandler{TMDBConfigured: cfg.TMDBAPIKey != ""}
+	mux.HandleFunc("GET /settings/metadata-providers", manageSettings(metadataProvidersHandler.Get))
+
+	plexSettingsHandler := &api.PlexSettingsHandler{Client: plexServerClient}
+	mux.HandleFunc("GET /settings/plex", manageSettings(plexSettingsHandler.Get))
+
+	networkSettingsHandler := &api.NetworkSettingsHandler{HTTPAddr: cfg.HTTPAddr, AppURL: cfg.AppURL}
+	mux.HandleFunc("GET /settings/network", manageSettings(networkSettingsHandler.Get))
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
