@@ -345,7 +345,18 @@ export interface GeneralSettings {
   // a newer release. A different UI grouping ("About" tab, not "General") from this same
   // interface's other fields, but the same backing row/endpoint.
   versionCheck: boolean
+  // #199's Backup settings tab -- how long the scheduled backup job's cleanup step keeps old
+  // backups for. The job's own schedule is controlled via the Jobs & Cache tab's existing
+  // Reschedule action instead, not a second field here.
+  backupRetentionDays: number
   updatedAt: string
+}
+
+// GET /settings/backup's shape (#199): internal/backup.Info.
+export interface BackupInfo {
+  filename: string
+  sizeBytes: number
+  createdAt: string
 }
 
 // GET/POST /settings/radarr's shape (#95) -- internal/db.RadarrServer. apiKey is write-only

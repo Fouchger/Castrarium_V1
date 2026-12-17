@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/backup"
 	"github.com/Fouchger/Castrarium/internal/blocklist"
 	"github.com/Fouchger/Castrarium/internal/cache"
 	"github.com/Fouchger/Castrarium/internal/config"
@@ -232,10 +234,38 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	networkSettingsHandler := &api.NetworkSettingsHandler{HTTPAddr: cfg.HTTPAddr, AppURL: cfg.AppURL}
 	mux.HandleFunc("GET /settings/network", manageSettings(networkSettingsHandler.Get))
 
-	// #133: no job is registered yet -- see its tracking issue for why (no existing periodic
-	// business process to hook into today). Start is still called so this is real, running
-	// infrastructure from boot, not a scheduler that merely exists in memory unstarted.
 	jobScheduler := jobs.NewScheduler(db.NewScheduledJobRepository(pool), logger)
+
+	// #199: Settings -> Backup's scheduled job -- #133's first real registered job (previously
+	// none existed; see that issue's own tracking note). Default weekly (matches the 7-day
+	// interval confirmed as the Servarr-family default); an admin adjusts cadence via this same
+	// Jobs tab's existing Reschedule action rather than a second, General-tab-only interval
+	// setting -- see migration 0013's own comment for why that'd be two controls for one thing.
+	// Register before Start: the scheduler doesn't support registering after.
+	backupService := &backup.Service{Dir: cfg.BackupDir, DatabaseURL: cfg.DatabaseURL, Version: version}
+	if err := jobScheduler.Register(ctx, jobs.Job{
+		ID:              "config-backup",
+		Name:            "Scheduled Backup",
+		DefaultSchedule: "0 3 * * 0",
+		Run: func(ctx context.Context) error {
+			if _, err := backupService.Create(ctx); err != nil {
+				return fmt.Errorf("scheduled backup: %w", err)
+			}
+			settings, err := generalSettings.GetGeneralSettings(ctx)
+			if err != nil {
+				return fmt.Errorf("loading backup retention setting: %w", err)
+			}
+			cutoff := time.Now().AddDate(0, 0, -settings.BackupRetentionDays)
+			if err := backupService.DeleteOlderThan(cutoff); err != nil {
+				return fmt.Errorf("backup retention cleanup: %w", err)
+			}
+			return nil
+		},
+	}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering backup job: %w", err)
+	}
+
 	jobScheduler.Start()
 	jobsSettingsHandler := &api.JobsSettingsHandler{Scheduler: jobScheduler}
 	mux.HandleFunc("GET /settings/jobs", manageSettings(jobsSettingsHandler.List))
@@ -249,6 +279,14 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	cacheSettingsHandler := &api.CacheSettingsHandler{Redis: redisClient}
 	mux.HandleFunc("GET /settings/cache", manageSettings(cacheSettingsHandler.Get))
 	mux.HandleFunc("POST /settings/cache/{id}/flush", manageSettings(cacheSettingsHandler.Flush))
+
+	backupHandler := &api.BackupHandler{Backups: backupService, Pool: pool}
+	mux.HandleFunc("GET /settings/backup", manageSettings(backupHandler.List))
+	mux.HandleFunc("POST /settings/backup", manageSettings(backupHandler.Create))
+	mux.HandleFunc("GET /settings/backup/{filename}/download", manageSettings(backupHandler.Download))
+	mux.HandleFunc("DELETE /settings/backup/{filename}", manageSettings(backupHandler.Delete))
+	mux.HandleFunc("POST /settings/backup/{filename}/restore", manageSettings(backupHandler.Restore))
+	mux.HandleFunc("POST /settings/backup/upload", manageSettings(backupHandler.RestoreUpload))
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
