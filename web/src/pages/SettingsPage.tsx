@@ -473,9 +473,9 @@ function ServicesSettingsTab() {
   )
 }
 
-// Matches #50's actually-built agents (internal/notifications), not Seerr's own larger provider
-// list. Keys mirror internal/notifications/manager.go's buildAgent -- the only ones each type's
-// Send actually reads.
+// Matches #50/#231's actually-built agents (internal/notifications), not Seerr's or Prowlarr's
+// own larger provider lists. Keys mirror internal/notifications/manager.go's buildAgent -- the
+// only ones each type's Send actually reads.
 const AGENT_FIELDS: Record<NotificationAgentType, { key: string; label: string }[]> = {
   discord: [
     { key: 'webhookUrl', label: 'Webhook URL' },
@@ -489,6 +489,15 @@ const AGENT_FIELDS: Record<NotificationAgentType, { key: string; label: string }
   webhook: [
     { key: 'url', label: 'Webhook URL' },
     { key: 'authHeader', label: 'Authorization Header (optional)' },
+  ],
+  gotify: [
+    { key: 'serverUrl', label: 'Server URL' },
+    { key: 'appToken', label: 'Application Token' },
+    { key: 'priority', label: 'Priority (0-10, optional)' },
+  ],
+  ntfy: [
+    { key: 'serverUrl', label: 'Server URL (e.g. https://ntfy.sh)' },
+    { key: 'topic', label: 'Topic' },
   ],
 }
 
@@ -588,6 +597,8 @@ function NotificationsSettingsTab() {
       <AgentSettings type="slack" label="Slack" />
       <AgentSettings type="telegram" label="Telegram" />
       <AgentSettings type="webhook" label="Webhook" />
+      <AgentSettings type="gotify" label="Gotify" />
+      <AgentSettings type="ntfy" label="ntfy" />
     </div>
   )
 }

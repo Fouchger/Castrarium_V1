@@ -28,6 +28,21 @@ const (
 	EventIssueResolved     Event = "issue_resolved"
 	EventIssueReopened     Event = "issue_reopened"
 	EventTest              Event = "test_notification"
+	// The following are indexer-domain events (#197/#231) -- Prowlarr's own Settings >
+	// Notifications page has equivalents (on grab, on health issue, on indexer add/update/
+	// delete/test, on app-sync failure, on indexer definition update available), confirmed live
+	// against a real Prowlarr instance per #197's own issue body; these are original Castrarium
+	// names for the same concepts, not ported Prowlarr identifiers. Nothing fires these yet --
+	// that's #189 (indexer CRUD)/#195 (Apps sync)/#190 (bulk toolbar)'s job, each a separate,
+	// already-tracked dependency of #197.
+	EventIndexerGrab             Event = "indexer_grab"
+	EventIndexerHealthIssue      Event = "indexer_health_issue"
+	EventIndexerAdded            Event = "indexer_added"
+	EventIndexerUpdated          Event = "indexer_updated"
+	EventIndexerDeleted          Event = "indexer_deleted"
+	EventIndexerTested           Event = "indexer_tested"
+	EventAppSyncFailed           Event = "app_sync_failed"
+	EventIndexerDefinitionUpdate Event = "indexer_definition_update"
 )
 
 // Notification is one event to announce -- already rendered into plain text/fields by the
