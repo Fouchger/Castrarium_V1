@@ -522,6 +522,48 @@ input {
   background: var(--color-accent);
 }
 
+/* Hover "Request" button on a poster card (discover/browse/search/watchlist) -- matching
+   Seerr's own real card treatment (verified against its live UI): hidden until the card is
+   hovered/focused, then revealed as a bottom overlay. Only ever rendered in the DOM at all when
+   the title is actually requestable and the signed-in user has permission (ResultsGrid's own
+   showRequestButton check) -- there's no hidden-but-present button for an already-requested or
+   unrequestable title to accidentally reveal. */
+.poster-request-button {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem;
+  border: none;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(100%);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.result-card:hover .poster-request-button,
+.result-card:focus-within .poster-request-button {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.poster-request-button:hover:not(:disabled) {
+  background: var(--color-accent-strong);
+}
+
+.poster-request-button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 /* Requests page (#91): the same four pill colors, inline rather than absolutely-positioned over
    a poster -- a request's own approval status (pending/approved/declined/...), not the
    underlying media's availability (that's .status-badge, above, on discover/search/browse
