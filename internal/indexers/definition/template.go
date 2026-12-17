@@ -17,11 +17,15 @@ type Query struct {
 	IMDbID     string
 }
 
-// templateContext is what a definition's Go templates (in Login.Inputs / SearchPath.Inputs) are
-// rendered against: ".Config.username", ".Query.Keywords", and so on.
+// templateContext is what a definition's Go templates are rendered against: ".Config.username",
+// ".Query.Keywords", and so on. Result is only populated while evaluating a row's Text fields
+// (see parseRow) -- it holds every field already extracted earlier in the same row, by name, so a
+// later field can reference one (".Result.title_optional"). A missing map key renders as "" rather
+// than erroring, which is exactly what an "{{ if .Result.foo }}" fallback check needs.
 type templateContext struct {
 	Config map[string]string
 	Query  Query
+	Result map[string]string
 }
 
 var templateFuncs = template.FuncMap{

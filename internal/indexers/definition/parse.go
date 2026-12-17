@@ -13,14 +13,18 @@ import (
 )
 
 // parseResults parses a search response body against def's row/field rules, resolving any
-// relative URL fields (download/info links) against baseURL.
-func parseResults(body []byte, def *Definition, baseURL string) ([]Result, error) {
+// relative URL fields (download/info links) against baseURL. config and q are threaded through
+// to every field's Text template and filter chain (a field can reference .Config/.Query exactly
+// like a request input can).
+func parseResults(body []byte, def *Definition, baseURL string, config map[string]string, q Query) ([]Result, error) {
 	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("parsing response HTML: %w", err)
 	}
 
 	rows := doc.Find(def.Search.Rows.Selector)
+	requireKeywordMatch := hasFilter(def.Search.Rows.Filters, "andmatch")
+
 	results := make([]Result, 0, rows.Length())
 
 	var firstErr error
@@ -28,9 +32,15 @@ func parseResults(body []byte, def *Definition, baseURL string) ([]Result, error
 		if firstErr != nil {
 			return
 		}
-		result, err := parseRow(row, def, baseURL)
+		if requireKeywordMatch && !rowMatchesKeywords(row, q.Keywords) {
+			return
+		}
+		result, ok, err := parseRow(row, def, baseURL, config, q)
 		if err != nil {
 			firstErr = fmt.Errorf("row %d: %w", i, err)
+			return
+		}
+		if !ok {
 			return
 		}
 		results = append(results, result)
@@ -42,116 +52,145 @@ func parseResults(body []byte, def *Definition, baseURL string) ([]Result, error
 	return results, nil
 }
 
-func parseRow(row *goquery.Selection, def *Definition, baseURL string) (Result, error) {
-	var result Result
-
-	title, err := extractField(row, def.Search.Fields, "title")
-	if err != nil {
-		return Result{}, err
-	}
-	result.Title = title
-
-	if download, ok := def.Search.Fields["download"]; ok {
-		raw, err := extractFieldValue(row, download)
-		if err != nil && !download.Optional {
-			return Result{}, fmt.Errorf("field download: %w", err)
-		}
-		result.DownloadURL = resolveURL(baseURL, raw)
-	}
-	if info, ok := def.Search.Fields["info"]; ok {
-		raw, err := extractFieldValue(row, info)
-		if err != nil && !info.Optional {
-			return Result{}, fmt.Errorf("field info: %w", err)
-		}
-		result.InfoURL = resolveURL(baseURL, raw)
-	}
-	if size, ok := def.Search.Fields["size"]; ok {
-		raw, err := extractFieldValue(row, size)
-		if err == nil {
-			result.SizeBytes = parseSize(raw)
-		} else if !size.Optional {
-			return Result{}, fmt.Errorf("field size: %w", err)
+func hasFilter(filters []Filter, name string) bool {
+	for _, f := range filters {
+		if f.Name == name {
+			return true
 		}
 	}
-	if seeders, ok := def.Search.Fields["seeders"]; ok {
-		raw, err := extractFieldValue(row, seeders)
-		if err == nil {
-			result.Seeders = parseInt(raw)
-		} else if !seeders.Optional {
-			return Result{}, fmt.Errorf("field seeders: %w", err)
-		}
-	}
-	if leechers, ok := def.Search.Fields["leechers"]; ok {
-		raw, err := extractFieldValue(row, leechers)
-		if err == nil {
-			result.Leechers = parseInt(raw)
-		} else if !leechers.Optional {
-			return Result{}, fmt.Errorf("field leechers: %w", err)
-		}
-	}
-	if date, ok := def.Search.Fields["date"]; ok {
-		raw, err := extractFieldValue(row, date)
-		if err == nil {
-			result.PublishDate = parseDate(raw)
-		} else if !date.Optional {
-			return Result{}, fmt.Errorf("field date: %w", err)
-		}
-	}
-	if category, ok := def.Search.Fields["category"]; ok {
-		raw, err := extractFieldValue(row, category)
-		if err == nil {
-			result.Categories = mapCategory(raw, def.Caps.CategoryMappings)
-		} else if !category.Optional {
-			return Result{}, fmt.Errorf("field category: %w", err)
-		}
-	}
-
-	return result, nil
+	return false
 }
 
-func extractField(row *goquery.Selection, fields map[string]Field, name string) (string, error) {
-	f, ok := fields[name]
-	if !ok {
-		return "", fmt.Errorf("field %q is not defined", name)
+// rowMatchesKeywords implements the "andmatch" row filter: every whitespace-separated keyword
+// must appear (case-insensitively) somewhere in the row's visible text. Used by a site whose
+// search endpoint returns an unfiltered listing rather than actually searching server-side.
+func rowMatchesKeywords(row *goquery.Selection, keywords string) bool {
+	if keywords == "" {
+		return true
 	}
-	return extractFieldValue(row, f)
+	text := strings.ToLower(row.Text())
+	for _, kw := range strings.Fields(keywords) {
+		if !strings.Contains(text, strings.ToLower(kw)) {
+			return false
+		}
+	}
+	return true
 }
 
-func extractFieldValue(row *goquery.Selection, f Field) (string, error) {
+// parseRow evaluates every field in def.Search.Fields, in declaration order, into a raw string
+// accumulator (raw) -- so a field's Text template can reference an earlier field via
+// ".Result.<name>" (see templateContext). ok is false for a row this definition doesn't actually
+// want a result from (an optional field that's genuinely absent is just omitted from raw, not a
+// reason to drop the row; a missing, non-optional "title" is).
+func parseRow(row *goquery.Selection, def *Definition, baseURL string, config map[string]string, q Query) (Result, bool, error) {
+	raw := make(map[string]string, len(def.Search.Fields))
+
+	for _, nf := range def.Search.Fields {
+		name, f := nf.Name, nf.Field
+		value, extracted, err := extractFieldRaw(row, f, raw, config, q)
+		if err != nil {
+			return Result{}, false, fmt.Errorf("field %s: %w", name, err)
+		}
+		if !extracted {
+			continue
+		}
+
+		value, err = applyFilters(value, f.Filters, templateContext{Config: config, Query: q, Result: raw})
+		if err != nil {
+			return Result{}, false, fmt.Errorf("field %s: %w", name, err)
+		}
+		raw[name] = value
+	}
+
+	title := raw["title"]
+	if title == "" {
+		return Result{}, false, nil
+	}
+
+	result := Result{Title: title}
+	if v, ok := firstNonEmpty(raw, "download"); ok {
+		result.DownloadURL = resolveURL(baseURL, v)
+	}
+	if v, ok := firstNonEmpty(raw, "info", "details"); ok {
+		result.InfoURL = resolveURL(baseURL, v)
+	}
+	if v, ok := raw["size"]; ok {
+		result.SizeBytes = parseSize(v)
+	}
+	if v, ok := raw["seeders"]; ok {
+		result.Seeders = parseInt(v)
+	}
+	if v, ok := raw["leechers"]; ok {
+		result.Leechers = parseInt(v)
+	}
+	if v, ok := raw["date"]; ok {
+		result.PublishDate = parseDate(v)
+	}
+	if v, ok := raw["category"]; ok {
+		result.Categories = mapCategory(v, def.Caps.CategoryMappings)
+	}
+
+	return result, true, nil
+}
+
+// firstNonEmpty returns the first of names present and non-empty in raw -- "info"/"details" are
+// accepted as aliases of each other, since upstream definitions use either name for the same
+// thing.
+func firstNonEmpty(raw map[string]string, names ...string) (string, bool) {
+	for _, name := range names {
+		if v, ok := raw[name]; ok && v != "" {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// extractFieldRaw gets a field's raw value before its filter chain runs: either Text rendered as
+// a template (with access to every field extracted so far via resultSoFar), or Selector-based
+// extraction from the row's HTML. extracted is false when an Optional field genuinely has
+// nothing to contribute (no selector match, template render error) -- the caller should skip it,
+// not treat it as a row-ending error.
+func extractFieldRaw(row *goquery.Selection, f Field, resultSoFar map[string]string, config map[string]string, q Query) (string, bool, error) {
+	if f.Text != "" {
+		val, err := renderTemplate(f.Text, templateContext{Config: config, Query: q, Result: resultSoFar})
+		if err != nil {
+			if f.Optional {
+				return "", false, nil
+			}
+			return "", false, err
+		}
+		return val, true, nil
+	}
+
 	sel := row
 	if f.Selector != "" {
 		sel = row.Find(f.Selector)
 	}
 	if sel.Length() == 0 {
 		if f.Default != "" {
-			return f.Default, nil
+			return f.Default, true, nil
 		}
-		return "", fmt.Errorf("selector %q matched nothing", f.Selector)
+		if f.Optional {
+			return "", false, nil
+		}
+		return "", false, fmt.Errorf("selector %q matched nothing", f.Selector)
 	}
 
-	var raw string
 	if f.Attribute != "" {
 		val, exists := sel.First().Attr(f.Attribute)
 		if !exists {
 			if f.Default != "" {
-				return f.Default, nil
+				return f.Default, true, nil
 			}
-			return "", fmt.Errorf("attribute %q not present on selector %q", f.Attribute, f.Selector)
+			if f.Optional {
+				return "", false, nil
+			}
+			return "", false, fmt.Errorf("attribute %q not present on selector %q", f.Attribute, f.Selector)
 		}
-		raw = val
-	} else {
-		raw = strings.TrimSpace(sel.First().Text())
+		return val, true, nil
 	}
 
-	if f.Regex != nil {
-		re, err := regexp.Compile(f.Regex.Pattern)
-		if err != nil {
-			return "", fmt.Errorf("compiling regex %q: %w", f.Regex.Pattern, err)
-		}
-		raw = re.ReplaceAllString(raw, f.Regex.Replace)
-	}
-
-	return raw, nil
+	return strings.TrimSpace(sel.First().Text()), true, nil
 }
 
 func resolveURL(baseURL, raw string) string {

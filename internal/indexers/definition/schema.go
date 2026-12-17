@@ -83,9 +83,9 @@ type LoginTest struct {
 // Search describes how to build a search request and where to find each result's fields in the
 // response.
 type Search struct {
-	Paths  []SearchPath     `yaml:"paths"`
-	Rows   RowSelector      `yaml:"rows"`
-	Fields map[string]Field `yaml:"fields"`
+	Paths  []SearchPath `yaml:"paths"`
+	Rows   RowSelector  `yaml:"rows"`
+	Fields FieldList    `yaml:"fields"`
 }
 
 // SearchPath is one request Castrarium issues per search (most definitions have exactly one;
@@ -96,19 +96,54 @@ type SearchPath struct {
 	Inputs map[string]string `yaml:"inputs"` // query/form field name -> Go template source
 }
 
-// RowSelector finds each individual result's container element in the response HTML.
+// RowSelector finds each individual result's container element in the response HTML. Filters
+// applies at the row level rather than to one field's value -- today only "andmatch" is
+// meaningful here (see filter.go), for a site whose search endpoint doesn't actually filter by
+// keywords server-side.
 type RowSelector struct {
-	Selector string `yaml:"selector"`
+	Selector string   `yaml:"selector"`
+	Filters  []Filter `yaml:"filters,omitempty"`
 }
 
-// Field extracts one value (title, size, seeders, ...) from a row via a CSS selector, an
-// optional source attribute (text content if empty), and an optional regex transform.
+// FieldList is Search.Fields: a YAML mapping, but one whose declaration order must survive
+// parsing, since a Field's Text template can reference another field extracted earlier in the
+// same row (see Client.parseRow) -- an ordinary Go map loses that order. UnmarshalYAML (field.go)
+// reads it directly off the YAML node to preserve it.
+type FieldList []NamedField
+
+// NamedField is one entry of a FieldList: the field's name (the YAML mapping key) paired with
+// its definition.
+type NamedField struct {
+	Name  string
+	Field Field
+}
+
+// Get returns the field named name and whether it was present. Linear scan is fine -- a
+// definition has at most a few dozen fields.
+func (fl FieldList) Get(name string) (Field, bool) {
+	for _, nf := range fl {
+		if nf.Name == name {
+			return nf.Field, true
+		}
+	}
+	return Field{}, false
+}
+
+// Field extracts or computes one value (title, size, seeders, a site-specific helper value only
+// other fields reference, ...) for a row. Exactly one of Selector or Text is normally set:
+// Selector pulls from the row's HTML (Attribute's value, or the element's text if Attribute is
+// empty); Text instead renders a Go template that may reference .Result.<name> for any field
+// already extracted earlier in the same row (see FieldList), plus .Config and .Query -- this is
+// how a value is built from more than one other field, or from site config, rather than scraped
+// directly. Filters then runs as an ordered chain over whichever raw value resulted (see
+// filter.go for the supported filter names).
 type Field struct {
-	Selector  string `yaml:"selector"`
-	Attribute string `yaml:"attribute,omitempty"`
-	Regex     *Regex `yaml:"regex,omitempty"`
-	Default   string `yaml:"default,omitempty"`
-	Optional  bool   `yaml:"optional,omitempty"`
+	Selector  string   `yaml:"selector,omitempty"`
+	Attribute string   `yaml:"attribute,omitempty"`
+	Text      string   `yaml:"text,omitempty"`
+	Filters   []Filter `yaml:"filters,omitempty"`
+	Default   string   `yaml:"default,omitempty"`
+	Optional  bool     `yaml:"optional,omitempty"`
 }
 
 // Selector is a bare CSS selector match, used for Login.Error.
@@ -116,9 +151,11 @@ type Selector struct {
 	Selector string `yaml:"selector"`
 }
 
-// Regex replaces the first match of Pattern in an extracted field's raw value with Replace
-// (Go's regexp.ReplaceAllString semantics, so Replace may reference capture groups as $1 etc.).
-type Regex struct {
-	Pattern string `yaml:"pattern"`
-	Replace string `yaml:"replace"`
+// Filter is one named, ordered transform applied to a field's (or a row's) raw value -- see
+// filter.go for the full list of supported names and what each one's Args mean. UnmarshalYAML
+// (filter.go) accepts Args as a bare scalar, a sequence, or absent, since upstream definitions use
+// all three depending on the filter.
+type Filter struct {
+	Name string
+	Args []string
 }

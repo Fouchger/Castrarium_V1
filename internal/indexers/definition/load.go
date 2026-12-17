@@ -48,7 +48,7 @@ func (d *Definition) validate() error {
 	if len(d.Search.Fields) == 0 {
 		return fmt.Errorf("search.fields must have at least one entry")
 	}
-	if _, ok := d.Search.Fields["title"]; !ok {
+	if _, ok := d.Search.Fields.Get("title"); !ok {
 		return fmt.Errorf(`search.fields must include "title"`)
 	}
 	if d.Login != nil {

@@ -143,7 +143,7 @@ func (c *Client) Search(ctx context.Context, q Query) ([]Result, error) {
 			return nil, fmt.Errorf("search request to %q: %w", path.Path, err)
 		}
 
-		results, err := parseResults(body, c.def, c.baseURL)
+		results, err := parseResults(body, c.def, c.baseURL, c.config, q)
 		if err != nil {
 			return nil, fmt.Errorf("parsing results from %q: %w", path.Path, err)
 		}
