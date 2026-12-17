@@ -12,6 +12,17 @@
   commits directly to `dev` or `main`. The issue number ties the branch back to its tracked issue
   on the [project board](https://github.com/users/Fouchger/projects/8) — see
   [`docs/project-board.md`](project-board.md); there is no untracked branch.
+- **One git worktree per piece of work, not just one branch.** This repository is routinely
+  worked on by several contributors and AI agent sessions at the same time, all sharing the same
+  clone. A branch name alone only labels whose work is whose — it does nothing to stop one
+  session from switching the single shared primary checkout to a *different* branch while
+  another session is still mid-edit there, which has happened directly, more than once. The fix
+  is `git worktree add <path> -b feature/<issue#>-<slug> dev` (or an equivalent from your own
+  tooling) for every piece of work: a genuinely separate working directory, same repository, same
+  `.git`, so two sessions never contend for one checkout. Work directly in the shared primary
+  checkout only when you have confirmed nothing else is using it right now. This applies to AI
+  coding agents the same way every other rule in this document does — it is not a suggestion to
+  skip because a task looks small.
 - **`release/x.y`** — one long-lived branch per *minor* version line, cut from `dev` the first
   time that line is frozen for a release, then **reused for every subsequent patch release on
   that same line** (`x.y.0`, `x.y.1`, `x.y.2`, ...) — not re-cut each time. Only stabilization
