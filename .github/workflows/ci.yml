@@ -58,9 +58,9 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.27"
 
@@ -114,9 +114,9 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
@@ -135,14 +135,14 @@ jobs:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # #215's "create GitHub Release" step needs the full tag history (not just the
           # default shallow clone) to find the previous tag for its "Full Changelog" comparison
           # link.
           fetch-depth: 0
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: log in to GHCR
         if: github.event_name == 'push' && vars.GHCR_PUBLISH_ENABLED == 'true'
@@ -181,7 +181,7 @@ jobs:
       # never pushes) and gives the SBOM step a real image to scan, with Buildx's cache making
       # the second, pushing build (below, push events only) fast rather than a full rebuild.
       - name: build (local)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/Dockerfile
@@ -209,7 +209,7 @@ jobs:
       # (Settings > Secrets and variables > Actions > Variables) to turn this back on.
       - name: push
         if: github.event_name == 'push' && vars.GHCR_PUBLISH_ENABLED == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/Dockerfile
@@ -222,7 +222,7 @@ jobs:
           # step already covers the "what's in this image" need it would otherwise serve.
           provenance: false
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: castrarium-sbom
           path: castrarium-sbom.spdx.json
