@@ -25,6 +25,11 @@ name: castrarium-platform-dev
 #
 # Redis is pinned to 8.12.2 (#116), the Debian-based image (no -alpine suffix), verified against
 # https://github.com/redis/docker-library-redis/blob/ae96fe2ac06329a341cbb410ee722c05b4061566/debian/Dockerfile.
+#
+# postgres-initdb/ creates a second database, castrarium_test, alongside the POSTGRES_DB below --
+# see that script's own comment for why test/integration needs one of its own rather than
+# sharing castrarium with the live dev backend. Only runs on a brand-new appdata/postgres volume;
+# an existing one needs `CREATE DATABASE castrarium_test OWNER castrarium;` run by hand once.
 
 services:
   postgres:
@@ -39,6 +44,7 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - ../../appdata/postgres:/var/lib/postgresql
+      - ./postgres-initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
       interval: 5s

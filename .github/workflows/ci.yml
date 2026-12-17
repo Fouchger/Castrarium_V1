@@ -96,6 +96,15 @@ jobs:
           echo "/usr/lib/postgresql/19/bin" >> "$GITHUB_PATH"
           /usr/lib/postgresql/19/bin/pg_dump --version
 
+      # #154: test/integration's own helpers connect to castrarium_test, not the service's
+      # castrarium database above -- see deploy/docker/postgres-initdb/01-create-test-db.sql's
+      # comment for why a shared database between the suite's own TRUNCATEs and a live backend
+      # is a real problem locally. This job's postgres service is ephemeral and nothing else in
+      # this job uses castrarium, so the distinction doesn't matter for CI's own correctness, but
+      # the connection string must still point at a database that exists.
+      - name: create castrarium_test database
+        run: PGPASSWORD=castrarium createdb -h localhost -p 5433 -U castrarium castrarium_test
+
       - name: integration tests (real Postgres/Redis)
         run: go test -tags=integration -count=1 ./test/integration/...
 
