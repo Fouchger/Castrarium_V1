@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { apiPost, ApiError } from '../api/client'
 import { TMDB_POSTER_BASE } from '../api/tmdb'
 import { MediaStatus, type SearchResult } from '../api/types'
+import { useAuth } from '../auth/authCtx'
+import { hasAnyPermission, PermissionRequest, PermissionRequestMovie, PermissionRequestTV } from '../auth/permissions'
 import { useMediaStatusBatch } from '../hooks/useMediaStatusBatch'
 
 function resultTitle(result: SearchResult): string {
@@ -35,6 +39,25 @@ function statusBadge(status: MediaStatus | undefined): { label: string; classNam
   }
 }
 
+// Same "is there anything to request here" classification MediaDetailPage's own availability()
+// uses -- Available/PartiallyAvailable/already-Pending-or-Processing/Blocklisted all have nothing
+// to request (for different reasons: it's already there/in flight, or an admin disallowed it);
+// untracked, Unknown, or previously Deleted is requestable. Kept as its own small helper here
+// rather than importing MediaDetailPage's (that one returns a richer badge shape this card
+// doesn't need, and this card's own statusBadge() above already covers the "show a badge" half).
+function isRequestable(status: MediaStatus | undefined): boolean {
+  switch (status) {
+    case MediaStatus.Available:
+    case MediaStatus.PartiallyAvailable:
+    case MediaStatus.Pending:
+    case MediaStatus.Processing:
+    case MediaStatus.Blocklisted:
+      return false
+    default:
+      return true
+  }
+}
+
 /** The poster-card rendering shared by search, discover, browse, and (later) watchlist (#92) --
  * one place for the card markup so all four stay visually consistent. variant 'grid' (default)
  * wraps in a responsive wall of cards (search/browse pages); 'carousel' wraps in a horizontally
@@ -49,18 +72,44 @@ export function ResultsGrid({
   variant?: 'grid' | 'carousel'
 }) {
   const { data: statusBatch } = useMediaStatusBatch(results)
+  const { user } = useAuth()
+  // Cards just requested in this session, so the button/badge flips to "Requested" immediately
+  // without waiting on a status-batch refetch -- same reasoning as MediaDetailPage's own
+  // justRequested state.
+  const [justRequested, setJustRequested] = useState<Set<string>>(new Set())
+  const [requestingKey, setRequestingKey] = useState<string | null>(null)
+  const [requestError, setRequestError] = useState<string | null>(null)
+
+  async function request(result: SearchResult, key: string) {
+    setRequestingKey(key)
+    setRequestError(null)
+    try {
+      await apiPost('/request', { mediaType: result.mediaType, tmdbId: result.id, allSeasons: result.mediaType === 'tv' })
+      setJustRequested((prev) => new Set(prev).add(key))
+    } catch (err) {
+      setRequestError(err instanceof ApiError ? err.message : 'something went wrong requesting this')
+    } finally {
+      setRequestingKey(null)
+    }
+  }
 
   return (
     <div className={variant === 'carousel' ? 'carousel' : 'results-grid'}>
       {results
         .filter((r) => r.mediaType !== 'person')
         .map((result) => {
+          const key = `${result.mediaType}-${result.id}`
           const status =
             result.mediaType === 'movie' ? statusBatch?.movie[result.id] : statusBatch?.tv[result.id]
-          const badge = statusBadge(status)
+          const requested = justRequested.has(key)
+          const badge = requested ? { label: 'Requested', className: 'status-badge status-badge-requested' } : statusBadge(status)
+          const canRequestThis =
+            user !== null &&
+            hasAnyPermission(user.permissions, PermissionRequest, result.mediaType === 'movie' ? PermissionRequestMovie : PermissionRequestTV)
+          const showRequestButton = !requested && isRequestable(status) && canRequestThis
 
           return (
-            <Link className="result-card" to={resultDetailPath(result)} key={`${result.mediaType}-${result.id}`}>
+            <Link className="result-card" to={resultDetailPath(result)} key={key}>
               <div className="poster-frame">
                 {result.posterPath ? (
                   <img className="poster" src={`${TMDB_POSTER_BASE}${result.posterPath}`} alt={resultTitle(result)} />
@@ -69,6 +118,20 @@ export function ResultsGrid({
                 )}
                 <span className="media-type-badge">{result.mediaType}</span>
                 {badge && <span className={badge.className}>{badge.label}</span>}
+                {showRequestButton && (
+                  <button
+                    className="poster-request-button"
+                    type="button"
+                    disabled={requestingKey === key}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      request(result, key)
+                    }}
+                  >
+                    {requestingKey === key ? 'Requesting…' : '⬇ Request'}
+                  </button>
+                )}
               </div>
               <div className="result-info">
                 <p className="result-title">{resultTitle(result)}</p>
@@ -80,6 +143,7 @@ export function ResultsGrid({
             </Link>
           )
         })}
+      {requestError && <p className="error-text">{requestError}</p>}
     </div>
   )
 }
