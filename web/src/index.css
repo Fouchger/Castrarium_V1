@@ -207,20 +207,106 @@ input {
 }
 
 .top-bar .user-menu {
+  position: relative;
   margin-left: auto;
+}
+
+.avatar-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  border-radius: 999px;
+  line-height: 0;
+}
+
+.avatar-btn:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.avatar-lg {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.user-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  min-width: 14rem;
+  padding: 0.5rem;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+}
+
+.user-dropdown-header {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  padding: 0.5rem 0.5rem 0.75rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.user-dropdown-identity {
+  min-width: 0;
+}
+
+.user-dropdown-name {
+  color: var(--color-fg);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-dropdown-email {
   color: var(--color-fg-muted);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.top-bar .user-menu a {
-  color: inherit;
+.user-dropdown a,
+.user-dropdown button {
+  display: block;
+  width: 100%;
+  padding: 0.5rem;
+  border: none;
+  background: none;
+  color: var(--color-fg);
+  text-align: left;
   text-decoration: none;
+  font-size: 0.9rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
 
-.top-bar .user-menu a:hover {
-  text-decoration: underline;
+.user-dropdown a:hover,
+.user-dropdown button:hover {
+  background: var(--color-surface-hover);
 }
 
 .main-content {
@@ -726,6 +812,38 @@ input {
   font-weight: 400;
 }
 
+.detail-sidebar {
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-raised);
+}
+
+.detail-sidebar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.crew-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.crew-name {
+  font-weight: 600;
+}
+
 .detail-genres {
   display: flex;
   flex-wrap: wrap;
@@ -739,6 +857,94 @@ input {
   border-radius: 999px;
   padding: 0.2rem 0.7rem;
   font-size: 0.78rem;
+}
+
+.detail-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.keyword-pill {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.6rem;
+  font-size: 0.78rem;
+  color: var(--color-fg-muted);
+  text-decoration: none;
+}
+
+.keyword-pill:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-fg);
+}
+
+/* Rating badges, watch-provider row, Play on Plex button (#124). */
+.rating-badges {
+  display: flex;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.rating-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--color-border);
+}
+
+.rating-badge-fresh {
+  color: #2ecc71;
+}
+
+.rating-badge-rotten {
+  color: var(--color-danger);
+}
+
+.rating-badge-imdb {
+  color: #f5c518;
+}
+
+.watch-providers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.watch-provider {
+  display: flex;
+  align-items: center;
+  font-size: 0.85rem;
+  color: var(--color-fg-muted);
+}
+
+.watch-provider-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+}
+
+.watch-provider-buy {
+  opacity: 0.75;
+}
+
+.plex-play-button {
+  background: #e5a00d;
+  color: #1a1f26;
+  border-color: #e5a00d;
+  text-decoration: none;
+}
+
+.plex-play-button:hover {
+  background: #f0b429;
 }
 
 .detail-overview {
@@ -858,6 +1064,7 @@ input {
 /* Admin settings page (#95). */
 .settings-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   border-bottom: 1px solid var(--color-border);
   margin-bottom: var(--space-4);
@@ -933,4 +1140,74 @@ input {
 .profile-stat-value {
   font-size: 2rem;
   font-weight: 700;
+}
+
+/* Logs / Jobs & Cache settings tabs (#133). */
+.logs-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.logs-filters {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.logs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.logs-table th {
+  text-align: left;
+  color: var(--color-fg-muted);
+  font-weight: 600;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.logs-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.log-level {
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm);
+}
+
+.log-level-debug,
+.log-level-info {
+  color: var(--color-fg-muted);
+  background: var(--color-surface-hover);
+}
+
+.log-level-warn {
+  color: #b8860b;
+  background: #3a2e0f;
+}
+
+.log-level-error {
+  color: var(--color-danger);
+  background: var(--color-danger-bg);
+}
+
+.logs-pagination {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.job-schedule-input {
+  width: 9rem;
+  margin-right: var(--space-2);
 }

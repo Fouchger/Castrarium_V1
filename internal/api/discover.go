@@ -36,6 +36,8 @@ func (h *DiscoverHandler) Movies(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	resp, err := h.Discover.DiscoverMovies(r.Context(), metadata.DiscoverMoviesOptions{
 		Page: queryInt(r, "page", 1), Language: q.Get("language"), Genre: q.Get("genre"),
+		Company:               queryInt(r, "company", 0),
+		Keyword:               queryInt(r, "keyword", 0),
 		PrimaryReleaseDateGte: q.Get("primaryReleaseDateGte"), PrimaryReleaseDateLte: q.Get("primaryReleaseDateLte"),
 		SortBy: q.Get("sortBy"),
 	})
@@ -51,7 +53,7 @@ func (h *DiscoverHandler) TV(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	resp, err := h.Discover.DiscoverTV(r.Context(), metadata.DiscoverTVOptions{
 		Page: queryInt(r, "page", 1), Language: q.Get("language"), Genre: q.Get("genre"),
-		Network: queryInt(r, "network", 0), FirstAirDateGte: q.Get("firstAirDateGte"),
+		Network: queryInt(r, "network", 0), Keyword: queryInt(r, "keyword", 0), FirstAirDateGte: q.Get("firstAirDateGte"),
 		FirstAirDateLte: q.Get("firstAirDateLte"), SortBy: q.Get("sortBy"),
 	})
 	if err != nil {
@@ -96,6 +98,19 @@ func (h *DiscoverHandler) UpcomingMovies(w http.ResponseWriter, r *http.Request)
 func (h *DiscoverHandler) UpcomingTV(w http.ResponseWriter, r *http.Request) {
 	today := time.Now().UTC().Format("2006-01-02")
 	resp, err := h.Discover.UpcomingTV(r.Context(), queryInt(r, "page", 1), r.URL.Query().Get("language"), today)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// RecentlyAdded handles GET /discover/recently-added (#123). lookbackHours defaults to 72 --
+// generous enough that a Discover page visited a day or two apart still shows something, without
+// querying a Plex server's entire library history on every request.
+func (h *DiscoverHandler) RecentlyAdded(w http.ResponseWriter, r *http.Request) {
+	lookback := time.Duration(queryInt(r, "lookbackHours", 72)) * time.Hour
+	resp, err := h.Discover.RecentlyAdded(r.Context(), lookback)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return

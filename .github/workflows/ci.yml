@@ -113,6 +113,11 @@ jobs:
           # push-triggered run: "repository name must be lowercase").
           repo=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
           tags="ghcr.io/$repo:${{ github.sha }}"
+          # version feeds the image's own CASTRARIUM_VERSION build-arg (#125's About settings
+          # tab, GET /settings/about) -- the real tag on a release, otherwise a dev-identifiable
+          # string including the short sha, never bare "dev" (that's reserved for an unset
+          # build-arg, e.g. a manual `docker build` with none given).
+          version="dev-$(echo "${{ github.sha }}" | cut -c1-7)"
           if [ "${{ github.ref }}" = "refs/heads/dev" ]; then
             tags="$tags,ghcr.io/$repo:dev"
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
@@ -123,6 +128,7 @@ jobs:
             tags="$tags,ghcr.io/$repo:${version#v},ghcr.io/$repo:latest"
           fi
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # Always build and load locally first -- this is what proves the image still builds (a PR
       # never pushes) and gives the SBOM step a real image to scan, with Buildx's cache making
@@ -134,6 +140,7 @@ jobs:
           file: deploy/docker/Dockerfile
           load: true
           tags: castrarium-ci:scan
+          build-args: CASTRARIUM_VERSION=${{ steps.tags.outputs.version }}
 
       - name: generate SBOM
         uses: anchore/sbom-action@v0
@@ -161,6 +168,7 @@ jobs:
           file: deploy/docker/Dockerfile
           push: true
           tags: ${{ steps.tags.outputs.tags }}
+          build-args: CASTRARIUM_VERSION=${{ steps.tags.outputs.version }}
           # Buildx's default provenance attestation (on since docker/build-push-action v5) adds
           # an extra OCI referrer manifest alongside the image. Left disabled even though it
           # turned out not to be the actual cause of the read_package denial above -- the SBOM

@@ -40,6 +40,20 @@ type Config struct {
 	// equivalent to upstream's settings.main.mediaServerType check.
 	JellyfinIsEmby bool
 
+	// Plex server connection for "Recently Added" (#123) -- a live, on-demand call to this
+	// server's own REST API per Discover page load (same architecture as #48's watchlist sync:
+	// no local caching/background job, since this is a read-mostly, occasionally-viewed row, not
+	// a hot path), not Seerr's own heavier scan-and-persist-to-a-local-database approach. The
+	// token is a secret, so it stays env-var-only even once a real settings UI exists for the
+	// rest of this (#125) -- same policy as CASTRARIUM_TMDB_API_KEY and the SMTP credentials
+	// above (migration 0007's own comment states this explicitly). Same stopgap-until-#125
+	// posture as JellyfinHostname etc. above. Empty hostname means the row is simply omitted,
+	// not an error -- same "no token, empty result" posture watchlist.Service already has.
+	PlexServerHostname string
+	PlexServerPort     int
+	PlexServerUseSSL   bool
+	PlexServerToken    string
+
 	// AppURL, if set, is used to build a clickable password-reset link. Empty means the reset
 	// email contains the raw token instead of a link -- still functional, just less convenient.
 	AppURL string
@@ -55,6 +69,12 @@ type Config struct {
 	// defaults to Seerr's embedded key -- see internal/metadata/tmdb.go's doc comment for why.
 	// Empty means search (#19) will fail at call time; there is no startup validation yet.
 	TMDBAPIKey string
+
+	// OMDBAPIKey (#124's rating badges), if set, is used for the official, documented OMDB API
+	// (omdbapi.com; a free key, same posture as TMDBAPIKey). Empty falls back to a Go port of
+	// real Seerr's own best-effort RT/IMDb scrapers instead -- see internal/ratings.NewService's
+	// own doc comment for why that's a construction-time either/or choice, not a per-call one.
+	OMDBAPIKey string
 
 	// RequestQuotaMovieLimit/RequestQuotaDays and the TV equivalents configure #44's per-user
 	// request quota -- 0 limit means unlimited. A stopgap env-var setting, like
@@ -83,6 +103,9 @@ func Load() (Config, error) {
 		JellyfinHostname: getEnv("CASTRARIUM_JELLYFIN_HOSTNAME", ""),
 		JellyfinURLBase:  getEnv("CASTRARIUM_JELLYFIN_URL_BASE", ""),
 
+		PlexServerHostname: getEnv("CASTRARIUM_PLEX_SERVER_HOSTNAME", ""),
+		PlexServerToken:    getEnv("CASTRARIUM_PLEX_SERVER_TOKEN", ""),
+
 		AppURL:       getEnv("CASTRARIUM_APP_URL", ""),
 		SMTPHost:     getEnv("CASTRARIUM_SMTP_HOST", ""),
 		SMTPUsername: getEnv("CASTRARIUM_SMTP_USERNAME", ""),
@@ -90,6 +113,7 @@ func Load() (Config, error) {
 		SMTPFrom:     getEnv("CASTRARIUM_SMTP_FROM", "castrarium@localhost"),
 
 		TMDBAPIKey: getEnv("CASTRARIUM_TMDB_API_KEY", ""),
+		OMDBAPIKey: getEnv("CASTRARIUM_OMDB_API_KEY", ""),
 	}
 
 	redisDB, err := getEnvInt("CASTRARIUM_REDIS_DB", 0)
@@ -115,6 +139,18 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.JellyfinIsEmby = jellyfinIsEmby
+
+	plexServerPort, err := getEnvInt("CASTRARIUM_PLEX_SERVER_PORT", 32400)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.PlexServerPort = plexServerPort
+
+	plexServerUseSSL, err := getEnvBool("CASTRARIUM_PLEX_SERVER_USE_SSL", false)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.PlexServerUseSSL = plexServerUseSSL
 
 	smtpPort, err := getEnvInt("CASTRARIUM_SMTP_PORT", 587)
 	if err != nil {

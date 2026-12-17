@@ -26,7 +26,12 @@ type GeneralSettings struct {
 	HideAvailable         bool      `json:"hideAvailable"`
 	HideRequested         bool      `json:"hideRequested"`
 	EnableSpecialEpisodes bool      `json:"enableSpecialEpisodes"`
-	UpdatedAt             time.Time `json:"updatedAt"`
+	// DefaultPermissions (#125, migration 0010) is the permission bitmask new admin-created/
+	// imported accounts get -- see auth.Service.CreateUser/ImportFromPlex/ImportFromJellyfin.
+	// Surfaced on the Settings page's own "Users" tab, a different UI grouping from this same
+	// table's other "General" fields.
+	DefaultPermissions int64     `json:"defaultPermissions"`
+	UpdatedAt          time.Time `json:"updatedAt"`
 }
 
 // GeneralSettingsRepository is Castrarium's only access path to the general_settings table.
@@ -39,7 +44,7 @@ func NewGeneralSettingsRepository(pool *pgxpool.Pool) *GeneralSettingsRepository
 	return &GeneralSettingsRepository{pool: pool}
 }
 
-const generalSettingsColumns = `application_title, discover_region, original_language, locale, hide_available, hide_requested, enable_special_episodes, updated_at`
+const generalSettingsColumns = `application_title, discover_region, original_language, locale, hide_available, hide_requested, enable_special_episodes, default_permissions, updated_at`
 
 // GetGeneralSettings returns the singleton settings row -- migration 0007 guarantees it always
 // exists, so this never returns a not-found error.
@@ -53,17 +58,17 @@ func (r *GeneralSettingsRepository) GetGeneralSettings(ctx context.Context) (*Ge
 func (r *GeneralSettingsRepository) UpdateGeneralSettings(ctx context.Context, s GeneralSettings) (*GeneralSettings, error) {
 	stmt := `UPDATE general_settings SET
 		application_title = $1, discover_region = $2, original_language = $3, locale = $4,
-		hide_available = $5, hide_requested = $6, enable_special_episodes = $7, updated_at = now()
+		hide_available = $5, hide_requested = $6, enable_special_episodes = $7, default_permissions = $8, updated_at = now()
 		WHERE id = 1
 		RETURNING ` + generalSettingsColumns
 
-	row := r.pool.QueryRow(ctx, stmt, s.ApplicationTitle, s.DiscoverRegion, s.OriginalLanguage, s.Locale, s.HideAvailable, s.HideRequested, s.EnableSpecialEpisodes)
+	row := r.pool.QueryRow(ctx, stmt, s.ApplicationTitle, s.DiscoverRegion, s.OriginalLanguage, s.Locale, s.HideAvailable, s.HideRequested, s.EnableSpecialEpisodes, s.DefaultPermissions)
 	return scanGeneralSettings(row)
 }
 
 func scanGeneralSettings(row pgx.Row) (*GeneralSettings, error) {
 	var s GeneralSettings
-	err := row.Scan(&s.ApplicationTitle, &s.DiscoverRegion, &s.OriginalLanguage, &s.Locale, &s.HideAvailable, &s.HideRequested, &s.EnableSpecialEpisodes, &s.UpdatedAt)
+	err := row.Scan(&s.ApplicationTitle, &s.DiscoverRegion, &s.OriginalLanguage, &s.Locale, &s.HideAvailable, &s.HideRequested, &s.EnableSpecialEpisodes, &s.DefaultPermissions, &s.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scanning general settings row: %w", err)
 	}

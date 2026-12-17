@@ -8,3 +8,7 @@ export const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280'
 
 // A cast member's profile photo on a detail page -- smaller than a poster, no need for w342.
 export const TMDB_PROFILE_BASE = 'https://image.tmdb.org/t/p/w185'
+
+// #124's "Currently Streaming On" row: watch-provider logos are small square icons, w45 is
+// TMDB's own smallest documented logo size and plenty for an inline list of them.
+export const TMDB_LOGO_BASE = 'https://image.tmdb.org/t/p/w45'

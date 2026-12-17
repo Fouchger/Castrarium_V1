@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -19,9 +20,10 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/media"
 	"github.com/Fouchger/Castrarium/internal/metadata"
+	"github.com/Fouchger/Castrarium/internal/ratings"
 )
 
-func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaRepository, *db.RequestRepository) {
+func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaRepository, *db.RequestRepository, *db.GeneralSettingsRepository) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -35,7 +37,7 @@ func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaReposito
 		t.Fatalf("Migrate() returned error: %v", err)
 	}
 
-	return db.NewUserRepository(pool), db.NewMediaRepository(pool), db.NewRequestRepository(pool)
+	return db.NewUserRepository(pool), db.NewMediaRepository(pool), db.NewRequestRepository(pool), db.NewGeneralSettingsRepository(pool)
 }
 
 // TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON pins down a real bug: metadata.MovieDetail
@@ -45,7 +47,7 @@ func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaReposito
 // API used camelCase -- unusable from a frontend expecting one consistent casing (#90).
 func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
 	users, svc := newAuthTestDeps(t)
-	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
 
 	email := uniqueEmail("detail-json-casing")
 	hash, err := auth.HashPassword("hunter22")
@@ -76,7 +78,7 @@ func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
 	}))
 	defer tmdb.Close()
 
-	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo)
+	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings)
 	detailHandler := &api.MediaDetailHandler{Service: mediaSvc}
 	authHandler := &api.AuthHandler{Auth: svc}
 	mux := http.NewServeMux()
@@ -155,8 +157,87 @@ func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
 	}
 }
 
+// TestMediaDetailHandler_TMDBStatusCoexistsWithCastrariumStatus pins down a real collision risk
+// (#124): metadata.MovieDetail/TVShowDetail each gained their own TMDB-sourced "status" field
+// (e.g. "Released", "Returning Series") for the detail page's info sidebar, the same name
+// MovieDetailResponse/TVShowDetailResponse's own, pre-existing Status *db.MediaStatus field
+// already uses with the same json:"status" tag. Since MovieDetailResponse embeds MovieDetail,
+// a genuine same-name collision would have Go's encoding/json silently keep only the shallower,
+// explicitly-declared field (Castrarium's own numeric status) and drop the embedded TMDB one
+// entirely, with no compiler error. Named TMDBStatus/json:"tmdbStatus" specifically to avoid
+// this; this test proves both actually appear, distinctly, in a real decoded response.
+func TestMediaDetailHandler_TMDBStatusCoexistsWithCastrariumStatus(t *testing.T) {
+	users, svc := newAuthTestDeps(t)
+	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
+	ctx := context.Background()
+
+	email := uniqueEmail("detail-tmdb-status")
+	hash, err := auth.HashPassword("hunter22")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	if _, err := users.CreateLocalUser(ctx, email, hash); err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+
+	trackedID := uniqueTMDBID()
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, trackedID, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id": ` + strconv.FormatInt(trackedID, 10) + `, "title": "Status Movie", "status": "Released",
+			"credits": {"cast": [], "crew": []}, "videos": {"results": []}
+		}`))
+	}))
+	defer tmdb.Close()
+
+	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings)
+	detailHandler := &api.MediaDetailHandler{Service: mediaSvc}
+	authHandler := &api.AuthHandler{Auth: svc}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(svc, detailHandler.Movie))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("cookiejar.New() returned error: %v", err)
+	}
+	client := srv.Client()
+	client.Jar = jar
+
+	loginBody, _ := json.Marshal(map[string]string{"email": email, "password": "hunter22"})
+	loginResp, err := client.Post(srv.URL+"/auth/local", "application/json", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatalf("POST /auth/local: %v", err)
+	}
+	loginResp.Body.Close()
+
+	resp, err := client.Get(srv.URL + "/movie/" + strconv.FormatInt(trackedID, 10))
+	if err != nil {
+		t.Fatalf("GET /movie/%d: %v", trackedID, err)
+	}
+	defer resp.Body.Close()
+	var movie map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&movie); err != nil {
+		t.Fatalf("decoding movie response: %v", err)
+	}
+
+	gotStatus, ok := movie["status"].(float64)
+	if !ok || db.MediaStatus(gotStatus) != db.MediaStatusAvailable {
+		t.Errorf(`movie["status"] = %v, want Castrarium's own MediaStatusAvailable (%d)`, movie["status"], db.MediaStatusAvailable)
+	}
+	if movie["tmdbStatus"] != "Released" {
+		t.Errorf(`movie["tmdbStatus"] = %v, want "Released" (TMDB's own status, must not be dropped by the "status" collision)`, movie["tmdbStatus"])
+	}
+}
+
 func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
-	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
 	ctx := context.Background()
 
 	trackedID := uniqueTMDBID()
@@ -174,7 +255,7 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 	}))
 	defer tmdb.Close()
 
-	svc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo)
+	svc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings)
 
 	tracked, err := svc.GetMovieDetail(ctx, int(trackedID), "")
 	if err != nil {
@@ -200,7 +281,7 @@ func TestMediaService_GetMovieDetail_WithAndWithoutMediaRecord(t *testing.T) {
 }
 
 func TestMediaService_GetMediaByID_IncludesRequestHistory(t *testing.T) {
-	users, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	users, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
 	ctx := context.Background()
 
 	m, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, uniqueTMDBID(), nil, db.MediaStatusPending, db.MediaStatusUnknown)
@@ -221,7 +302,7 @@ func TestMediaService_GetMediaByID_IncludesRequestHistory(t *testing.T) {
 		t.Fatalf("CreateMediaRequest() returned error: %v", err)
 	}
 
-	svc := media.NewService(nil, mediaRepo, reqRepo)
+	svc := media.NewService(nil, mediaRepo, reqRepo, generalSettings)
 	view, err := svc.GetMediaByID(ctx, m.ID)
 	if err != nil {
 		t.Fatalf("GetMediaByID() returned error: %v", err)
@@ -232,15 +313,15 @@ func TestMediaService_GetMediaByID_IncludesRequestHistory(t *testing.T) {
 }
 
 func TestMediaService_GetMediaByID_NotFound(t *testing.T) {
-	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
-	svc := media.NewService(nil, mediaRepo, reqRepo)
+	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
+	svc := media.NewService(nil, mediaRepo, reqRepo, generalSettings)
 	if _, err := svc.GetMediaByID(context.Background(), 999999999); !errors.Is(err, db.ErrMediaNotFound) {
 		t.Fatalf("GetMediaByID() for a nonexistent id = %v, want db.ErrMediaNotFound", err)
 	}
 }
 
 func TestMediaService_GetMediaStatusBatch(t *testing.T) {
-	_, mediaRepo, reqRepo := newMediaDetailTestDeps(t)
+	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
 	ctx := context.Background()
 
 	trackedMovie, untrackedMovie := uniqueTMDBID(), uniqueTMDBID()+1
@@ -252,7 +333,7 @@ func TestMediaService_GetMediaStatusBatch(t *testing.T) {
 		t.Fatalf("CreateMedia() (tv) returned error: %v", err)
 	}
 
-	svc := media.NewService(nil, mediaRepo, reqRepo)
+	svc := media.NewService(nil, mediaRepo, reqRepo, generalSettings)
 	resp, err := svc.GetMediaStatusBatch(ctx, []int64{trackedMovie, untrackedMovie}, []int64{trackedTV})
 	if err != nil {
 		t.Fatalf("GetMediaStatusBatch() returned error: %v", err)
@@ -265,5 +346,65 @@ func TestMediaService_GetMediaStatusBatch(t *testing.T) {
 	}
 	if got, want := resp.TV[trackedTV], db.MediaStatusProcessing; got != want {
 		t.Errorf("resp.TV[trackedTV] = %v, want %v", got, want)
+	}
+}
+
+// TestMediaService_GetMovieDetail_RatingsAndPlexDeepLink proves #124's two optional Service
+// behaviors actually flow through GetMovieDetail end to end: WithRatings populates Ratings from
+// a real (fake) OMDB call keyed by the TMDB detail's own imdb_id, and WithPlexDeepLink populates
+// PlexURL using FindRatingKey against a fake Plex server -- not just each piece's own isolated
+// unit tests passing.
+func TestMediaService_GetMovieDetail_RatingsAndPlexDeepLink(t *testing.T) {
+	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id": 603, "imdb_id": "tt0133093", "title": "The Matrix", "release_date": "1999-03-31",
+			"credits": {"cast": [], "crew": []}, "videos": {"results": []}
+		}`))
+	}))
+	defer tmdb.Close()
+
+	omdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got, want := r.URL.Query().Get("i"), "tt0133093"; got != want {
+			t.Errorf("omdb i param = %q, want %q", got, want)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"Response":"True","imdbID":"tt0133093","imdbRating":"8.7","imdbVotes":"2,000,000","Ratings":[{"Source":"Rotten Tomatoes","Value":"88%"}]}`))
+	}))
+	defer omdb.Close()
+	ratingsSvc := ratings.NewServiceWithOMDBBaseURL(omdb.URL, "test-omdb-key")
+
+	plex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/library/sections":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Directory":[{"key":"1","title":"Movies","type":"movie","agent":"tv.plex.agents.movie"}]}}`))
+		case "/library/sections/1/all":
+			_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"12345","type":"movie","title":"The Matrix","Guid":[{"id":"tmdb://603"}]}]}}`))
+		}
+	}))
+	defer plex.Close()
+
+	svc := media.NewService(
+		metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings,
+		media.WithRatings(ratingsSvc),
+		media.WithPlexDeepLink(auth.NewPlexServerClient(plex.URL, "server-token"), "test-machine-id"),
+	)
+
+	resp, err := svc.GetMovieDetail(context.Background(), 603, "")
+	if err != nil {
+		t.Fatalf("GetMovieDetail() returned error: %v", err)
+	}
+	if resp.Ratings == nil || resp.Ratings.IMDB == nil || resp.Ratings.IMDB.Score != 8.7 {
+		t.Errorf("Ratings = %+v", resp.Ratings)
+	}
+	if resp.Ratings.RT == nil || resp.Ratings.RT.CriticsScore != 88 {
+		t.Errorf("Ratings.RT = %+v", resp.Ratings.RT)
+	}
+	wantPlexURL := "https://app.plex.tv/desktop#!/server/test-machine-id/details?key=%2Flibrary%2Fmetadata%2F12345"
+	if resp.PlexURL != wantPlexURL {
+		t.Errorf("PlexURL = %q, want %q", resp.PlexURL, wantPlexURL)
 	}
 }

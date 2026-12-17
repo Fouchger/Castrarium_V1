@@ -1,0 +1,81 @@
+import { useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { apiDelete, ApiError } from '../api/client'
+import type { User } from '../api/types'
+import { useApiGet } from '../hooks/useApiGet'
+import { EditUserRow } from './UsersPage'
+import { UserProfileView } from './ProfilePage'
+
+/** Admin-viewable per-user detail page (#122) -- reuses ProfilePage's own view (stat tiles,
+ * Recent Requests, Watchlist carousels) for an arbitrary account instead of only the signed-in
+ * admin's own, closing most of epic #121's "Users" gap against Seerr's real /users/:id. There's
+ * no single-user GET endpoint (#94 only ever needed the full list) -- this finds its target in
+ * that same list rather than adding one just for this page. Edit/Delete reuse UsersPage's own
+ * EditUserRow and action, so behavior matches the list exactly; editing replaces the view with
+ * the form (same pattern EditUserRow already uses on the list), not Seerr's own full tabbed
+ * editor -- out of scope here, same reasoning as ProfilePage's own "Edit Settings". */
+export function UserDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const { loading, error, data } = useApiGet<User[]>('/user')
+  const [editing, setEditing] = useState(false)
+  const [override, setOverride] = useState<User | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  const user = override ?? data?.find((u) => String(u.id) === id) ?? null
+
+  async function remove() {
+    if (!user) return
+    setDeleteError(null)
+    try {
+      await apiDelete(`/user/${user.id}`)
+      navigate('/admin/users')
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'something went wrong')
+    }
+  }
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error) {
+    return <p className="error-text">{error}</p>
+  }
+  if (!user) {
+    return <p className="error-text">User not found.</p>
+  }
+
+  if (editing) {
+    return (
+      <EditUserRow
+        user={user}
+        onCancel={() => setEditing(false)}
+        onSaved={(updated) => {
+          setOverride(updated)
+          setEditing(false)
+        }}
+      />
+    )
+  }
+
+  return (
+    <>
+      {deleteError && <p className="error-text">{deleteError}</p>}
+      <UserProfileView
+        user={user}
+        requestsPath="/request"
+        watchlistPath={`/user/${user.id}/watchlist`}
+        headerActions={
+          <div className="request-actions">
+            <button className="btn" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+            <button className="btn btn-danger" onClick={remove}>
+              Delete
+            </button>
+          </div>
+        }
+      />
+    </>
+  )
+}

@@ -20,9 +20,12 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
 	"github.com/Fouchger/Castrarium/internal/issues"
+	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/media"
+	"github.com/Fouchger/Castrarium/internal/mediaservers"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
+	"github.com/Fouchger/Castrarium/internal/ratings"
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
 	"github.com/Fouchger/Castrarium/internal/watchlist"
@@ -31,16 +34,17 @@ import (
 
 // App holds every long-lived dependency Castrarium needs, so Close can release them cleanly.
 type App struct {
-	Config config.Config
-	DB     *pgxpool.Pool
-	Redis  *redis.Client
-	Server *http.Server
-	logger *slog.Logger
+	Config    config.Config
+	DB        *pgxpool.Pool
+	Redis     *redis.Client
+	Server    *http.Server
+	Scheduler *jobs.Scheduler
+	logger    *slog.Logger
 }
 
 // New loads config, connects to Postgres and Redis, runs migrations, and builds the HTTP server.
 // It does not start listening — call Server.ListenAndServe (or app.ListenAndServe) for that.
-func New(ctx context.Context, logger *slog.Logger) (*App, error) {
+func New(ctx context.Context, logger *slog.Logger, version string) (*App, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, fmt.Errorf("loading config: %w", err)
@@ -62,15 +66,27 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 		return nil, fmt.Errorf("connecting to redis: %w", err)
 	}
 
+	// Mirrors every log record from here on into Redis (#133's Logs settings tab), in addition
+	// to stdout -- reassigning logger means every dependency built below (and App.logger itself)
+	// picks this up automatically. Bootstrap logging before this point (config/Postgres/Redis
+	// connection) can't flow through it -- the Logs tab itself needs Redis to already be up.
+	logStore := cache.NewLogStore(redisClient, 1000)
+	logger = slog.New(cache.NewLogHandler(logger.Handler(), logStore))
+
 	emailSender := newEmailSender(cfg, logger)
 
 	users := db.NewUserRepository(pool)
 	sessions := cache.NewSessionStore(redisClient, cache.DefaultSessionTTL)
 	loginLimiter := cache.NewLoginRateLimiter(redisClient)
+	// Constructed here (not down with the other /settings/general wiring below) so authService
+	// can read the configured default-permissions setting (#125's Users settings tab) for
+	// admin-created/imported accounts.
+	generalSettings := db.NewGeneralSettingsRepository(pool)
 	authService := auth.NewService(users, sessions,
 		auth.WithEmailSender(emailSender),
 		auth.WithAppURL(cfg.AppURL),
 		auth.WithLoginRateLimiter(loginLimiter),
+		auth.WithGeneralSettings(generalSettings),
 	)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
@@ -106,7 +122,18 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.Handle("GET /healthz", health)
 	mux.HandleFunc("GET /search", api.RequireAuth(authService, searchHandler.Search))
 
-	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool))
+	// Shared by the discover wiring below (#123's Recently Added) and the Plex settings tab
+	// (#125) -- one client per configured server, not reconstructed per use.
+	var plexServerClient *auth.PlexServerClient
+	if cfg.PlexServerHostname != "" && cfg.PlexServerToken != "" {
+		plexServerBaseURL := mediaservers.ServerConfig{Hostname: cfg.PlexServerHostname, Port: cfg.PlexServerPort, UseSSL: cfg.PlexServerUseSSL}.BaseURL()
+		plexServerClient = auth.NewPlexServerClient(plexServerBaseURL, cfg.PlexServerToken)
+	}
+	var discoverOpts []discover.Option
+	if plexServerClient != nil {
+		discoverOpts = append(discoverOpts, discover.WithPlexServerClient(plexServerClient))
+	}
+	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool), discoverOpts...)
 	discoverHandler := &api.DiscoverHandler{Discover: discoverService}
 	mux.HandleFunc("GET /discover/movies", api.RequireAuth(authService, discoverHandler.Movies))
 	mux.HandleFunc("GET /discover/tv", api.RequireAuth(authService, discoverHandler.TV))
@@ -115,8 +142,11 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
 	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
 	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
+	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, discoverHandler.RecentlyAdded))
 
-	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool))
+	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool), generalSettings,
+		media.WithRatings(ratings.NewService(cfg.OMDBAPIKey)),
+		media.WithPlexDeepLink(plexServerClient, cfg.PlexMachineID))
 	mediaDetailHandler := &api.MediaDetailHandler{Service: mediaDetailService}
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(authService, mediaDetailHandler.Movie))
 	mux.HandleFunc("GET /tv/{id}", api.RequireAuth(authService, mediaDetailHandler.TV))
@@ -134,7 +164,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /issue/{id}/comment", api.RequireAuth(authService, issueHandler.ListComments))
 
 	watchlistService := watchlist.NewService(db.NewMediaRepository(pool))
-	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService}
+	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService, Auth: authService}
 	mux.HandleFunc("GET /watchlist", api.RequireAuth(authService, watchlistHandler.Get))
 
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
@@ -160,6 +190,7 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("DELETE /user/{id}", manageUsers(userHandler.Delete))
 	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
 	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
+	mux.HandleFunc("GET /user/{id}/watchlist", manageUsers(watchlistHandler.GetForUser))
 
 	mediaServers := db.NewMediaServerRepository(pool)
 	mediaServerHandler := &api.MediaServerHandler{Servers: mediaServers}
@@ -175,7 +206,6 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("DELETE /settings/sonarr/{id}", manageSettings(mediaServerHandler.DeleteSonarrServer))
 	mux.HandleFunc("POST /settings/sonarr/test", manageSettings(mediaServerHandler.TestSonarrConnection))
 
-	generalSettings := db.NewGeneralSettingsRepository(pool)
 	generalSettingsHandler := &api.GeneralSettingsHandler{Settings: generalSettings}
 	mux.HandleFunc("GET /settings/general", manageSettings(generalSettingsHandler.Get))
 	mux.HandleFunc("PUT /settings/general", manageSettings(generalSettingsHandler.Update))
@@ -186,6 +216,36 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	mux.HandleFunc("GET /settings/notifications/{type}", manageSettings(notificationAgentHandler.Get))
 	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
 	mux.HandleFunc("POST /settings/notifications/{type}/test", manageSettings(notificationAgentHandler.Test))
+
+	aboutHandler := &api.AboutHandler{Version: version}
+	mux.HandleFunc("GET /settings/about", manageSettings(aboutHandler.Get))
+
+	metadataProvidersHandler := &api.MetadataProvidersHandler{TMDBConfigured: cfg.TMDBAPIKey != ""}
+	mux.HandleFunc("GET /settings/metadata-providers", manageSettings(metadataProvidersHandler.Get))
+
+	plexSettingsHandler := &api.PlexSettingsHandler{Client: plexServerClient}
+	mux.HandleFunc("GET /settings/plex", manageSettings(plexSettingsHandler.Get))
+
+	networkSettingsHandler := &api.NetworkSettingsHandler{HTTPAddr: cfg.HTTPAddr, AppURL: cfg.AppURL}
+	mux.HandleFunc("GET /settings/network", manageSettings(networkSettingsHandler.Get))
+
+	// #133: no job is registered yet -- see its tracking issue for why (no existing periodic
+	// business process to hook into today). Start is still called so this is real, running
+	// infrastructure from boot, not a scheduler that merely exists in memory unstarted.
+	jobScheduler := jobs.NewScheduler(db.NewScheduledJobRepository(pool), logger)
+	jobScheduler.Start()
+	jobsSettingsHandler := &api.JobsSettingsHandler{Scheduler: jobScheduler}
+	mux.HandleFunc("GET /settings/jobs", manageSettings(jobsSettingsHandler.List))
+	mux.HandleFunc("POST /settings/jobs/{id}/run", manageSettings(jobsSettingsHandler.Run))
+	mux.HandleFunc("POST /settings/jobs/{id}/cancel", manageSettings(jobsSettingsHandler.Cancel))
+	mux.HandleFunc("POST /settings/jobs/{id}/schedule", manageSettings(jobsSettingsHandler.Reschedule))
+
+	logsSettingsHandler := &api.LogsSettingsHandler{Logs: logStore}
+	mux.HandleFunc("GET /settings/logs", manageSettings(logsSettingsHandler.Get))
+
+	cacheSettingsHandler := &api.CacheSettingsHandler{Redis: redisClient}
+	mux.HandleFunc("GET /settings/cache", manageSettings(cacheSettingsHandler.Get))
+	mux.HandleFunc("POST /settings/cache/{id}/flush", manageSettings(cacheSettingsHandler.Flush))
 
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
@@ -223,11 +283,12 @@ func New(ctx context.Context, logger *slog.Logger) (*App, error) {
 	srv := server.New(cfg.HTTPAddr, mux, logger)
 
 	return &App{
-		Config: cfg,
-		DB:     pool,
-		Redis:  redisClient,
-		Server: srv,
-		logger: logger,
+		Config:    cfg,
+		DB:        pool,
+		Redis:     redisClient,
+		Server:    srv,
+		Scheduler: jobScheduler,
+		logger:    logger,
 	}, nil
 }
 
@@ -246,9 +307,17 @@ func newEmailSender(cfg config.Config, logger *slog.Logger) notifications.EmailS
 	})
 }
 
+// Logger returns the logger New built -- mirroring records into the Logs settings tab's ring
+// buffer (#133), unlike whatever *slog.Logger the caller originally passed in. cmd/castrarium
+// should log through this one for everything after New returns, not its own original logger
+// variable, or its own log lines (e.g. "listening", "shutting down") would silently never reach
+// the Logs tab.
+func (a *App) Logger() *slog.Logger { return a.logger }
+
 // Close releases the database and cache connections. The HTTP server is shut down separately
 // (see server.Shutdown) so callers can drain in-flight requests first.
 func (a *App) Close() {
+	a.Scheduler.Stop()
 	a.DB.Close()
 	if err := a.Redis.Close(); err != nil {
 		a.logger.Error("closing redis client", "error", err)
