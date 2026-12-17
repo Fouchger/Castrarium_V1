@@ -3,19 +3,23 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/blocklist"
+	"github.com/Fouchger/Castrarium/internal/cache"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/metadata"
@@ -888,5 +892,160 @@ func TestRemoveFromService_NoServiceRecordWhenNeverAdded(t *testing.T) {
 	}
 	if err := svc.RemoveFromService(ctx, req.ID, false); !errors.Is(err, requests.ErrNoServiceRecord) {
 		t.Errorf("RemoveFromService() = %v, want ErrNoServiceRecord", err)
+	}
+}
+
+func TestGetUserQuota_UnlimitedWhenNoQuotaConfigured(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
+	target := newRequestTestUser(t, deps, "quota-unlimited", 0)
+
+	quota, err := svc.GetUserQuota(context.Background(), target)
+	if err != nil {
+		t.Fatalf("GetUserQuota() returned error: %v", err)
+	}
+	if quota.Movie.Limit != 0 || quota.Movie.Restricted || quota.TV.Limit != 0 || quota.TV.Restricted {
+		t.Errorf("GetUserQuota() with no quota configured = %+v, want both unlimited (Limit 0, not restricted)", quota)
+	}
+}
+
+func TestGetUserQuota_ComputesUsedAndRemaining(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{MovieLimit: 2, MovieDays: 7})
+	target := newRequestTestUser(t, deps, "quota-used", int64(auth.PermissionRequestMovie))
+
+	if _, err := svc.CreateMovieRequest(context.Background(), target, requests.CreateMovieRequestInput{TMDBID: 42}); err != nil {
+		t.Fatalf("CreateMovieRequest() returned error: %v", err)
+	}
+
+	quota, err := svc.GetUserQuota(context.Background(), target)
+	if err != nil {
+		t.Fatalf("GetUserQuota() returned error: %v", err)
+	}
+	if quota.Movie.Limit != 2 || quota.Movie.Used != 1 || quota.Movie.Remaining != 1 || quota.Movie.Restricted {
+		t.Errorf("GetUserQuota() after 1 of 2 = %+v, want Limit 2, Used 1, Remaining 1, not restricted", quota.Movie)
+	}
+
+	if _, err := svc.CreateMovieRequest(context.Background(), target, requests.CreateMovieRequestInput{TMDBID: 43}); err != nil {
+		t.Fatalf("second CreateMovieRequest() returned error: %v", err)
+	}
+	quota, err = svc.GetUserQuota(context.Background(), target)
+	if err != nil {
+		t.Fatalf("GetUserQuota() returned error: %v", err)
+	}
+	if quota.Movie.Used != 2 || quota.Movie.Remaining != 0 || !quota.Movie.Restricted {
+		t.Errorf("GetUserQuota() after 2 of 2 = %+v, want Used 2, Remaining 0, restricted", quota.Movie)
+	}
+}
+
+func TestGetUserQuota_ManageUsersTargetAlwaysUnlimited(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{MovieLimit: 1, MovieDays: 7, TVLimit: 1, TVDays: 7})
+	admin := newRequestTestUser(t, deps, "quota-admin-target", int64(auth.PermissionManageUsers))
+
+	quota, err := svc.GetUserQuota(context.Background(), admin)
+	if err != nil {
+		t.Fatalf("GetUserQuota() returned error: %v", err)
+	}
+	if quota.Movie.Limit != 0 || quota.TV.Limit != 0 {
+		t.Errorf("GetUserQuota() for a ManageUsers-holding target = %+v, want both unlimited regardless of the configured quota", quota)
+	}
+}
+
+// TestRequestHandler_Quota_SelfAllowedOthersNeedBothPermissions pins down #169's own permission
+// check: a user can always see their own quota, but seeing someone else's needs *both*
+// ManageUsers and ManageRequests (an "and", not the usual "or" most /user/{id}/... routes use).
+func TestRequestHandler_Quota_SelfAllowedOthersNeedBothPermissions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	if err != nil {
+		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, migrations.FS); err != nil {
+		t.Fatalf("Migrate() returned error: %v", err)
+	}
+	redisClient, err := cache.Connect(ctx, "localhost:6380", 0)
+	if err != nil {
+		t.Skipf("redis not reachable on :6380 (start deploy/docker/docker-compose.dev.yml first): %v", err)
+	}
+	t.Cleanup(func() { _ = redisClient.Close() })
+
+	users := db.NewUserRepository(pool)
+	generalSettings := db.NewGeneralSettingsRepository(pool)
+	authSvc := auth.NewService(users, cache.NewSessionStore(redisClient, time.Minute))
+	requestSvc := requests.NewService(db.NewMediaRepository(pool), db.NewRequestRepository(pool), users, db.NewMediaServerRepository(pool), metadata.NewTMDBClient(""), generalSettings, notifications.NewManager(db.NewNotificationAgentRepository(pool), nil))
+
+	authHandler := &api.AuthHandler{Auth: authSvc, Settings: generalSettings}
+	requestHandler := &api.RequestHandler{Requests: requestSvc, Auth: authSvc}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /auth/local", authHandler.Login)
+	mux.HandleFunc("GET /user/{id}/quota", api.RequireAuth(authSvc, requestHandler.Quota))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	hash, err := auth.HashPassword("whatever-password-1")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	self, err := users.CreateLocalUser(ctx, uniqueEmail("quota-http-self"), hash)
+	if err != nil {
+		t.Fatalf("CreateLocalUser(self) returned error: %v", err)
+	}
+	other, err := users.CreateLocalUser(ctx, uniqueEmail("quota-http-other"), hash)
+	if err != nil {
+		t.Fatalf("CreateLocalUser(other) returned error: %v", err)
+	}
+
+	jar, _ := cookiejar.New(nil)
+	client := srv.Client()
+	client.Jar = jar
+	loginBody, _ := json.Marshal(map[string]string{"email": self.Email, "password": "whatever-password-1"})
+	loginResp, err := client.Post(srv.URL+"/auth/local", "application/json", bytes.NewReader(loginBody))
+	if err != nil {
+		t.Fatalf("POST /auth/local: %v", err)
+	}
+	loginResp.Body.Close()
+
+	selfResp, err := client.Get(srv.URL + "/user/" + strconv.FormatInt(self.ID, 10) + "/quota")
+	if err != nil {
+		t.Fatalf("GET /user/{id}/quota (self): %v", err)
+	}
+	selfResp.Body.Close()
+	if selfResp.StatusCode != http.StatusOK {
+		t.Errorf("GET /user/{id}/quota for self = %d, want 200", selfResp.StatusCode)
+	}
+
+	otherResp, err := client.Get(srv.URL + "/user/" + strconv.FormatInt(other.ID, 10) + "/quota")
+	if err != nil {
+		t.Fatalf("GET /user/{id}/quota (other, no permission): %v", err)
+	}
+	otherResp.Body.Close()
+	if otherResp.StatusCode != http.StatusForbidden {
+		t.Errorf("GET /user/{id}/quota for another user with no permission = %d, want 403", otherResp.StatusCode)
+	}
+
+	// Grant ManageUsers alone -- still not enough, the check is an "and".
+	if _, err := users.UpdateUser(ctx, self.ID, nil, int64(auth.PermissionManageUsers)); err != nil {
+		t.Fatalf("UpdateUser() granting ManageUsers returned error: %v", err)
+	}
+	stillForbidden, err := client.Get(srv.URL + "/user/" + strconv.FormatInt(other.ID, 10) + "/quota")
+	if err != nil {
+		t.Fatalf("GET /user/{id}/quota (other, ManageUsers only): %v", err)
+	}
+	stillForbidden.Body.Close()
+	if stillForbidden.StatusCode != http.StatusForbidden {
+		t.Errorf("GET /user/{id}/quota for another user with only ManageUsers = %d, want 403 (needs ManageRequests too)", stillForbidden.StatusCode)
+	}
+
+	// Grant both -- now allowed.
+	if _, err := users.UpdateUser(ctx, self.ID, nil, int64(auth.PermissionManageUsers|auth.PermissionManageRequests)); err != nil {
+		t.Fatalf("UpdateUser() granting both permissions returned error: %v", err)
+	}
+	allowedResp, err := client.Get(srv.URL + "/user/" + strconv.FormatInt(other.ID, 10) + "/quota")
+	if err != nil {
+		t.Fatalf("GET /user/{id}/quota (other, both permissions): %v", err)
+	}
+	allowedResp.Body.Close()
+	if allowedResp.StatusCode != http.StatusOK {
+		t.Errorf("GET /user/{id}/quota for another user with both ManageUsers and ManageRequests = %d, want 200", allowedResp.StatusCode)
 	}
 }

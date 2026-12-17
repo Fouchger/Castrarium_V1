@@ -547,3 +547,18 @@ export interface CacheSettingsInfo {
   reachable: boolean
   categories: CacheCategory[]
 }
+
+// GET /user/{id}/quota's shape (#169): internal/requests.UserQuota/QuotaStatus. Limit 0 means
+// unlimited (Castrarium's own convention, not upstream's optional/undefined fields).
+export interface QuotaStatus {
+  days: number
+  limit: number
+  used: number
+  remaining: number
+  restricted: boolean
+}
+
+export interface UserQuota {
+  movie: QuotaStatus
+  tv: QuotaStatus
+}
