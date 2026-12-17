@@ -1,8 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { apiPost, apiPut, ApiError } from '../api/client'
-import { TMDB_POSTER_BASE } from '../api/tmdb'
-import { IssueStatus, IssueType, type CommentView, type IssueView, type UserSummary } from '../api/types'
+import { apiGet, apiPost, apiPut, ApiError } from '../api/client'
+import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE } from '../api/tmdb'
+import {
+  IssueStatus,
+  IssueType,
+  type CommentView,
+  type IssueView,
+  type MovieDetail,
+  type TVShowDetail,
+  type UserSummary,
+} from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import { hasAnyPermission, PermissionManageIssues } from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
@@ -39,9 +47,31 @@ export function IssueDetailPage() {
   const [draft, setDraft] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // IssueView.media is a plain SearchResult -- no backdropPath -- so the hero image is backfilled
+  // with the same per-item TMDB detail fetch #171 (Watchlist posters) already established.
+  const [backdropPath, setBackdropPath] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     setIssue(data)
+  }, [data])
+
+  useEffect(() => {
+    if (!data) {
+      return
+    }
+    let cancelled = false
+    apiGet<MovieDetail | TVShowDetail>(`/${data.media.mediaType}/${data.media.id}`)
+      .then((detail) => {
+        if (!cancelled) {
+          setBackdropPath(detail.backdropPath)
+        }
+      })
+      .catch(() => {
+        /* no hero image if the lookup fails -- not worth surfacing as a page-level error */
+      })
+    return () => {
+      cancelled = true
+    }
   }, [data])
   useEffect(() => {
     setComments(commentsState.data ?? [])
@@ -95,6 +125,7 @@ export function IssueDetailPage() {
 
   return (
     <div>
+      {backdropPath && <div className="detail-backdrop" style={{ backgroundImage: `url(${TMDB_BACKDROP_BASE}${backdropPath})` }} />}
       <h1>{issueTitle(issue)}</h1>
       <div className="request-row">
         {issue.media.posterPath ? (
@@ -106,6 +137,7 @@ export function IssueDetailPage() {
           <p className="meta-text">{issueTypeLabel(issue.issueType)} issue</p>
           <p className="meta-text">Reported by {issue.reportedBy.displayName}</p>
           {issue.modifiedBy && <p className="meta-text">Last updated by {issue.modifiedBy.displayName}</p>}
+          <p className="meta-text">Last updated {new Date(issue.updatedAt).toLocaleString()}</p>
         </div>
         <span className={issue.status === IssueStatus.Resolved ? 'status-pill status-pill-available' : 'status-pill status-pill-requested'}>
           {issue.status === IssueStatus.Resolved ? 'Resolved' : 'Open'}
