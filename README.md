@@ -4,7 +4,7 @@ Castrarium is a single, unified media acquisition and management service — one
 one PostgreSQL database, one Redis cache, replacing the need to run a separate Radarr, Sonarr,
 Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance.
 
-> **Status:** v0.1.0 — an early, testing-focused release. The request-portal domain (sign in,
+> **Status:** v0.1.6 — an early, testing-focused release. The request-portal domain (sign in,
 > search, request, issue reporting, watchlist sync, external Radarr/Sonarr integration) is
 > functional end-to-end; several domains are still planned (see the table below and
 > [`CHANGELOG.md`](CHANGELOG.md) for exactly what shipped). See [`AGENTS.md`](AGENTS.md) for the

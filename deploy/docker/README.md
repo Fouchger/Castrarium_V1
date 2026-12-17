@@ -27,7 +27,7 @@ from theirs.
 - A Plex account, or a Jellyfin server you're an administrator on — one of these is required to
   create the first (admin) account; see "First run" below.
 
-**🚨 Limitations (v0.1.0)**
+**🚨 Limitations (v0.1.6)**
 - No self-serve local sign-up — see "First run" below.
 - Indexers, Downloaders, Movies, TV Series, Music, and Subtitles milestones are not part of this
   release — see the root [`README.md`](../../README.md)'s feature table and
