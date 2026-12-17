@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
-import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
+import { TMDB_BACKDROP_BASE, TMDB_LOGO_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
 import { IssueType, MediaStatus, type CastMember, type CrewMember, type MovieDetail, type TVShowDetail } from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import {
@@ -104,6 +104,69 @@ function RecommendationsRow({ results }: { results: Detail['recommendations'] })
     <section className="discover-row">
       <h2>Recommendations</h2>
       <ResultsGrid results={results} variant="carousel" />
+    </section>
+  )
+}
+
+/** Rating badges (#124): internal/ratings.Result -- either field may be absent (no ratings
+ * source configured, or neither source had data for this title; see internal/ratings.Service's
+ * own doc comment). Each badge links out to its source when a URL is available (the OMDB path
+ * doesn't give RT an exact page URL, only the fallback scraper does -- see
+ * internal/ratings/omdb.go's own comment). */
+function RatingBadges({ ratings }: { ratings: Detail['ratings'] }) {
+  if (!ratings || (!ratings.rt && !ratings.imdb)) {
+    return null
+  }
+  return (
+    <div className="rating-badges">
+      {ratings.rt && (
+        <a
+          className={`rating-badge rating-badge-rt ${ratings.rt.criticsScore >= 60 ? 'rating-badge-fresh' : 'rating-badge-rotten'}`}
+          href={ratings.rt.url || `https://www.rottentomatoes.com/search?search=${encodeURIComponent(ratings.rt.title || '')}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          🍅 {ratings.rt.criticsScore}%
+        </a>
+      )}
+      {ratings.imdb && (
+        <a className="rating-badge rating-badge-imdb" href={ratings.imdb.url} target="_blank" rel="noreferrer">
+          IMDb {ratings.imdb.score.toFixed(1)}
+        </a>
+      )}
+    </div>
+  )
+}
+
+/** Currently Streaming On (#124): internal/metadata.WatchProviders, already resolved to one
+ * region server-side -- flatrate (subscription) providers first, purchase options after. Absent
+ * entirely if TMDB has no data for the configured region or this title isn't available anywhere
+ * in it. The "More options" link is TMDB's own watch-providers page for this title+region (a
+ * JustWatch affiliate link, not a direct stream), per TMDB's own attribution convention. */
+function WatchProvidersRow({ providers }: { providers: Detail['watchProviders'] }) {
+  if (!providers || ((providers.flatrate?.length ?? 0) === 0 && (providers.buy?.length ?? 0) === 0)) {
+    return null
+  }
+  return (
+    <section className="discover-row">
+      <h2>Currently Streaming On</h2>
+      <div className="watch-providers">
+        {(providers.flatrate ?? []).map((p) => (
+          <span className="watch-provider" key={`flatrate-${p.id}`} title={p.name}>
+            {p.logoPath ? <img className="watch-provider-logo" src={`${TMDB_LOGO_BASE}${p.logoPath}`} alt={p.name} /> : p.name}
+          </span>
+        ))}
+        {(providers.buy ?? []).map((p) => (
+          <span className="watch-provider watch-provider-buy" key={`buy-${p.id}`} title={`Buy on ${p.name}`}>
+            {p.logoPath ? <img className="watch-provider-logo" src={`${TMDB_LOGO_BASE}${p.logoPath}`} alt={p.name} /> : p.name}
+          </span>
+        ))}
+      </div>
+      {providers.link && (
+        <a className="meta-text" href={providers.link} target="_blank" rel="noreferrer">
+          More options
+        </a>
+      )}
     </section>
   )
 }
@@ -310,6 +373,7 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
               ))}
             </div>
           )}
+          <RatingBadges ratings={data.ratings} />
           {mediaType === 'tv' && (
             <p className="meta-text">
               {(data as TVShowDetail).numberOfSeasons ?? 0} season{(data as TVShowDetail).numberOfSeasons === 1 ? '' : 's'} ·{' '}
@@ -345,6 +409,11 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             ) : (
               <span className="meta-text">You don't have permission to request this.</span>
             )}
+            {data.plexUrl && (
+              <a className="btn plex-play-button" href={data.plexUrl} target="_blank" rel="noreferrer">
+                ▶ Play on Plex
+              </a>
+            )}
             {requestError && <p className="error-text">{requestError}</p>}
           </div>
 
@@ -373,6 +442,7 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
         </section>
       )}
 
+      <WatchProvidersRow providers={data.watchProviders} />
       <CastRow cast={data.cast} />
       <CrewRow crew={data.crew} />
       <RecommendationsRow results={data.recommendations} />
