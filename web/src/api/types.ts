@@ -371,3 +371,46 @@ export interface NetworkSettingsInfo {
   httpAddr: string
   appUrl: string
 }
+
+// GET /settings/jobs's shape (#133): internal/api.JobStatus.
+export interface JobStatus {
+  id: string
+  name: string
+  cronSchedule: string
+  nextRunAt?: string
+  lastRunAt?: string
+  lastRunError?: string
+  running: boolean
+  cancellable: boolean
+}
+
+// GET /settings/logs's shape (#133): internal/api.LogsResult.
+export interface LogEntry {
+  timestamp: string
+  level: string
+  message: string
+  attrs?: Record<string, unknown>
+}
+
+export interface LogsResult {
+  pageInfo: {
+    pages: number
+    pageSize: number
+    results: number
+    page: number
+  }
+  results: LogEntry[]
+}
+
+// GET /settings/cache's shape (#133): internal/api.CacheSettingsInfo.
+export interface CacheCategory {
+  id: string
+  name: string
+  keyCount: number
+  flushable: boolean
+}
+
+export interface CacheSettingsInfo {
+  reachable: boolean
+  categories: CacheCategory[]
+}

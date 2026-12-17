@@ -1,8 +1,11 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { apiDelete, apiPost, apiPut, ApiError } from '../api/client'
+import { apiDelete, apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import type {
   AboutInfo,
+  CacheSettingsInfo,
   GeneralSettings,
+  JobStatus,
+  LogsResult,
   MetadataProvidersInfo,
   NetworkSettingsInfo,
   NotificationAgentConfig,
@@ -21,7 +24,7 @@ import {
 } from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
 
-type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'about'
+type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'logs' | 'jobsCache' | 'about'
 
 const TAB_LABELS: Record<Tab, string> = {
   general: 'General',
@@ -31,6 +34,8 @@ const TAB_LABELS: Record<Tab, string> = {
   metadataProviders: 'Metadata Providers',
   plex: 'Plex',
   network: 'Network',
+  logs: 'Logs',
+  jobsCache: 'Jobs & Cache',
   about: 'About',
 }
 
@@ -638,6 +643,267 @@ function NetworkSettingsTab() {
   )
 }
 
+const LOG_LEVEL_FILTERS = ['debug', 'info', 'warn', 'error'] as const
+
+/** Logs (#133): the last ~1000 structured log lines, backed by a Redis capped list
+ * (internal/cache.LogStore) -- see that file's own doc comment for why not a JSON log file like
+ * real Seerr's own Logs tab. filter/search/pagination query params mirror Seerr's own endpoint
+ * shape (take/skip/search/filter), including the cascading filter semantics ("warn" also shows
+ * error). */
+function LogsSettingsTab() {
+  const [filter, setFilter] = useState<string>('')
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+  const pageSize = 25
+
+  const params = new URLSearchParams({ take: String(pageSize), skip: String(page * pageSize) })
+  if (filter) params.set('filter', filter)
+  if (search) params.set('search', search)
+  const { loading, error, data } = useApiGet<LogsResult>(`/settings/logs?${params.toString()}`)
+
+  function submitSearch(e: FormEvent) {
+    e.preventDefault()
+    setPage(0)
+  }
+
+  return (
+    <div>
+      <form className="logs-toolbar" onSubmit={submitSearch}>
+        <div className="logs-filters">
+          <button type="button" className={`settings-tab${filter === '' ? ' settings-tab-active' : ''}`} onClick={() => { setFilter(''); setPage(0) }}>
+            All
+          </button>
+          {LOG_LEVEL_FILTERS.map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              className={`settings-tab${filter === lvl ? ' settings-tab-active' : ''}`}
+              onClick={() => { setFilter(lvl); setPage(0) }}
+            >
+              {lvl}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          placeholder="Search message text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button className="btn btn-primary" type="submit">Search</button>
+      </form>
+
+      {loading && <p className="empty-state">Loading…</p>}
+      {error && <p className="error-text">{error}</p>}
+      {data && (
+        <>
+          <table className="logs-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Level</th>
+                <th>Message</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.results.map((entry, i) => (
+                <tr key={i} className={`log-row log-row-${entry.level}`}>
+                  <td className="meta-text">{new Date(entry.timestamp).toLocaleString()}</td>
+                  <td>
+                    <span className={`log-level log-level-${entry.level}`}>{entry.level}</span>
+                  </td>
+                  <td>{entry.message}</td>
+                </tr>
+              ))}
+              {data.results.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="empty-state">No log lines match.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <div className="logs-pagination">
+            <button className="btn" type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+              Previous
+            </button>
+            <span className="meta-text">
+              Page {data.pageInfo.page} of {Math.max(data.pageInfo.pages, 1)} ({data.pageInfo.results} total)
+            </span>
+            <button className="btn" type="button" disabled={page + 1 >= data.pageInfo.pages} onClick={() => setPage((p) => p + 1)}>
+              Next
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Jobs & Cache (#133): internal/jobs.Scheduler's own state (list/run-now/cancel/reschedule) plus
+ * real Redis key-count stats -- see internal/api/jobs_settings.go and cache_settings.go's own
+ * doc comments for the scope departures from real Seerr's own tab (no image/DNS cache, since
+ * Castrarium has neither). */
+function JobsCacheSettingsTab() {
+  const [jobs, setJobs] = useState<JobStatus[] | null>(null)
+  const [jobsError, setJobsError] = useState<string | null>(null)
+  const [cache, setCache] = useState<CacheSettingsInfo | null>(null)
+  const [cacheError, setCacheError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, string>>({})
+
+  async function loadJobs() {
+    try {
+      setJobs(await apiGet<JobStatus[]>('/settings/jobs'))
+    } catch (err) {
+      setJobsError(err instanceof ApiError ? err.message : 'something went wrong loading jobs')
+    }
+  }
+
+  async function loadCache() {
+    try {
+      setCache(await apiGet<CacheSettingsInfo>('/settings/cache'))
+    } catch (err) {
+      setCacheError(err instanceof ApiError ? err.message : 'something went wrong loading cache stats')
+    }
+  }
+
+  useEffect(() => {
+    loadJobs()
+    loadCache()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function runNow(id: string) {
+    setActionError(null)
+    try {
+      await apiPost(`/settings/jobs/${id}/run`)
+      await loadJobs()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong running this job')
+    }
+  }
+
+  async function cancel(id: string) {
+    setActionError(null)
+    try {
+      await apiPost(`/settings/jobs/${id}/cancel`)
+      await loadJobs()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong cancelling this job')
+    }
+  }
+
+  async function reschedule(id: string) {
+    const schedule = scheduleDrafts[id]
+    if (!schedule) return
+    setActionError(null)
+    try {
+      await apiPost(`/settings/jobs/${id}/schedule`, { schedule })
+      await loadJobs()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'invalid cron schedule')
+    }
+  }
+
+  async function flush(id: string) {
+    setActionError(null)
+    try {
+      await apiPost(`/settings/cache/${id}/flush`)
+      await loadCache()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong flushing this cache')
+    }
+  }
+
+  return (
+    <div>
+      <h2>Jobs</h2>
+      {jobsError && <p className="error-text">{jobsError}</p>}
+      {!jobs && !jobsError && <p className="empty-state">Loading…</p>}
+      {jobs && jobs.length === 0 && (
+        <p className="meta-text">Castrarium has no scheduled background jobs yet -- a feature that needs periodic scheduling will register one here.</p>
+      )}
+      {jobs && jobs.length > 0 && (
+        <table className="logs-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Schedule</th>
+              <th>Next Run</th>
+              <th>Last Run</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {jobs.map((job) => (
+              <tr key={job.id}>
+                <td>{job.name}</td>
+                <td>
+                  <input
+                    className="job-schedule-input"
+                    value={scheduleDrafts[job.id] ?? job.cronSchedule}
+                    onChange={(e) => setScheduleDrafts((prev) => ({ ...prev, [job.id]: e.target.value }))}
+                  />
+                  <button className="btn" type="button" onClick={() => reschedule(job.id)}>Save</button>
+                </td>
+                <td className="meta-text">{job.nextRunAt ? new Date(job.nextRunAt).toLocaleString() : '—'}</td>
+                <td className="meta-text">
+                  {job.lastRunAt ? new Date(job.lastRunAt).toLocaleString() : 'never'}
+                  {job.lastRunError && <span className="error-text"> ({job.lastRunError})</span>}
+                </td>
+                <td>{job.running ? <span className="genre-chip">Running</span> : <span className="meta-text">Idle</span>}</td>
+                <td>
+                  <button className="btn btn-primary" type="button" onClick={() => runNow(job.id)} disabled={job.running}>
+                    Run Now
+                  </button>
+                  {job.cancellable && (
+                    <button className="btn" type="button" onClick={() => cancel(job.id)} disabled={!job.running}>
+                      Cancel
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <h2>Cache</h2>
+      {cacheError && <p className="error-text">{cacheError}</p>}
+      {!cache && !cacheError && <p className="empty-state">Loading…</p>}
+      {cache && !cache.reachable && <p className="error-text">Redis is not reachable.</p>}
+      {cache && cache.reachable && (
+        <table className="logs-table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>Keys</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cache.categories.map((c) => (
+              <tr key={c.id}>
+                <td>{c.name}</td>
+                <td className="meta-text">{c.keyCount}</td>
+                <td>
+                  {c.flushable ? (
+                    <button className="btn" type="button" onClick={() => flush(c.id)}>Flush</button>
+                  ) : (
+                    <span className="meta-text">not flushable here</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {actionError && <p className="error-text">{actionError}</p>}
+    </div>
+  )
+}
+
 /** About (#125): version/build info and project links -- the one settings tab with no real
  * upstream Seerr equivalent worth adapting (its own About tab also covers update-check state and
  * other fields Castrarium doesn't have); just enough for an admin to see what's actually running. */
@@ -686,7 +952,7 @@ export function SettingsPage() {
     <div>
       <h1>Settings</h1>
       <div className="settings-tabs">
-        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'about'] as Tab[]).map((t) => (
+        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'logs', 'jobsCache', 'about'] as Tab[]).map((t) => (
           <button
             key={t}
             className={`settings-tab${tab === t ? ' settings-tab-active' : ''}`}
@@ -704,6 +970,8 @@ export function SettingsPage() {
       {tab === 'metadataProviders' && <MetadataProvidersSettingsTab />}
       {tab === 'plex' && <PlexSettingsTab />}
       {tab === 'network' && <NetworkSettingsTab />}
+      {tab === 'logs' && <LogsSettingsTab />}
+      {tab === 'jobsCache' && <JobsCacheSettingsTab />}
       {tab === 'about' && <AboutSettingsTab />}
     </div>
   )
