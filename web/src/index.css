@@ -600,6 +600,43 @@ input {
   gap: 0.75rem;
 }
 
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.65rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table th {
+  color: var(--color-fg-muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sortable-column {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.sortable-column:hover {
+  color: var(--color-fg);
+}
+
 /* .issue-row (#93) shares this exact row treatment with .request-row (#91) -- the only
    difference is that an issue row is itself a link to the issue's detail page, so it also needs
    the same link-reset .result-card already uses. */
