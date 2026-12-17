@@ -1287,7 +1287,10 @@ input {
   background: var(--color-danger-bg);
 }
 
-.logs-pagination {
+/* .pagination-controls (#163) is the same Previous/Page N of M/Next layout .logs-pagination
+   already established -- reused by name rather than duplicated. */
+.logs-pagination,
+.pagination-controls {
   display: flex;
   align-items: center;
   gap: var(--space-3);

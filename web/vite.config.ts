@@ -17,22 +17,26 @@ import { defineConfig } from 'vite'
 // "/request" matching "/requests"), sending a hard refresh/direct link to that page straight to
 // the backend instead of this dev server -- the backend has no matching route, so its own
 // SPA-fallback (internal/webui) kicks in and serves dist/'s placeholder index.html instead of
-// the real app. `(/|$)` requires a path separator or end-of-string right after the prefix, so
-// "/movie" only matches "/movie" and "/movie/123", never "/movies...". Confirmed as a real,
-// reproducible bug this way (not a style preference) while verifying #124 live.
+// the real app. `(/|$|\?)` requires a path separator, literal end-of-string, or a query string
+// right after the prefix, so "/movie" matches "/movie", "/movie/123", and "/movie?x=1", but
+// never "/movies...". Confirmed as a real, reproducible bug this way (not a style preference)
+// while verifying #124 live. The `|\?` half was added later (#161, alongside #212's identical
+// fix for the /search entry below) after GET /request started taking query params of its own
+// (`/request?sortBy=...`) and silently stopped proxying at all -- a bare "(/|$)" never matches
+// when a query string is the very next character, since neither alternative allows for one.
 const apiPaths = ['/auth', '/movie', '/tv', '/media', '/issue', '/watchlist', '/request', '/settings', '/blocklist', '/user', '/healthz']
 
 export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      ...Object.fromEntries(apiPaths.map((path) => [`^${path}(/|$)`, { target: 'http://localhost:6949', changeOrigin: true }])),
+      ...Object.fromEntries(apiPaths.map((path) => [`^${path}(/|$|\\?)`, { target: 'http://localhost:6949', changeOrigin: true }])),
       // /discover genuinely has several real sub-paths (/discover/movies, /discover/trending,
       // etc.) that do need prefix-style matching -- but /discover/watchlist is a *frontend*
       // route (WatchlistPage, #92), not one of them (the real backend endpoint it calls is
       // GET /watchlist, already covered above), so it needs excluding explicitly rather than
       // just anchoring like the single-segment paths above.
-      '^/discover(?!/watchlist(/|$))(/|$)': { target: 'http://localhost:6949', changeOrigin: true },
+      '^/discover(?!/watchlist(/|$|\\?))(/|$|\\?)': { target: 'http://localhost:6949', changeOrigin: true },
       // /search can't be fixed by anchoring like the entries above -- SearchPage.tsx's own page
       // route and the real backend search endpoint (GET /search?q=...) are the exact same path,
       // not merely same-prefixed, so there's no sub-path distinction to anchor on. A hard

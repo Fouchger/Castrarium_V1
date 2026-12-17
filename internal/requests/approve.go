@@ -119,16 +119,48 @@ func (s *Service) requestSubject(ctx context.Context, req *db.MediaRequest) (str
 	return detail.Name, nil
 }
 
-// ListRequestsByUser lists userID's own requests, most recent first.
-func (s *Service) ListRequestsByUser(ctx context.Context, userID int64) ([]*db.MediaRequest, error) {
-	return s.reqs.ListMediaRequestsByUserID(ctx, userID)
+// ListRequestsOptions filters/sorts/paginates ListRequests -- #161/#162/#163. RequestedByID,
+// when non-nil, restricts results to one user's own requests; the HTTP layer is responsible for
+// deciding whether to set it (a caller without ManageRequests/RequestView gets scoped to their
+// own ID, matching the same division of responsibility the old ListRequestsByUser/
+// ListAllRequests pair had) -- it isn't re-checked here.
+type ListRequestsOptions struct {
+	RequestedByID *int64
+	MediaType     *db.MediaType
+	Status        *db.MediaRequestStatus
+	SortBy        string
+	Descending    bool
+	Take          int
+	Skip          int
 }
 
-// ListAllRequests lists every request in the system, most recent first -- the admin approve/
-// decline queue (#91). The HTTP layer is responsible for checking the caller holds
-// ManageRequests/RequestView before calling this; it isn't re-checked here.
-func (s *Service) ListAllRequests(ctx context.Context) ([]*db.MediaRequest, error) {
-	return s.reqs.ListAllMediaRequests(ctx)
+// RequestsPage is ListRequests' result: the enriched page of results plus the total count of
+// matching rows (before Take/Skip), for the caller to compute page numbers from.
+type RequestsPage struct {
+	Results []*RequestView
+	Total   int
+}
+
+// ListRequests lists requests matching opts, enriched the same way ViewRequests always has
+// been (#91).
+func (s *Service) ListRequests(ctx context.Context, opts ListRequestsOptions) (*RequestsPage, error) {
+	reqs, total, err := s.reqs.ListMediaRequests(ctx, db.ListMediaRequestsOptions{
+		RequestedByID: opts.RequestedByID,
+		MediaType:     opts.MediaType,
+		Status:        opts.Status,
+		SortBy:        opts.SortBy,
+		Descending:    opts.Descending,
+		Take:          opts.Take,
+		Skip:          opts.Skip,
+	})
+	if err != nil {
+		return nil, err
+	}
+	views, err := s.ViewRequests(ctx, reqs)
+	if err != nil {
+		return nil, err
+	}
+	return &RequestsPage{Results: views, Total: total}, nil
 }
 
 // DeleteRequest removes requestID entirely. The HTTP layer is responsible for checking the
