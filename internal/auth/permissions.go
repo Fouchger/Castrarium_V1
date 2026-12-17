@@ -42,6 +42,11 @@ const (
 	// The following were added for #51 (Blocklist).
 	PermissionManageBlocklist
 	PermissionViewBlocklist
+	// The following were added for #151, gating two existing Castrarium features (Discover's
+	// Recently Added row, and seeing another user's Plex watchlist) that previously had no
+	// permission check at all -- any signed-in user could see them.
+	PermissionRecentView
+	PermissionWatchlistView
 )
 
 // HasAny reports whether granted includes PermissionAdmin, or at least one of required.

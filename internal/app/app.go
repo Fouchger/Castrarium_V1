@@ -145,7 +145,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
 	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
 	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
-	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, discoverHandler.RecentlyAdded))
+	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, api.RequirePermission(discoverHandler.RecentlyAdded, auth.PermissionRecentView)))
 
 	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool), generalSettings,
 		media.WithRatings(ratings.NewService(cfg.OMDBAPIKey)),
@@ -193,7 +193,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("DELETE /user/{id}", manageUsers(userHandler.Delete))
 	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
 	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
-	mux.HandleFunc("GET /user/{id}/watchlist", manageUsers(watchlistHandler.GetForUser))
+	mux.HandleFunc("GET /user/{id}/watchlist", api.RequireAuth(authService, api.RequirePermission(watchlistHandler.GetForUser, auth.PermissionManageUsers, auth.PermissionWatchlistView)))
 
 	mediaServers := db.NewMediaServerRepository(pool)
 	mediaServerHandler := &api.MediaServerHandler{Servers: mediaServers}
