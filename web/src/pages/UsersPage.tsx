@@ -2,28 +2,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiDelete, apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import type { CreateUserResponse, User } from '../api/types'
-import {
-  PermissionAdmin,
-  PermissionManageBlocklist,
-  PermissionManageIssues,
-  PermissionManageRequests,
-  PermissionManageSettings,
-  PermissionManageUsers,
-} from '../auth/permissions'
+import { PermissionAdmin } from '../auth/permissions'
+import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
-
-// A representative subset of internal/auth's 23 permission bits -- the "admin capability" grants
-// an admin realistically toggles from a user-list quick edit. The full per-request/auto-approve
-// bit matrix (and the rest of Seerr's own real tabbed Permissions editor) is deferred -- see this
-// PR's own description.
-const ADMIN_PERMISSION_TOGGLES: { bit: number; label: string }[] = [
-  { bit: PermissionAdmin, label: 'Admin (full access)' },
-  { bit: PermissionManageUsers, label: 'Manage Users' },
-  { bit: PermissionManageSettings, label: 'Manage Settings' },
-  { bit: PermissionManageRequests, label: 'Manage Requests' },
-  { bit: PermissionManageIssues, label: 'Manage Issues' },
-  { bit: PermissionManageBlocklist, label: 'Manage Blocklist' },
-]
 
 function roleLabel(permissions: number): string {
   return (permissions & PermissionAdmin) !== 0 ? 'Admin' : 'Member'
@@ -80,14 +61,7 @@ export function EditUserRow({ user, onSaved, onCancel }: { user: User; onSaved: 
   return (
     <form className="user-edit-row" onSubmit={save}>
       <input className="text-input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Username" />
-      <div className="permission-toggles">
-        {ADMIN_PERMISSION_TOGGLES.map((p) => (
-          <label key={p.bit} className="permission-toggle">
-            <input type="checkbox" checked={(permissions & p.bit) !== 0} onChange={() => toggle(p.bit)} />
-            {p.label}
-          </label>
-        ))}
-      </div>
+      <PermissionToggles value={permissions} onChange={toggle} />
       {error && <p className="error-text">{error}</p>}
       <div className="request-actions">
         <button className="btn btn-primary" type="submit" disabled={saving}>
