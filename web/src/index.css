@@ -1357,3 +1357,52 @@ input {
   font-family: inherit;
   font-size: 0.9rem;
 }
+
+/* First-run setup wizard (#201) -- deliberately wider than .login-page, which it otherwise
+   matches the look of, since a checklist with descriptions and action buttons needs more room
+   than a sign-in form. */
+.firstrun-page {
+  max-width: 34rem;
+  margin: 4rem auto;
+  padding: 2rem;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.firstrun-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.firstrun-step {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.firstrun-step-status {
+  flex-shrink: 0;
+  padding-top: 0.1rem;
+}
+
+.firstrun-step-title {
+  font-weight: 600;
+}
+
+.firstrun-step-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.firstrun-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}

@@ -24,7 +24,7 @@ import { defineConfig } from 'vite'
 // fix for the /search entry below) after GET /request started taking query params of its own
 // (`/request?sortBy=...`) and silently stopped proxying at all -- a bare "(/|$)" never matches
 // when a query string is the very next character, since neither alternative allows for one.
-const apiPaths = ['/auth', '/movie', '/tv', '/media', '/issue', '/watchlist', '/request', '/settings', '/blocklist', '/user', '/healthz']
+const apiPaths = ['/auth', '/movie', '/tv', '/media', '/issue', '/watchlist', '/request', '/settings', '/blocklist', '/user', '/healthz', '/firstrun']
 
 export default defineConfig({
   plugins: [react()],

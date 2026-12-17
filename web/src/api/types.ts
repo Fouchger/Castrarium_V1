@@ -359,6 +359,19 @@ export interface BackupInfo {
   createdAt: string
 }
 
+// GET /firstrun/status's shape (#201): internal/api.FirstRunStatus.
+export interface FirstRunStepStatus {
+  id: string
+  title: string
+  description: string
+  completed: boolean
+}
+
+export interface FirstRunStatus {
+  wizardCompleted: boolean
+  steps: FirstRunStepStatus[]
+}
+
 // GET/POST /settings/radarr's shape (#95) -- internal/db.RadarrServer. apiKey is write-only
 // (the backend never returns a saved one back, json:"-") -- re-entered on every edit/test.
 export interface RadarrServer {
