@@ -48,8 +48,13 @@ type User struct {
 	JellyfinAuthToken      *string    `json:"-"`
 	ResetPasswordToken     *string    `json:"-"`
 	ResetPasswordExpiresAt *time.Time `json:"-"`
-	CreatedAt              time.Time  `json:"createdAt"`
-	UpdatedAt              time.Time  `json:"updatedAt"`
+	// WatchlistSyncMovies/WatchlistSyncTV (#154, migration 0016) opt this user's own Plex
+	// watchlist into the auto-request background job -- false by default, matching upstream's
+	// own UserSettings.watchlistSyncMovies/watchlistSyncTv falsy-by-default convention.
+	WatchlistSyncMovies bool      `json:"watchlistSyncMovies"`
+	WatchlistSyncTV     bool      `json:"watchlistSyncTv"`
+	CreatedAt           time.Time `json:"createdAt"`
+	UpdatedAt           time.Time `json:"updatedAt"`
 }
 
 // ErrUserNotFound is returned by UserRepository's lookups when no row matches. Callers (e.g. the
@@ -79,7 +84,8 @@ func (r *UserRepository) CreateLocalUser(ctx context.Context, email, passwordHas
 		VALUES ($1, $2, $3, 0)
 		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          reset_password_token, reset_password_expires_at, created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at,
+		          watchlist_sync_movies, watchlist_sync_tv`
 
 	row := r.pool.QueryRow(ctx, stmt, email, passwordHash, UserTypeLocal)
 	return scanUser(row)
@@ -92,7 +98,8 @@ func (r *UserRepository) GetByEmail(ctx context.Context, email string) (*User, e
 	const stmt = `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users
 		WHERE email = $1`
 
@@ -105,7 +112,8 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (*User, error) {
 	const stmt = `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users
 		WHERE id = $1`
 
@@ -118,7 +126,8 @@ func (r *UserRepository) GetByPlexID(ctx context.Context, plexID string) (*User,
 	const stmt = `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users
 		WHERE plex_id = $1`
 
@@ -145,7 +154,8 @@ func (r *UserRepository) CreatePlexUser(ctx context.Context, email, plexID, plex
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          reset_password_token, reset_password_expires_at, created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at,
+		          watchlist_sync_movies, watchlist_sync_tv`
 
 	row := r.pool.QueryRow(ctx, stmt, email, UserTypePlex, permissions, plexID, plexToken)
 	return scanUser(row)
@@ -171,7 +181,8 @@ func (r *UserRepository) GetByJellyfinUserID(ctx context.Context, jellyfinUserID
 	const stmt = `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users
 		WHERE jellyfin_user_id = $1`
 
@@ -191,7 +202,8 @@ func (r *UserRepository) CreateJellyfinUser(ctx context.Context, email, jellyfin
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          reset_password_token, reset_password_expires_at, created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at,
+		          watchlist_sync_movies, watchlist_sync_tv`
 
 	row := r.pool.QueryRow(ctx, stmt, email, passwordHash, UserTypeJellyfin, permissions,
 		jellyfinUserID, jellyfinDeviceID, jellyfinAuthToken)
@@ -234,7 +246,8 @@ func (r *UserRepository) GetByPasswordResetToken(ctx context.Context, token stri
 	const stmt = `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users
 		WHERE reset_password_token = $1`
 
@@ -271,10 +284,61 @@ func (r *UserRepository) UpdateUser(ctx context.Context, id int64, username *str
 		WHERE id = $1
 		RETURNING id, email, username, password_hash, user_type, permissions,
 		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		          reset_password_token, reset_password_expires_at, created_at, updated_at`
+		          reset_password_token, reset_password_expires_at, created_at, updated_at,
+		          watchlist_sync_movies, watchlist_sync_tv`
 
 	row := r.pool.QueryRow(ctx, stmt, id, username, permissions)
 	return scanUser(row)
+}
+
+// UpdateWatchlistSync sets id's own watchlist-sync toggles (#154, self-service only -- unlike
+// UpdateUser, this never touches permissions, so it needs no admin-authorization check beyond
+// "is this the caller's own row", done by the HTTP handler).
+func (r *UserRepository) UpdateWatchlistSync(ctx context.Context, id int64, syncMovies, syncTV bool) (*User, error) {
+	const stmt = `
+		UPDATE users
+		SET watchlist_sync_movies = $2, watchlist_sync_tv = $3, updated_at = now()
+		WHERE id = $1
+		RETURNING id, email, username, password_hash, user_type, permissions,
+		          plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		          reset_password_token, reset_password_expires_at, created_at, updated_at,
+		          watchlist_sync_movies, watchlist_sync_tv`
+
+	row := r.pool.QueryRow(ctx, stmt, id, syncMovies, syncTV)
+	return scanUser(row)
+}
+
+// ListUsersWithWatchlistSync returns every user who has a Plex token and has opted at least one
+// media type into watchlist sync (#154) -- the watchlist-sync job's own candidate set, so it
+// never has to filter the whole user table in Go.
+func (r *UserRepository) ListUsersWithWatchlistSync(ctx context.Context) ([]*User, error) {
+	const stmt = `
+		SELECT id, email, username, password_hash, user_type, permissions,
+		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
+		FROM users
+		WHERE plex_token IS NOT NULL AND plex_token != ''
+		  AND (watchlist_sync_movies OR watchlist_sync_tv)`
+
+	rows, err := r.pool.Query(ctx, stmt)
+	if err != nil {
+		return nil, fmt.Errorf("querying watchlist-sync users: %w", err)
+	}
+	defer rows.Close()
+
+	var users []*User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading watchlist-sync users: %w", err)
+	}
+	return users, nil
 }
 
 // DeleteUser removes id's row entirely (#29). Returns ErrUserNotFound if no row matched. Castrarium
@@ -301,7 +365,8 @@ func (r *UserRepository) GetByIDs(ctx context.Context, ids []int64) ([]*User, er
 	const stmt = `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users
 		WHERE id = ANY($1)`
 
@@ -396,7 +461,8 @@ func (r *UserRepository) ListUsers(ctx context.Context, opts ListUsersOptions) (
 	stmt := `
 		SELECT id, email, username, password_hash, user_type, permissions,
 		       plex_id, plex_token, jellyfin_user_id, jellyfin_device_id, jellyfin_auth_token,
-		       reset_password_token, reset_password_expires_at, created_at, updated_at
+		       reset_password_token, reset_password_expires_at, created_at, updated_at,
+		       watchlist_sync_movies, watchlist_sync_tv
 		FROM users` + whereClause +
 		fmt.Sprintf(" ORDER BY %s %s, id %s", sortColumn, direction, direction)
 	if opts.Take > 0 {
@@ -448,6 +514,7 @@ func scanUser(row pgx.Row) (*User, error) {
 		&u.ID, &u.Email, &u.Username, &u.PasswordHash, &u.UserType, &u.Permissions,
 		&u.PlexID, &u.PlexToken, &u.JellyfinUserID, &u.JellyfinDeviceID, &u.JellyfinAuthToken,
 		&u.ResetPasswordToken, &u.ResetPasswordExpiresAt, &u.CreatedAt, &u.UpdatedAt,
+		&u.WatchlistSyncMovies, &u.WatchlistSyncTV,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrUserNotFound
