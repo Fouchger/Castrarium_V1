@@ -52,6 +52,13 @@ const (
 	// Issues, since indexer configuration (API keys, capabilities) has no ordinary-user-facing
 	// read-only use case the way blocklist entries do.
 	PermissionManageIndexers
+	// The following were added for #154 (Auto-Request via Plex Watchlist), matching upstream's
+	// own Permission.AUTOREQUEST/AUTOREQUEST_MOVIE/AUTOREQUEST_TV split -- a user also needs the
+	// matching base Request/RequestMovie/RequestTV permission for the watchlist-sync job to
+	// actually place a request on their behalf; these only gate opting into the sync itself.
+	PermissionAutoRequest
+	PermissionAutoRequestMovie
+	PermissionAutoRequestTV
 )
 
 // HasAny reports whether granted includes PermissionAdmin, or at least one of required.

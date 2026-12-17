@@ -64,7 +64,7 @@ func newBackupTestDB(t *testing.T) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	adminPool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	adminPool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}
@@ -77,7 +77,7 @@ func newBackupTestDB(t *testing.T) string {
 	t.Cleanup(func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		cleanupPool, err := db.Connect(cleanupCtx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+		cleanupPool, err := db.Connect(cleanupCtx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 		if err != nil {
 			return
 		}

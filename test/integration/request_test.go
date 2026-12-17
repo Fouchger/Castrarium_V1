@@ -85,7 +85,7 @@ func newRequestTestDeps(t *testing.T, quota testQuota) (*requests.Service, *requ
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}
@@ -101,8 +101,13 @@ func newRequestTestDeps(t *testing.T, quota testQuota) (*requests.Service, *requ
 	// picked non-deterministically. Safe to truncate: these tests run sequentially within this
 	// package, and every other test file creates its own fresh data regardless of what's
 	// already in these tables, matching the same reasoning already used for the Plex/Jellyfin
-	// bootstrap tests' "TRUNCATE TABLE users" (see plex_login_test.go).
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers, notification_agents, blocklist RESTART IDENTITY CASCADE"); err != nil {
+	// bootstrap tests' "TRUNCATE TABLE users" (see plex_login_test.go). users is truncated too
+	// (#154) -- watchlistsync_test.go's own watchlist-sync-enabled users would otherwise survive
+	// across every later test in this file (and across repeated runs), and
+	// internal/watchlistsync's own SyncAll processes every such leftover user it finds against
+	// whatever well-known TMDB id a given test reuses, racing it against that test's own user for
+	// the single non-declined request a title can have.
+	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media_requests, season_requests, media, seasons, radarr_servers, sonarr_servers, notification_agents, blocklist, users RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating request-workflow tables: %v", err)
 	}
 
@@ -333,6 +338,32 @@ func TestCreateMovieRequest_ManageRequestsBypassesQuota(t *testing.T) {
 	}
 }
 
+// #154: a declined request would normally be re-requestable (TestCreateMovieRequest_
+// DuplicateRejected only blocks a non-declined existing request) -- but if it was an
+// auto-request, re-requesting it is exactly what the watchlist-sync job would otherwise do on
+// every subsequent sync pass. IsAutoRequest's own duplicate check exists to stop that.
+func TestCreateMovieRequest_DeclinedAutoRequestNotReAutoRequested(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
+	requester := newRequestTestUser(t, deps, "movie-auto-declined", int64(auth.PermissionRequestMovie))
+
+	req, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 43, IsAutoRequest: true})
+	if err != nil {
+		t.Fatalf("first CreateMovieRequest() returned error: %v", err)
+	}
+	if _, err := svc.DeclineRequest(context.Background(), requester.ID, req.ID); err != nil {
+		t.Fatalf("DeclineRequest() returned error: %v", err)
+	}
+
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 43, IsAutoRequest: true}); !errors.Is(err, requests.ErrDuplicateRequest) {
+		t.Fatalf("re-auto-requesting a declined auto-request = %v, want ErrDuplicateRequest", err)
+	}
+	// A manual request (not from the sync job) for the same now-declined title is unaffected --
+	// only auto-request-vs-auto-request is deduped this way.
+	if _, err := svc.CreateMovieRequest(context.Background(), requester, requests.CreateMovieRequestInput{TMDBID: 43}); err != nil {
+		t.Fatalf("manual re-request of a declined title returned error: %v, want it allowed", err)
+	}
+}
+
 func TestCreateTVRequest_AllSeasonsExcludesSpecialsAndSendsToSonarr(t *testing.T) {
 	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
 	requester := newRequestTestUser(t, deps, "tv-all-seasons", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
@@ -411,6 +442,31 @@ func TestCreateTVRequest_NoSeasonsAvailableWhenAlreadyRequested(t *testing.T) {
 	}
 	if _, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, Seasons: []int{1}}); !errors.Is(err, requests.ErrNoSeasonsAvailable) {
 		t.Fatalf("second CreateTVRequest() for the same season = %v, want ErrNoSeasonsAvailable", err)
+	}
+}
+
+// #154: TV's own equivalent of TestCreateMovieRequest_DeclinedAutoRequestNotReAutoRequested --
+// a declined TV request's seasons aren't excluded by filterAlreadyRequestedOrAvailableSeasons
+// (only non-declined requests populate that map), so without hasExistingAutoRequest's own check
+// up front, every season would look freshly requestable again on each sync pass.
+func TestCreateTVRequest_DeclinedAutoRequestNotReAutoRequested(t *testing.T) {
+	svc, deps, _, _ := newRequestTestDeps(t, testQuota{})
+	requester := newRequestTestUser(t, deps, "tv-auto-declined", int64(auth.PermissionRequestTV))
+
+	req, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true, IsAutoRequest: true})
+	if err != nil {
+		t.Fatalf("first CreateTVRequest() returned error: %v", err)
+	}
+	if _, err := svc.DeclineRequest(context.Background(), requester.ID, req.ID); err != nil {
+		t.Fatalf("DeclineRequest() returned error: %v", err)
+	}
+
+	if _, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true, IsAutoRequest: true}); !errors.Is(err, requests.ErrDuplicateRequest) {
+		t.Fatalf("re-auto-requesting a declined auto-request = %v, want ErrDuplicateRequest", err)
+	}
+	// A manual request for the same now-declined show is unaffected.
+	if _, err := svc.CreateTVRequest(context.Background(), requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true}); err != nil {
+		t.Fatalf("manual re-request of a declined show returned error: %v, want it allowed", err)
 	}
 }
 
@@ -955,7 +1011,7 @@ func TestGetUserQuota_ManageUsersTargetAlwaysUnlimited(t *testing.T) {
 func TestRequestHandler_Quota_SelfAllowedOthersNeedBothPermissions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}

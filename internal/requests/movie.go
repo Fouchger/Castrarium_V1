@@ -22,6 +22,10 @@ type CreateMovieRequestInput struct {
 	ServerID   *int64
 	ProfileID  *int64
 	RootFolder *string
+	// IsAutoRequest marks the request as placed by the watchlist-sync job (#154) rather than a
+	// direct user action. Stored on the request so a later sync pass can recognize and skip a
+	// title it already auto-requested -- see the duplicate check below.
+	IsAutoRequest bool
 }
 
 // CreateMovieRequest creates a request for a movie, auto-approving (and immediately sending it
@@ -55,6 +59,12 @@ func (s *Service) CreateMovieRequest(ctx context.Context, requester *db.User, in
 		if r.Is4K == in.Is4K && r.Status != db.MediaRequestStatusDeclined {
 			return nil, ErrDuplicateRequest
 		}
+		// If this user already has an auto-request for this title (whatever its status), don't
+		// let the watchlist-sync job re-request it every cycle -- e.g. a declined auto-request
+		// would otherwise look re-requestable above but get recreated on every sync pass.
+		if in.IsAutoRequest && r.IsAutoRequest && r.Is4K == in.Is4K && r.RequestedByID == requester.ID {
+			return nil, ErrDuplicateRequest
+		}
 	}
 
 	serverID, profileID, rootFolder, err := s.resolveMovieTarget(ctx, requester, in)
@@ -73,6 +83,7 @@ func (s *Service) CreateMovieRequest(ctx context.Context, requester *db.User, in
 		MediaID: media.ID, RequestedByID: requester.ID, ModifiedByID: modifiedBy,
 		MediaType: db.MediaTypeMovie, Status: status, Is4K: in.Is4K,
 		ServerID: serverID, ProfileID: profileID, RootFolder: rootFolder,
+		IsAutoRequest: in.IsAutoRequest,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating movie request: %w", err)

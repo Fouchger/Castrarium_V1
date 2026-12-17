@@ -24,7 +24,7 @@ func newUserManagementTestDeps(t *testing.T, opts ...auth.Option) (*db.UserRepos
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}
@@ -81,7 +81,7 @@ func newUserManagementTestDepsWithDefaultPermissions(t *testing.T, defaultPermis
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}
@@ -517,7 +517,7 @@ func TestImportFromPlex_UsesConfiguredDefaultPermissions(t *testing.T) {
 		{id: 3001, email: newEmail, username: "newperson", machineID: machineID},
 	})
 
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}

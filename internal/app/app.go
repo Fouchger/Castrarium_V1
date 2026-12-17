@@ -32,6 +32,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
 	"github.com/Fouchger/Castrarium/internal/watchlist"
+	"github.com/Fouchger/Castrarium/internal/watchlistsync"
 	"github.com/Fouchger/Castrarium/internal/webui"
 )
 
@@ -308,7 +309,6 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 		return nil, fmt.Errorf("registering backup job: %w", err)
 	}
 
-	jobScheduler.Start()
 	jobsSettingsHandler := &api.JobsSettingsHandler{Scheduler: jobScheduler}
 	mux.HandleFunc("GET /settings/jobs", manageSettings(jobsSettingsHandler.List))
 	mux.HandleFunc("POST /settings/jobs/{id}/run", manageSettings(jobsSettingsHandler.Run))
@@ -344,6 +344,28 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
 	mux.HandleFunc("DELETE /request/{id}", manageRequests(requestHandler.Delete))
 	mux.HandleFunc("DELETE /request/{id}/service", manageRequests(requestHandler.RemoveFromService))
+
+	watchlistSyncService := watchlistsync.NewService(users, watchlistService, requestService, logger)
+	watchlistSyncHandler := &api.WatchlistSyncHandler{Users: users}
+	mux.HandleFunc("PUT /user/{id}/watchlist-sync", api.RequireAuth(authService, watchlistSyncHandler.Update))
+
+	// #154's watchlist-sync job -- registered (and the scheduler started) only now that
+	// requestService/watchlistService above exist; every other registered job only needed
+	// things built earlier, so this is the first job registration to land after some of its own
+	// dependencies. Register before Start: the scheduler doesn't support registering after.
+	if err := jobScheduler.Register(ctx, jobs.Job{
+		ID:   "watchlist-sync",
+		Name: "Plex Watchlist Sync",
+		// Matches upstream's own default exactly (server/lib/settings/index.ts's
+		// 'plex-watchlist-sync' schedule '0 */3 * * * *' -- robfig/cron/v3's 5-field format has
+		// no seconds field, so the equivalent is every 3 minutes on the minute).
+		DefaultSchedule: "*/3 * * * *",
+		Run:             watchlistSyncService.SyncAll,
+	}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering watchlist-sync job: %w", err)
+	}
+	jobScheduler.Start()
 
 	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
 	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}
