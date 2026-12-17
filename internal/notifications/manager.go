@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/db"
 )
@@ -98,6 +99,17 @@ func buildAgent(cfg *db.NotificationAgentConfig) (Agent, bool) {
 			return nil, false
 		}
 		return NewWebhookAgent(cfg.Options["url"], cfg.Options["authHeader"]), true
+	case db.NotificationAgentGotify:
+		if cfg.Options["serverUrl"] == "" || cfg.Options["appToken"] == "" {
+			return nil, false
+		}
+		priority, _ := strconv.Atoi(cfg.Options["priority"]) // empty/invalid -> 0, Gotify's own default
+		return NewGotifyAgent(cfg.Options["serverUrl"], cfg.Options["appToken"], priority), true
+	case db.NotificationAgentNtfy:
+		if cfg.Options["serverUrl"] == "" || cfg.Options["topic"] == "" {
+			return nil, false
+		}
+		return NewNtfyAgent(cfg.Options["serverUrl"], cfg.Options["topic"]), true
 	default:
 		return nil, false
 	}

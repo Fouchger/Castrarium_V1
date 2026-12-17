@@ -23,6 +23,11 @@ const (
 	NotificationAgentSlack    NotificationAgentType = "slack"
 	NotificationAgentTelegram NotificationAgentType = "telegram"
 	NotificationAgentWebhook  NotificationAgentType = "webhook"
+	// Gotify/Ntfy (#197/#231) need no migration -- agent_type is a plain string column keyed by
+	// its own unique constraint, not a Postgres enum, so a new type's row is simply created on
+	// its first Upsert.
+	NotificationAgentGotify NotificationAgentType = "gotify"
+	NotificationAgentNtfy   NotificationAgentType = "ntfy"
 )
 
 // NotificationAgentConfig is one agent's admin-configured settings. Options holds whatever
