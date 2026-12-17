@@ -60,6 +60,10 @@ type Service struct {
 	// what every test that doesn't care about rate limiting gets by not passing the option)
 	// disables rate limiting entirely rather than requiring every caller to wire one up.
 	loginLimiter *cache.LoginRateLimiter
+	// generalSettings, if set, backs defaultPermissions (#125) -- nil (the zero value) means
+	// every test that doesn't care about default-permission configuration gets the previous,
+	// always-zero behavior exactly, without having to wire one up.
+	generalSettings *db.GeneralSettingsRepository
 }
 
 // Option configures a Service at construction. See WithPlexBaseURL, WithEmailSender, WithAppURL.
@@ -87,6 +91,13 @@ func WithAppURL(url string) Option {
 // that then fails an unrelated later test sharing the same Redis instance.
 func WithLoginRateLimiter(limiter *cache.LoginRateLimiter) Option {
 	return func(s *Service) { s.loginLimiter = limiter }
+}
+
+// WithGeneralSettings wires the configured default-permissions setting (#125's Users settings
+// tab) into admin-created/imported account creation. Without this option, CreateUser/
+// ImportFromPlex/ImportFromJellyfin all behave exactly as before this existed (zero permissions).
+func WithGeneralSettings(settings *db.GeneralSettingsRepository) Option {
+	return func(s *Service) { s.generalSettings = settings }
 }
 
 // NewService builds an auth Service. Without WithEmailSender, password-reset emails are logged

@@ -60,13 +60,32 @@ func canModifyUser(target *db.User, requesterID int64) bool {
 	return !HasAny(target.Permissions) || requesterID == OwnerUserID || requesterID == target.ID
 }
 
-// CreateUser creates a new local-auth account (#29). Always starts with zero permissions --
-// granting any, including ADMIN, is a separate UpdateUser call, subject to the owner-only rule
-// above; unlike upstream, this method never accepts a caller-supplied permissions value, so
-// there is no privilege-escalation path through account creation at all. If password is empty, a
-// random one is generated and emailed to email via s.emailSender; the returned generatedPassword
-// is non-empty only in that case. Authorization (who may call this at all) is the HTTP layer's
-// job -- see internal/api's RequirePermission(..., PermissionManageUsers), not this method's.
+// defaultPermissions returns the instance's configured default permission bitmask for new
+// admin-created/imported accounts (#125), or 0 if none is configured (WithGeneralSettings never
+// called) or the lookup itself fails -- callers already treat 0 as "no permissions", the same
+// fallback this always used before the setting existed, so a settings-lookup error degrades to
+// that familiar behavior rather than failing account creation outright.
+func (s *Service) defaultPermissions(ctx context.Context) int64 {
+	if s.generalSettings == nil {
+		return 0
+	}
+	settings, err := s.generalSettings.GetGeneralSettings(ctx)
+	if err != nil {
+		return 0
+	}
+	return settings.DefaultPermissions
+}
+
+// CreateUser creates a new local-auth account (#29). Starts with the instance's configured
+// default permissions (#125, 0 if none configured -- see defaultPermissions), not a caller-
+// supplied value: this method still never accepts one directly, so there is no per-request
+// privilege-escalation path through account creation. Setting a non-zero default (including
+// ADMIN) is itself gated behind PermissionManageSettings, the same posture as any other settings
+// change -- an explicit instance-wide administrative default, not a backdoor. If password is
+// empty, a random one is generated and emailed to email via s.emailSender; the returned
+// generatedPassword is non-empty only in that case. Authorization (who may call this at all) is
+// the HTTP layer's job -- see internal/api's RequirePermission(..., PermissionManageUsers), not
+// this method's.
 func (s *Service) CreateUser(ctx context.Context, email, username, password string) (user *db.User, generatedPassword string, err error) {
 	if _, err := s.users.GetByEmail(ctx, email); err == nil {
 		return nil, "", ErrUserAlreadyExists
@@ -93,10 +112,19 @@ func (s *Service) CreateUser(ctx context.Context, email, username, password stri
 		return nil, "", fmt.Errorf("creating user: %w", err)
 	}
 
-	if username != "" {
-		user, err = s.users.UpdateUser(ctx, user.ID, &username, user.Permissions)
+	defaultPerms := s.defaultPermissions(ctx)
+	if username != "" || defaultPerms != 0 {
+		// A brand-new user has no username yet (CreateLocalUser never sets one), so passing nil
+		// here when username == "" clears a field that's already NULL -- safe only because
+		// this runs immediately after creation, not a general-purpose "leave username alone"
+		// update (UpdateUser always sets username to exactly what's passed, never "unchanged").
+		var unamePtr *string
+		if username != "" {
+			unamePtr = &username
+		}
+		user, err = s.users.UpdateUser(ctx, user.ID, unamePtr, defaultPerms)
 		if err != nil {
-			return nil, "", fmt.Errorf("setting username: %w", err)
+			return nil, "", fmt.Errorf("setting username/default permissions: %w", err)
 		}
 	}
 
@@ -257,6 +285,10 @@ func (s *Service) ImportFromPlex(ctx context.Context, plexIDs []string, machineI
 		return nil, 0, fmt.Errorf("listing plex server users: %w", err)
 	}
 
+	// Computed once, not per user (#125) -- every account created in this one import batch gets
+	// the same default, not whatever the setting happened to be when each individual row ran.
+	defaultPerms := s.defaultPermissions(ctx)
+
 	for _, pu := range plexUsers {
 		if pu.Email == "" {
 			continue
@@ -285,7 +317,7 @@ func (s *Service) ImportFromPlex(ctx context.Context, plexIDs []string, machineI
 			continue
 		}
 
-		newUser, err := s.users.CreatePlexUser(ctx, pu.Email, plexIDStr, "", 0)
+		newUser, err := s.users.CreatePlexUser(ctx, pu.Email, plexIDStr, "", defaultPerms)
 		if err != nil {
 			return nil, 0, fmt.Errorf("creating plex user %s: %w", plexIDStr, err)
 		}
@@ -339,6 +371,9 @@ func (s *Service) ImportFromJellyfin(ctx context.Context, jellyfinUserIDs []stri
 		byID[u.ID] = u
 	}
 
+	// Computed once, not per user (#125) -- same reasoning as ImportFromPlex's own comment.
+	defaultPerms := s.defaultPermissions(ctx)
+
 	var created []*db.User
 	for _, wantID := range jellyfinUserIDs {
 		ju, ok := byID[wantID]
@@ -353,7 +388,7 @@ func (s *Service) ImportFromJellyfin(ctx context.Context, jellyfinUserIDs []stri
 		}
 
 		deviceID := jellyfinDeviceIDFor(ju.Name)
-		newUser, err := s.users.CreateJellyfinUser(ctx, ju.Name, wantID, deviceID, "", nil, 0)
+		newUser, err := s.users.CreateJellyfinUser(ctx, ju.Name, wantID, deviceID, "", nil, defaultPerms)
 		if err != nil {
 			return nil, fmt.Errorf("creating jellyfin user %s: %w", wantID, err)
 		}
