@@ -325,6 +325,10 @@ export interface GeneralSettings {
   // get. A different UI grouping ("Users" tab, not "General") from this same interface's other
   // fields, but the same backing row/endpoint.
   defaultPermissions: number
+  // #200's About settings tab -- gates whether GET /settings/status actually checks GitHub for
+  // a newer release. A different UI grouping ("About" tab, not "General") from this same
+  // interface's other fields, but the same backing row/endpoint.
+  versionCheck: boolean
   updatedAt: string
 }
 
@@ -388,6 +392,30 @@ export interface AboutInfo {
   goVersion: string
   repoUrl: string
   licenseUrl: string
+}
+
+// GET /settings/status's shape (#200): internal/api.StatusInfo.
+export interface StatusInfo {
+  version: string
+  checkEnabled: boolean
+  updateAvailable: boolean
+  latestVersion?: string
+  releaseUrl?: string
+}
+
+// The subset of GitHub's "list releases" response the Releases list (#200) renders --
+// https://docs.github.com/en/rest/releases/releases#list-releases. Fetched directly from
+// GitHub's own API from the browser (matching seerr-team/seerr's own Releases component), not
+// through Castrarium's backend -- there is no internal/api handler for this.
+export interface GitHubRelease {
+  id: number
+  tag_name: string
+  name: string
+  html_url: string
+  created_at: string
+  body: string
+  draft: boolean
+  prerelease: boolean
 }
 
 // GET /settings/metadata-providers's shape (#125): internal/api.MetadataProvidersInfo.

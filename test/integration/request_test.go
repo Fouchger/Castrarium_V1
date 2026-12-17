@@ -306,11 +306,16 @@ func TestCreateTVRequest_EnableSpecialEpisodesSettingIncludesSeasonZero(t *testi
 	requester := newRequestTestUser(t, deps, "tv-special-episodes", int64(auth.PermissionRequestTV|auth.PermissionAutoApproveTV))
 	ctx := context.Background()
 
-	if _, err := deps.generalSettings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: true}); err != nil {
+	// VersionCheck: true is set explicitly on both calls below -- general_settings is a true
+	// singleton shared across this whole package's tests, and UpdateGeneralSettings always
+	// replaces every column, so omitting it would leave the row on VersionCheck=false (the Go
+	// zero value) instead of its real default (migration 0012), affecting whichever test runs
+	// next. #200 added this field after this test already existed.
+	if _, err := deps.generalSettings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: true, VersionCheck: true}); err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
 	}
 	t.Cleanup(func() {
-		_, _ = deps.generalSettings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: false})
+		_, _ = deps.generalSettings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", EnableSpecialEpisodes: false, VersionCheck: true})
 	})
 
 	req, err := svc.CreateTVRequest(ctx, requester, requests.CreateTVRequestInput{TMDBID: 100, AllSeasons: true})
