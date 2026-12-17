@@ -333,9 +333,10 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mediaRepo := db.NewMediaRepository(pool)
 	requestRepo := db.NewRequestRepository(pool)
 	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, generalSettings, notificationManager)
-	requestHandler := &api.RequestHandler{Requests: requestService}
+	requestHandler := &api.RequestHandler{Requests: requestService, Auth: authService}
 	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
 	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))
+	mux.HandleFunc("GET /user/{id}/quota", api.RequireAuth(authService, requestHandler.Quota))
 	manageRequests := func(next http.HandlerFunc) http.HandlerFunc {
 		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageRequests))
 	}
