@@ -52,6 +52,22 @@ func TestStatusHandler_checkForUpdate_AlreadyOnLatest(t *testing.T) {
 	}
 }
 
+func TestStatusHandler_checkForUpdate_VPrefixedRunningVersionMatchesLatest(t *testing.T) {
+	// #261: a tagged image build's Version carries a "v" prefix (set from github.ref_name), e.g.
+	// "v0.1.7" -- comparing it as-is against the already-stripped release tag always disagreed,
+	// so a tagged release permanently reported itself as out of date.
+	srv := fakeGitHubServer(t, "v0.1.7")
+	h := &StatusHandler{Version: "v0.1.7", LatestReleaseURL: srv.URL}
+
+	info, err := h.checkForUpdate(t.Context())
+	if err != nil {
+		t.Fatalf("checkForUpdate() returned error: %v", err)
+	}
+	if info.UpdateAvailable {
+		t.Error("UpdateAvailable = true, want false (v0.1.7 running, v0.1.7 released -- same version)")
+	}
+}
+
 func TestStatusHandler_checkForUpdate_DevBuildNeverFlagsUpdateAvailable(t *testing.T) {
 	srv := fakeGitHubServer(t, "v0.1.6")
 	h := &StatusHandler{Version: "dev", LatestReleaseURL: srv.URL}

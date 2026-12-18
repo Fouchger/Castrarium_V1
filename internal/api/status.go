@@ -111,11 +111,16 @@ func (h *StatusHandler) checkForUpdate(ctx context.Context) (StatusInfo, error) 
 		return StatusInfo{}, err
 	}
 
+	// Compare without each side's own "v" prefix -- h.Version carries one for a tagged image
+	// build (CASTRARIUM_VERSION is set from github.ref_name, e.g. "v0.1.7"), but release.TagName
+	// gets stripped below, so comparing them as-is always disagreed and reported every tagged
+	// release as out of date (#261).
 	latest := strings.TrimPrefix(release.TagName, "v")
+	running := strings.TrimPrefix(h.Version, "v")
 	info := StatusInfo{
 		Version:         h.Version,
 		CheckEnabled:    true,
-		UpdateAvailable: h.Version != "" && h.Version != "dev" && latest != "" && latest != h.Version,
+		UpdateAvailable: running != "" && h.Version != "dev" && latest != "" && latest != running,
 		LatestVersion:   latest,
 		ReleaseURL:      release.HTMLURL,
 	}
