@@ -158,3 +158,28 @@ services:
       - ${DOWNLOADS_PATH:-./downloads}:/downloads
     depends_on:
       - gluetun
+
+  # Optional: a Cloudflare-challenge solver for indexers whose site returns a JS challenge page to
+  # a plain HTTP client instead of real content (#238). Uncomment ONE of flaresolverr/byparr below
+  # (never both -- they occupy the same role and the same default port) and point Castrarium's own
+  # indexer settings at it. See THIRD_PARTY_LICENSES/flaresolverr and /byparr -- Castrarium never
+  # forks or rebuilds either image, and talks to whichever one you run only through its documented
+  # "/v1" API (internal/indexers/challengesolver).
+  #
+  # flaresolverr:
+  #   image: ghcr.io/flaresolverr/flaresolverr:latest
+  #   container_name: castrarium-flaresolverr
+  #   restart: unless-stopped
+  #   environment:
+  #     TZ: "${TZ:-Etc/UTC}"
+  #   ports:
+  #     - "8191:8191"
+  #
+  # byparr:
+  #   image: thephaseless/byparr:latest
+  #   container_name: castrarium-byparr
+  #   restart: unless-stopped
+  #   environment:
+  #     TZ: "${TZ:-Etc/UTC}"
+  #   ports:
+  #     - "8191:8191"

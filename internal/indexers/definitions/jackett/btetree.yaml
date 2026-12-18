@@ -10,11 +10,15 @@
 # input falls back to plain keywords, since Castrarium's own Query type doesn't model a separate
 # artist field yet; the "sort" setting (no config system in this batch, see #239) defaults to its
 # published upstream default ("created") as a literal value.
+# cloudflareBypass: true added (#238): this site puts every request behind a Cloudflare
+# JS challenge Jackett itself flags advisory-only via "info_flaresolverr" -- promoted here into a
+# real structural flag this engine enforces (internal/indexers/challengesolver).
 id: btetree
 name: BT.etree
 description: "BT.etree is a Public Tracker dedicated to Bootleg FLAC MUSIC"
 language: en-US
 type: public
+cloudflareBypass: true
 encoding: UTF-8
 links:
   - https://bt.etree.org/

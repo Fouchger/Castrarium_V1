@@ -27,6 +27,15 @@ type Definition struct {
 	Caps   Caps   `yaml:"caps"`
 	Login  *Login `yaml:"login,omitempty"`
 	Search Search `yaml:"search"`
+
+	// CloudflareBypass marks a definition whose site puts every request behind a Cloudflare
+	// (or similar) JS challenge a plain HTTP client can never pass -- it must be routed through a
+	// FlareSolverr/ByParr instance (see internal/indexers/challengesolver) instead of this
+	// package's own http.Client, or every request simply fails. Set during translation from
+	// Jackett's own "info_flaresolverr" settings marker (#238) -- that marker is advisory-only in
+	// Jackett's own engine (a UI hint, not a structural flag its engine enforces), so this is a
+	// deliberate strengthening into a real structural flag, not a literal 1:1 translation.
+	CloudflareBypass bool `yaml:"cloudflareBypass,omitempty"`
 }
 
 // SiteType mirrors the open Torznab/Newznab convention for how a site is accessed, not any

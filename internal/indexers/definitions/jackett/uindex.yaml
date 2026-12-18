@@ -8,11 +8,15 @@
 # (internal/indexers/definition) -- same search/parse logic, different format/engine. Confirmed
 # needing FlareSolverr/ByParr (#238) for Cloudflare bypass, same as upstream's own
 # "info_flaresolverr" setting already flags.
+# cloudflareBypass: true added (#238): this site puts every request behind a Cloudflare
+# JS challenge Jackett itself flags advisory-only via "info_flaresolverr" -- promoted here into a
+# real structural flag this engine enforces (internal/indexers/challengesolver).
 id: uindex
 name: Uindex
 description: "Uindex is a Public Torrent Tracker for MOVIES / TV / MUSIC / GENERAL"
 language: en-US
 type: public
+cloudflareBypass: true
 encoding: UTF-8
 links:
   - https://uindex.org/
