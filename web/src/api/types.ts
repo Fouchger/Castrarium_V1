@@ -500,6 +500,8 @@ export interface AboutInfo {
   goVersion: string
   repoUrl: string
   licenseUrl: string
+  totalMediaItems: number
+  totalRequests: number
 }
 
 // GET /settings/status's shape (#200): internal/api.StatusInfo.

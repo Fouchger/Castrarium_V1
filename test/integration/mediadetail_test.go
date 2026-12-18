@@ -479,3 +479,56 @@ func TestMediaService_GetTVShowDetail_SeasonStatuses(t *testing.T) {
 		t.Errorf("SeasonStatuses[3] = %v, want absent (no request, no tracked availability)", resp.SeasonStatuses[3])
 	}
 }
+
+// TestMediaRepository_CountMedia_RequestRepository_CountMediaRequests pins down #270's About tab
+// stats: each count reflects an actual row inserted via the real repository, not a hardcoded or
+// stale value.
+func TestMediaRepository_CountMedia_RequestRepository_CountMediaRequests(t *testing.T) {
+	users, mediaRepo, reqRepo, _ := newMediaDetailTestDeps(t)
+	ctx := context.Background()
+
+	before, err := mediaRepo.CountMedia(ctx)
+	if err != nil {
+		t.Fatalf("CountMedia() returned error: %v", err)
+	}
+	beforeRequests, err := reqRepo.CountMediaRequests(ctx)
+	if err != nil {
+		t.Fatalf("CountMediaRequests() returned error: %v", err)
+	}
+
+	tmdbID := uniqueTMDBID()
+	media_, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, tmdbID, nil, db.MediaStatusPending, db.MediaStatusUnknown)
+	if err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+	email := uniqueEmail("about-stats")
+	hash, err := auth.HashPassword("hunter22")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	requester, err := users.CreateLocalUser(ctx, email, hash)
+	if err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+	if _, err := reqRepo.CreateMediaRequest(ctx, db.MediaRequest{
+		MediaID: media_.ID, RequestedByID: requester.ID, MediaType: db.MediaTypeMovie, Status: db.MediaRequestStatusPending,
+	}); err != nil {
+		t.Fatalf("CreateMediaRequest() returned error: %v", err)
+	}
+
+	after, err := mediaRepo.CountMedia(ctx)
+	if err != nil {
+		t.Fatalf("CountMedia() after insert returned error: %v", err)
+	}
+	if after != before+1 {
+		t.Errorf("CountMedia() = %d, want %d (before + 1)", after, before+1)
+	}
+
+	afterRequests, err := reqRepo.CountMediaRequests(ctx)
+	if err != nil {
+		t.Fatalf("CountMediaRequests() after insert returned error: %v", err)
+	}
+	if afterRequests != beforeRequests+1 {
+		t.Errorf("CountMediaRequests() = %d, want %d (before + 1)", afterRequests, beforeRequests+1)
+	}
+}

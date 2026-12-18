@@ -1,14 +1,25 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
+type fakeAboutMediaCounter struct{ count int }
+
+func (f fakeAboutMediaCounter) CountMedia(ctx context.Context) (int, error) { return f.count, nil }
+
+type fakeAboutRequestCounter struct{ count int }
+
+func (f fakeAboutRequestCounter) CountMediaRequests(ctx context.Context) (int, error) {
+	return f.count, nil
+}
+
 func TestAboutHandler_Get(t *testing.T) {
-	handler := &AboutHandler{Version: "1.2.3"}
+	handler := &AboutHandler{Version: "1.2.3", Media: fakeAboutMediaCounter{count: 42}, Reqs: fakeAboutRequestCounter{count: 7}}
 	req := httptest.NewRequest(http.MethodGet, "/settings/about", nil)
 	rec := httptest.NewRecorder()
 
@@ -29,5 +40,11 @@ func TestAboutHandler_Get(t *testing.T) {
 	}
 	if info.RepoURL == "" || info.LicenseURL == "" {
 		t.Errorf("RepoURL/LicenseURL = %q/%q, want both set", info.RepoURL, info.LicenseURL)
+	}
+	if info.TotalMediaItems != 42 {
+		t.Errorf("TotalMediaItems = %d, want 42", info.TotalMediaItems)
+	}
+	if info.TotalRequests != 7 {
+		t.Errorf("TotalRequests = %d, want 7", info.TotalRequests)
 	}
 }

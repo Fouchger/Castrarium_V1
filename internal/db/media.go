@@ -109,6 +109,16 @@ func (r *MediaRepository) CreateMedia(ctx context.Context, mediaType MediaType, 
 	return scanMedia(row)
 }
 
+// CountMedia returns the total number of tracked Media rows -- #270's About tab stat, matching
+// Seerr's own totalMediaItems.
+func (r *MediaRepository) CountMedia(ctx context.Context) (int, error) {
+	var count int
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM media`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting media: %w", err)
+	}
+	return count, nil
+}
+
 // GetMediaByID looks up a Media row by id. Returns ErrMediaNotFound if none matches.
 func (r *MediaRepository) GetMediaByID(ctx context.Context, id int64) (*Media, error) {
 	stmt := `SELECT ` + mediaColumns + ` FROM media WHERE id = $1`

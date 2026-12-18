@@ -1426,6 +1426,12 @@ function AboutSettingsTab() {
       <SettingRow label="Go Version">
         <span>{data.goVersion}</span>
       </SettingRow>
+      <SettingRow label="Total Media">
+        <span>{data.totalMediaItems}</span>
+      </SettingRow>
+      <SettingRow label="Total Requests">
+        <span>{data.totalRequests}</span>
+      </SettingRow>
       <SettingRow label="Source & License">
         <p>
           <a href={data.repoUrl} target="_blank" rel="noreferrer">
@@ -1437,6 +1443,17 @@ function AboutSettingsTab() {
             GNU General Public License v3.0
           </a>
         </p>
+      </SettingRow>
+      <h3 className="heading">Getting Support</h3>
+      <SettingRow label="Documentation">
+        <a href="https://github.com/Fouchger/Castrarium/wiki" target="_blank" rel="noreferrer">
+          https://github.com/Fouchger/Castrarium/wiki
+        </a>
+      </SettingRow>
+      <SettingRow label="GitHub Issues">
+        <a href="https://github.com/Fouchger/Castrarium/issues" target="_blank" rel="noreferrer">
+          https://github.com/Fouchger/Castrarium/issues
+        </a>
       </SettingRow>
       <h3 className="heading">Releases</h3>
       <ReleasesList currentVersion={data.version} />
