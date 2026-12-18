@@ -3,10 +3,13 @@ import { PERMISSION_TREE, type PermissionNode } from './permissionTree'
 function Row({ node, depth, value, onChange }: { node: PermissionNode; depth: number; value: number; onChange: (bit: number) => void }) {
   return (
     <>
-      <label className="permission-toggle" style={{ paddingLeft: `${depth * 1.25}rem` }}>
-        <input type="checkbox" checked={(value & node.bit) !== 0} onChange={() => onChange(node.bit)} />
-        {node.label}
-      </label>
+      <div className="permission-toggle-row" style={{ paddingLeft: `${depth * 1.25}rem` }}>
+        <label className="permission-toggle">
+          <input type="checkbox" checked={(value & node.bit) !== 0} onChange={() => onChange(node.bit)} />
+          {node.label}
+        </label>
+        <p className="meta-text permission-toggle-description">{node.description}</p>
+      </div>
       {node.children?.map((child) => (
         <Row key={child.bit} node={child} depth={depth + 1} value={value} onChange={onChange} />
       ))}

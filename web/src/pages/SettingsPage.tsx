@@ -246,6 +246,8 @@ function UsersSettingsTab() {
 
   return (
     <form onSubmit={save}>
+      <h2>Login Methods</h2>
+      <p className="meta-text">Configure login methods for users.</p>
       <SettingRow label="Enable Local Sign-In" help="Allow users to sign in with their email address and password. At least one of Local or Plex sign-in must stay enabled.">
         <input type="checkbox" checked={form.localLogin} onChange={(e) => setForm({ ...form, localLogin: e.target.checked })} />
       </SettingRow>
