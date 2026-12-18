@@ -1610,3 +1610,128 @@ input {
 .progress-circle-empty-bad {
   color: var(--color-danger-solid);
 }
+
+/* #281's UI Shell rebuild: the "SOON" sidebar/heading badge for a domain that isn't implemented
+   at all yet (currently just Autobrr, reserved by #240), and the shared ComingSoonPage +
+   Dashboard layouts every new top-level section renders until its own child issue ports it. */
+span.soon-tag {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.coming-soon-page .crumb {
+  color: var(--color-fg-muted);
+  font-size: 0.85rem;
+  margin-bottom: var(--space-2);
+}
+
+.coming-soon-page h1 {
+  margin: 0 0 var(--space-4);
+}
+
+.coming-soon-page .ref-card {
+  max-width: 40rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.coming-soon-page .ref-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  margin-bottom: var(--space-1);
+}
+
+.coming-soon-page .ref-text {
+  color: var(--color-fg);
+  line-height: 1.5;
+}
+
+.coming-soon-page .placeholder-box {
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-6) var(--space-4);
+  min-height: 14rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-fg-muted);
+  font-size: 0.85rem;
+}
+
+.dashboard-page h1 {
+  margin: 0 0 var(--space-2);
+}
+
+.dashboard-intro,
+.dashboard-footnote {
+  color: var(--color-fg-muted);
+  font-size: 0.85rem;
+}
+
+.dashboard-intro {
+  margin: 0 0 var(--space-4);
+}
+
+.dashboard-footnote {
+  margin: var(--space-4) 0 0;
+}
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.dashboard-card {
+  display: block;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  text-decoration: none;
+  color: var(--color-fg);
+}
+
+.dashboard-card:hover {
+  background: var(--color-surface-hover);
+}
+
+.dashboard-card-title {
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+
+.dashboard-card-stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: var(--color-fg-muted);
+  padding: 0.15rem 0;
+}
+
+.dashboard-card-stat-value {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.dashboard-card-source {
+  margin-top: var(--space-2);
+  font-size: 0.75rem;
+  color: var(--color-fg-muted);
+}
