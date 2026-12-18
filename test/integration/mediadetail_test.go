@@ -408,3 +408,74 @@ func TestMediaService_GetMovieDetail_RatingsAndPlexDeepLink(t *testing.T) {
 		t.Errorf("PlexURL = %q, want %q", resp.PlexURL, wantPlexURL)
 	}
 }
+
+// TestMediaService_GetTVShowDetail_SeasonStatuses pins down #143's per-season Status column
+// (matching Seerr's TvRequestModal): a season tracked Available in the Season table takes
+// precedence over an active request's season rows, an actively-requested season reports Pending,
+// and a season with neither is simply absent from the map.
+func TestMediaService_GetTVShowDetail_SeasonStatuses(t *testing.T) {
+	users, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
+	ctx := context.Background()
+
+	tmdbID := uniqueTMDBID()
+	media_, err := mediaRepo.CreateMedia(ctx, db.MediaTypeTV, tmdbID, nil, db.MediaStatusPending, db.MediaStatusUnknown)
+	if err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+	// Season 1: tracked Available directly on the Season table.
+	if _, err := mediaRepo.CreateSeason(ctx, media_.ID, 1, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateSeason() returned error: %v", err)
+	}
+
+	email := uniqueEmail("tv-season-statuses")
+	hash, err := auth.HashPassword("hunter22")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	requester, err := users.CreateLocalUser(ctx, email, hash)
+	if err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+	// Season 2: an active (pending) request, no Season-table row at all.
+	req, err := reqRepo.CreateMediaRequest(ctx, db.MediaRequest{
+		MediaID: media_.ID, RequestedByID: requester.ID, MediaType: db.MediaTypeTV, Status: db.MediaRequestStatusPending,
+	})
+	if err != nil {
+		t.Fatalf("CreateMediaRequest() returned error: %v", err)
+	}
+	if _, err := reqRepo.CreateSeasonRequest(ctx, req.ID, 2, db.MediaRequestStatusPending); err != nil {
+		t.Fatalf("CreateSeasonRequest() returned error: %v", err)
+	}
+	// Season 3 is left with neither -- should be entirely absent from the map.
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id": ` + strconv.FormatInt(tmdbID, 10) + `, "name": "Season Status Show",
+			"seasons": [
+				{"season_number": 1, "episode_count": 10, "name": "Season 1"},
+				{"season_number": 2, "episode_count": 10, "name": "Season 2"},
+				{"season_number": 3, "episode_count": 10, "name": "Season 3"}
+			],
+			"credits": {"cast": [], "crew": []}, "videos": {"results": []}
+		}`))
+	}))
+	defer tmdb.Close()
+
+	svc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings)
+
+	resp, err := svc.GetTVShowDetail(ctx, int(tmdbID), "")
+	if err != nil {
+		t.Fatalf("GetTVShowDetail() returned error: %v", err)
+	}
+
+	if got := resp.SeasonStatuses[1]; got != db.MediaStatusAvailable {
+		t.Errorf("SeasonStatuses[1] = %v, want MediaStatusAvailable (tracked on the Season table)", got)
+	}
+	if got := resp.SeasonStatuses[2]; got != db.MediaStatusPending {
+		t.Errorf("SeasonStatuses[2] = %v, want MediaStatusPending (active request, no Season row)", got)
+	}
+	if _, ok := resp.SeasonStatuses[3]; ok {
+		t.Errorf("SeasonStatuses[3] = %v, want absent (no request, no tracked availability)", resp.SeasonStatuses[3])
+	}
+}

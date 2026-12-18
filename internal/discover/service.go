@@ -46,15 +46,26 @@ type Service struct {
 	// empty, non-error result in that case, the same posture watchlist.Service has for a user
 	// with no Plex token.
 	plexServer *auth.PlexServerClient
+	// settings, if set, backs HideAvailable/HideRequested/HideBlocklisted (#143) -- nil (the
+	// zero value, every test that doesn't care about filtering) disables all three exactly like
+	// before those settings were wired in.
+	settings *db.GeneralSettingsRepository
 }
 
-// Option configures a Service at construction. See WithPlexServerClient.
+// Option configures a Service at construction. See WithPlexServerClient, WithGeneralSettings.
 type Option func(*Service)
 
 // WithPlexServerClient wires a configured Plex server into RecentlyAdded (#123). Omit it (or
 // pass nil) when no Plex server is configured.
 func WithPlexServerClient(client *auth.PlexServerClient) Option {
 	return func(s *Service) { s.plexServer = client }
+}
+
+// WithGeneralSettings wires HideAvailable/HideRequested/HideBlocklisted (#143) into overlay.
+// Deliberately NOT applied to search results -- only this package's own discover/trending/
+// upcoming/recently-added methods call overlay; search uses a separate code path.
+func WithGeneralSettings(settings *db.GeneralSettingsRepository) Option {
+	return func(s *Service) { s.settings = settings }
 }
 
 // NewService builds a Service.
@@ -67,8 +78,17 @@ func NewService(tmdb *metadata.TMDBClient, media *db.MediaRepository, opts ...Op
 }
 
 func (s *Service) overlay(ctx context.Context, resp *metadata.SearchResponse) (*Response, error) {
-	out := &Response{Page: resp.Page, TotalPages: resp.TotalPages, TotalResults: resp.TotalResults, Results: make([]Result, len(resp.Results))}
-	for i, r := range resp.Results {
+	var hideAvailable, hideRequested, hideBlocklisted bool
+	if s.settings != nil {
+		settings, err := s.settings.GetGeneralSettings(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("reading general settings for discover filtering: %w", err)
+		}
+		hideAvailable, hideRequested, hideBlocklisted = settings.HideAvailable, settings.HideRequested, settings.HideBlocklisted
+	}
+
+	out := &Response{Page: resp.Page, TotalPages: resp.TotalPages, TotalResults: resp.TotalResults, Results: make([]Result, 0, len(resp.Results))}
+	for _, r := range resp.Results {
 		result := Result{SearchResult: r}
 
 		var mediaType db.MediaType
@@ -78,13 +98,13 @@ func (s *Service) overlay(ctx context.Context, resp *metadata.SearchResponse) (*
 		case metadata.MediaTypeTV:
 			mediaType = db.MediaTypeTV
 		default:
-			out.Results[i] = result
+			out.Results = append(out.Results, result)
 			continue
 		}
 
 		m, err := s.media.GetMediaByTMDBID(ctx, int64(r.ID), mediaType)
 		if errors.Is(err, db.ErrMediaNotFound) {
-			out.Results[i] = result
+			out.Results = append(out.Results, result)
 			continue
 		}
 		if err != nil {
@@ -92,7 +112,21 @@ func (s *Service) overlay(ctx context.Context, resp *metadata.SearchResponse) (*
 		}
 		status, status4k := m.Status, m.Status4K
 		result.Status, result.Status4K = &status, &status4k
-		out.Results[i] = result
+
+		// #143: only ever hides, never adds -- a result Castrarium has no Media record for
+		// (handled above, before this point) is never filtered, matching Seerr's own behavior
+		// of only acting on titles it actually tracks a status for.
+		if hideBlocklisted && status == db.MediaStatusBlocklisted {
+			continue
+		}
+		if hideAvailable && status == db.MediaStatusAvailable {
+			continue
+		}
+		if hideRequested && (status == db.MediaStatusPending || status == db.MediaStatusProcessing) {
+			continue
+		}
+
+		out.Results = append(out.Results, result)
 	}
 	return out, nil
 }

@@ -62,10 +62,24 @@ type GeneralSettings struct {
 	// MovieQuota*/TVQuota* (#153, migration 0015) replace the CASTRARIUM_REQUEST_QUOTA_* env
 	// vars -- same instance-wide-default scope as before (not yet per-user), now DB-backed and
 	// editable from this same "Users" tab without a restart.
-	MovieQuotaLimit int       `json:"movieQuotaLimit"`
-	MovieQuotaDays  int       `json:"movieQuotaDays"`
-	TVQuotaLimit    int       `json:"tvQuotaLimit"`
-	TVQuotaDays     int       `json:"tvQuotaDays"`
+	MovieQuotaLimit int `json:"movieQuotaLimit"`
+	MovieQuotaDays  int `json:"movieQuotaDays"`
+	TVQuotaLimit    int `json:"tvQuotaLimit"`
+	TVQuotaDays     int `json:"tvQuotaDays"`
+	// ApplicationURL (#143, migration 0018), if set, overrides CASTRARIUM_APP_URL -- editable
+	// here without a restart, matching Seerr's own applicationUrl. Empty means "fall back to the
+	// env var" (see internal/auth's resolveAppURL), not "no URL at all" -- that distinction
+	// matters because an admin clearing this field should restore the env-var default, not
+	// permanently disable password-reset links if the env var is also set.
+	ApplicationURL string `json:"applicationUrl"`
+	// PartialRequestsEnabled (#143, migration 0018) gates the per-season picker on a TV request
+	// -- see internal/requests/tv.go's CreateTVRequestInput.Seasons, which already supports
+	// requesting specific seasons; only the frontend's always-AllSeasons flow was missing this.
+	PartialRequestsEnabled bool `json:"partialRequestsEnabled"`
+	// HideBlocklisted (#143, migration 0018) hides blocklisted titles from discover/search
+	// results -- see internal/discover.Service.overlay, which previously didn't consult the
+	// blocklist at all.
+	HideBlocklisted bool      `json:"hideBlocklisted"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
@@ -79,7 +93,7 @@ func NewGeneralSettingsRepository(pool *pgxpool.Pool) *GeneralSettingsRepository
 	return &GeneralSettingsRepository{pool: pool}
 }
 
-const generalSettingsColumns = `application_title, discover_region, original_language, locale, hide_available, hide_requested, enable_special_episodes, default_permissions, version_check, backup_retention_days, first_run_completed, local_login, plex_login, new_sso_login, movie_quota_limit, movie_quota_days, tv_quota_limit, tv_quota_days, updated_at`
+const generalSettingsColumns = `application_title, discover_region, original_language, locale, hide_available, hide_requested, enable_special_episodes, default_permissions, version_check, backup_retention_days, first_run_completed, local_login, plex_login, new_sso_login, movie_quota_limit, movie_quota_days, tv_quota_limit, tv_quota_days, application_url, partial_requests_enabled, hide_blocklisted, updated_at`
 
 // GetGeneralSettings returns the singleton settings row -- migration 0007 guarantees it always
 // exists, so this never returns a not-found error.
@@ -95,19 +109,22 @@ func (r *GeneralSettingsRepository) UpdateGeneralSettings(ctx context.Context, s
 		application_title = $1, discover_region = $2, original_language = $3, locale = $4,
 		hide_available = $5, hide_requested = $6, enable_special_episodes = $7, default_permissions = $8, version_check = $9,
 		backup_retention_days = $10, first_run_completed = $11, local_login = $12, plex_login = $13, new_sso_login = $14,
-		movie_quota_limit = $15, movie_quota_days = $16, tv_quota_limit = $17, tv_quota_days = $18, updated_at = now()
+		movie_quota_limit = $15, movie_quota_days = $16, tv_quota_limit = $17, tv_quota_days = $18,
+		application_url = $19, partial_requests_enabled = $20, hide_blocklisted = $21, updated_at = now()
 		WHERE id = 1
 		RETURNING ` + generalSettingsColumns
 
 	row := r.pool.QueryRow(ctx, stmt, s.ApplicationTitle, s.DiscoverRegion, s.OriginalLanguage, s.Locale, s.HideAvailable, s.HideRequested, s.EnableSpecialEpisodes, s.DefaultPermissions, s.VersionCheck, s.BackupRetentionDays, s.FirstRunCompleted,
-		s.LocalLogin, s.PlexLogin, s.NewSSOLogin, s.MovieQuotaLimit, s.MovieQuotaDays, s.TVQuotaLimit, s.TVQuotaDays)
+		s.LocalLogin, s.PlexLogin, s.NewSSOLogin, s.MovieQuotaLimit, s.MovieQuotaDays, s.TVQuotaLimit, s.TVQuotaDays,
+		s.ApplicationURL, s.PartialRequestsEnabled, s.HideBlocklisted)
 	return scanGeneralSettings(row)
 }
 
 func scanGeneralSettings(row pgx.Row) (*GeneralSettings, error) {
 	var s GeneralSettings
 	err := row.Scan(&s.ApplicationTitle, &s.DiscoverRegion, &s.OriginalLanguage, &s.Locale, &s.HideAvailable, &s.HideRequested, &s.EnableSpecialEpisodes, &s.DefaultPermissions, &s.VersionCheck, &s.BackupRetentionDays, &s.FirstRunCompleted,
-		&s.LocalLogin, &s.PlexLogin, &s.NewSSOLogin, &s.MovieQuotaLimit, &s.MovieQuotaDays, &s.TVQuotaLimit, &s.TVQuotaDays, &s.UpdatedAt)
+		&s.LocalLogin, &s.PlexLogin, &s.NewSSOLogin, &s.MovieQuotaLimit, &s.MovieQuotaDays, &s.TVQuotaLimit, &s.TVQuotaDays,
+		&s.ApplicationURL, &s.PartialRequestsEnabled, &s.HideBlocklisted, &s.UpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scanning general settings row: %w", err)
 	}

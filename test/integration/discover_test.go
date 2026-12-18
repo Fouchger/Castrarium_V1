@@ -17,7 +17,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/metadata"
 )
 
-func newDiscoverTestDeps(t *testing.T) *db.MediaRepository {
+func newDiscoverTestDeps(t *testing.T) (*db.MediaRepository, *db.GeneralSettingsRepository) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -31,11 +31,11 @@ func newDiscoverTestDeps(t *testing.T) *db.MediaRepository {
 		t.Fatalf("Migrate() returned error: %v", err)
 	}
 
-	return db.NewMediaRepository(pool)
+	return db.NewMediaRepository(pool), db.NewGeneralSettingsRepository(pool)
 }
 
 func TestDiscoverMovies_OverlaysMediaStatus(t *testing.T) {
-	mediaRepo := newDiscoverTestDeps(t)
+	mediaRepo, _ := newDiscoverTestDeps(t)
 	ctx := context.Background()
 
 	// +1, not a second uniqueTMDBID() call: two calls in quick succession can return the same
@@ -77,7 +77,7 @@ func TestDiscoverMovies_OverlaysMediaStatus(t *testing.T) {
 }
 
 func TestDiscoverTrending_OverlaysMediaStatusForMixedTypes(t *testing.T) {
-	mediaRepo := newDiscoverTestDeps(t)
+	mediaRepo, _ := newDiscoverTestDeps(t)
 	ctx := context.Background()
 
 	movieID := uniqueTMDBID()
@@ -116,7 +116,7 @@ func TestDiscoverTrending_OverlaysMediaStatusForMixedTypes(t *testing.T) {
 }
 
 func TestRecentlyAdded_NoPlexServerConfiguredReturnsEmpty(t *testing.T) {
-	mediaRepo := newDiscoverTestDeps(t)
+	mediaRepo, _ := newDiscoverTestDeps(t)
 	svc := discover.NewService(metadata.NewTMDBClientWithBaseURL("http://unused.invalid", "test-key"), mediaRepo)
 
 	resp, err := svc.RecentlyAdded(context.Background(), 72*time.Hour)
@@ -129,7 +129,7 @@ func TestRecentlyAdded_NoPlexServerConfiguredReturnsEmpty(t *testing.T) {
 }
 
 func TestRecentlyAdded_CombinesLibrariesSkipsNoAgentOverlaysStatus(t *testing.T) {
-	mediaRepo := newDiscoverTestDeps(t)
+	mediaRepo, _ := newDiscoverTestDeps(t)
 	ctx := context.Background()
 
 	movieID := uniqueTMDBID()
@@ -189,5 +189,186 @@ func TestRecentlyAdded_CombinesLibrariesSkipsNoAgentOverlaysStatus(t *testing.T)
 	}
 	if resp.Results[0].Status != nil {
 		t.Errorf("show Status = %v, want nil (no Media record exists for it)", resp.Results[0].Status)
+	}
+}
+
+func TestDiscoverMovies_HideAvailableFiltersOutAvailableTitles(t *testing.T) {
+	mediaRepo, settingsRepo := newDiscoverTestDeps(t)
+	ctx := context.Background()
+
+	availableID := uniqueTMDBID()
+	pendingID := availableID + 1
+
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, availableID, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, pendingID, nil, db.MediaStatusPending, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	settings, err := settingsRepo.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	settings.HideAvailable = true
+	if _, err := settingsRepo.UpdateGeneralSettings(ctx, *settings); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	// general_settings is a shared singleton row across this whole test binary run -- restore it
+	// so a later test doesn't inherit HideAvailable=true.
+	t.Cleanup(func() {
+		reset := *settings
+		reset.HideAvailable = false
+		_, _ = settingsRepo.UpdateGeneralSettings(context.Background(), reset)
+	})
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":2,"results":[
+			{"id":` + strconv.FormatInt(availableID, 10) + `,"title":"Available Movie"},
+			{"id":` + strconv.FormatInt(pendingID, 10) + `,"title":"Pending Movie"}
+		]}`))
+	}))
+	defer tmdb.Close()
+
+	svc := discover.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, discover.WithGeneralSettings(settingsRepo))
+
+	resp, err := svc.DiscoverMovies(ctx, metadata.DiscoverMoviesOptions{Page: 1})
+	if err != nil {
+		t.Fatalf("DiscoverMovies() returned error: %v", err)
+	}
+	if len(resp.Results) != 1 {
+		t.Fatalf("DiscoverMovies() = %d results, want 1 (available movie hidden)", len(resp.Results))
+	}
+	if resp.Results[0].ID != int(pendingID) {
+		t.Errorf("surviving result = %+v, want the pending movie", resp.Results[0])
+	}
+}
+
+func TestDiscoverMovies_HideRequestedFiltersOutPendingAndProcessing(t *testing.T) {
+	mediaRepo, settingsRepo := newDiscoverTestDeps(t)
+	ctx := context.Background()
+
+	pendingID := uniqueTMDBID()
+	availableID := pendingID + 1
+
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, pendingID, nil, db.MediaStatusPending, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, availableID, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	settings, err := settingsRepo.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	settings.HideRequested = true
+	if _, err := settingsRepo.UpdateGeneralSettings(ctx, *settings); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		reset := *settings
+		reset.HideRequested = false
+		_, _ = settingsRepo.UpdateGeneralSettings(context.Background(), reset)
+	})
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":2,"results":[
+			{"id":` + strconv.FormatInt(pendingID, 10) + `,"title":"Pending Movie"},
+			{"id":` + strconv.FormatInt(availableID, 10) + `,"title":"Available Movie"}
+		]}`))
+	}))
+	defer tmdb.Close()
+
+	svc := discover.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, discover.WithGeneralSettings(settingsRepo))
+
+	resp, err := svc.DiscoverMovies(ctx, metadata.DiscoverMoviesOptions{Page: 1})
+	if err != nil {
+		t.Fatalf("DiscoverMovies() returned error: %v", err)
+	}
+	if len(resp.Results) != 1 {
+		t.Fatalf("DiscoverMovies() = %d results, want 1 (pending movie hidden)", len(resp.Results))
+	}
+	if resp.Results[0].ID != int(availableID) {
+		t.Errorf("surviving result = %+v, want the available movie", resp.Results[0])
+	}
+}
+
+func TestDiscoverMovies_HideBlocklistedFiltersOutBlocklistedTitles(t *testing.T) {
+	mediaRepo, settingsRepo := newDiscoverTestDeps(t)
+	ctx := context.Background()
+
+	blocklistedID := uniqueTMDBID()
+	normalID := blocklistedID + 1
+
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, blocklistedID, nil, db.MediaStatusBlocklisted, db.MediaStatusBlocklisted); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	settings, err := settingsRepo.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	settings.HideBlocklisted = true
+	if _, err := settingsRepo.UpdateGeneralSettings(ctx, *settings); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		reset := *settings
+		reset.HideBlocklisted = false
+		_, _ = settingsRepo.UpdateGeneralSettings(context.Background(), reset)
+	})
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":2,"results":[
+			{"id":` + strconv.FormatInt(blocklistedID, 10) + `,"title":"Blocklisted Movie"},
+			{"id":` + strconv.FormatInt(normalID, 10) + `,"title":"Untracked Movie"}
+		]}`))
+	}))
+	defer tmdb.Close()
+
+	svc := discover.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, discover.WithGeneralSettings(settingsRepo))
+
+	resp, err := svc.DiscoverMovies(ctx, metadata.DiscoverMoviesOptions{Page: 1})
+	if err != nil {
+		t.Fatalf("DiscoverMovies() returned error: %v", err)
+	}
+	if len(resp.Results) != 1 {
+		t.Fatalf("DiscoverMovies() = %d results, want 1 (blocklisted movie hidden)", len(resp.Results))
+	}
+	if resp.Results[0].ID != int(normalID) {
+		t.Errorf("surviving result = %+v, want the untracked movie", resp.Results[0])
+	}
+}
+
+func TestDiscoverMovies_FiltersOffByDefault(t *testing.T) {
+	mediaRepo, settingsRepo := newDiscoverTestDeps(t)
+	ctx := context.Background()
+
+	availableID := uniqueTMDBID()
+
+	if _, err := mediaRepo.CreateMedia(ctx, db.MediaTypeMovie, availableID, nil, db.MediaStatusAvailable, db.MediaStatusUnknown); err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[
+			{"id":` + strconv.FormatInt(availableID, 10) + `,"title":"Available Movie"}
+		]}`))
+	}))
+	defer tmdb.Close()
+
+	svc := discover.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, discover.WithGeneralSettings(settingsRepo))
+
+	resp, err := svc.DiscoverMovies(ctx, metadata.DiscoverMoviesOptions{Page: 1})
+	if err != nil {
+		t.Fatalf("DiscoverMovies() returned error: %v", err)
+	}
+	if len(resp.Results) != 1 {
+		t.Errorf("DiscoverMovies() = %d results, want 1 (no filters enabled by default)", len(resp.Results))
 	}
 }

@@ -55,6 +55,8 @@ type Service struct {
 	emailSender notifications.EmailSender
 	// appURL, if set, is used to build a clickable password-reset link; otherwise the email
 	// contains the raw token instead of a link (still functional, just less convenient).
+	// resolveAppURL (#143) prefers GeneralSettings.ApplicationURL over this when both are set --
+	// this remains the deploy-time (env var) fallback.
 	appURL string
 	// loginLimiter, if set, rate-limits local Login attempts (#21). Nil (the zero value, and
 	// what every test that doesn't care about rate limiting gets by not passing the option)

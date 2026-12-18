@@ -178,6 +178,11 @@ export interface TVShowDetail {
   plexUrl?: string
   status?: MediaStatus
   status4k?: MediaStatus
+  // #143: each season's own tracked status (non-4K track), keyed by season number as a string
+  // (JSON object keys are always strings) -- a season absent here has neither an active request
+  // nor a tracked availability, matching Seerr's "Not Requested" badge. See
+  // internal/media.TVShowDetailResponse.SeasonStatuses' own doc comment for the precedence rule.
+  seasonStatuses?: Record<string, MediaStatus>
 }
 
 // Numeric values mirror internal/db.MediaStatus exactly -- kept in sync there, not renumbered.
@@ -397,7 +402,21 @@ export interface GeneralSettings {
   movieQuotaDays: number
   tvQuotaLimit: number
   tvQuotaDays: number
+  // #143: applicationUrl, when set, overrides CASTRARIUM_APP_URL for password-reset/new-account
+  // email links -- empty falls back to the env var, not "no URL at all". partialRequestsEnabled
+  // gates the per-season picker on a TV request (see MediaDetailPage). hideBlocklisted hides
+  // blocklisted titles from discover/search results.
+  applicationUrl: string
+  partialRequestsEnabled: boolean
+  hideBlocklisted: boolean
   updatedAt: string
+}
+
+// GET /config's shape (#143): internal/api.PublicConfigInfo -- the handful of GeneralSettings
+// fields every signed-in user needs, without PermissionManageSettings.
+export interface PublicConfig {
+  partialRequestsEnabled: boolean
+  enableSpecialEpisodes: boolean
 }
 
 // GET /settings/backup's shape (#199): internal/backup.Info.

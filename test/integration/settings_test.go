@@ -65,12 +65,16 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 		ApplicationTitle: "My Castrarium", DiscoverRegion: "US", OriginalLanguage: "en",
 		Locale: "en", HideAvailable: true, HideRequested: true, EnableSpecialEpisodes: true,
 		VersionCheck: false, BackupRetentionDays: 28,
+		ApplicationURL: "https://castrarium.example", PartialRequestsEnabled: true, HideBlocklisted: true,
 	})
 	if err != nil {
 		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
 	}
 	if updated.ApplicationTitle != "My Castrarium" || !updated.EnableSpecialEpisodes || updated.VersionCheck {
 		t.Errorf("UpdateGeneralSettings() = %+v", updated)
+	}
+	if updated.ApplicationURL != "https://castrarium.example" || !updated.PartialRequestsEnabled || !updated.HideBlocklisted {
+		t.Errorf("UpdateGeneralSettings() #143 fields = %+v", updated)
 	}
 
 	// Persisted across a fresh read, not just returned in-memory.
@@ -80,6 +84,9 @@ func TestGeneralSettingsRepository_UpdatePersists(t *testing.T) {
 	}
 	if reread.ApplicationTitle != "My Castrarium" || !reread.HideAvailable || !reread.HideRequested || !reread.EnableSpecialEpisodes || reread.VersionCheck {
 		t.Errorf("GetGeneralSettings() after update = %+v", reread)
+	}
+	if reread.ApplicationURL != "https://castrarium.example" || !reread.PartialRequestsEnabled || !reread.HideBlocklisted {
+		t.Errorf("GetGeneralSettings() after update, #143 fields = %+v", reread)
 	}
 
 	// Restore defaults so other tests in this suite aren't affected by this one's changes --
@@ -122,5 +129,38 @@ func TestGeneralSettingsHandler_RejectsDisablingBothLoginMethods(t *testing.T) {
 	}
 	if !reread.LocalLogin || !reread.PlexLogin {
 		t.Errorf("GetGeneralSettings() after a rejected update = %+v, want the pre-update LocalLogin/PlexLogin preserved", reread)
+	}
+}
+
+// TestPublicConfigHandler_ReflectsPartialRequestsEnabled pins down #143's GET /config: it must
+// report the live PartialRequestsEnabled value without requiring PermissionManageSettings.
+func TestPublicConfigHandler_ReflectsPartialRequestsEnabled(t *testing.T) {
+	settings := newGeneralSettingsTestDeps(t)
+	ctx := context.Background()
+
+	if _, err := settings.UpdateGeneralSettings(ctx, db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7, PartialRequestsEnabled: true, EnableSpecialEpisodes: true}); err != nil {
+		t.Fatalf("seeding PartialRequestsEnabled=true returned error: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = settings.UpdateGeneralSettings(context.Background(), db.GeneralSettings{ApplicationTitle: "Castrarium", Locale: "en", VersionCheck: true, BackupRetentionDays: 28, LocalLogin: true, PlexLogin: true, MovieQuotaDays: 7, TVQuotaDays: 7})
+	})
+
+	handler := &api.PublicConfigHandler{Settings: settings}
+	req := httptest.NewRequest(http.MethodGet, "/config", nil)
+	rec := httptest.NewRecorder()
+	handler.Get(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /config status = %d, want 200", rec.Code)
+	}
+	var got api.PublicConfigInfo
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if !got.PartialRequestsEnabled {
+		t.Errorf("PublicConfigInfo.PartialRequestsEnabled = false, want true")
+	}
+	if !got.EnableSpecialEpisodes {
+		t.Errorf("PublicConfigInfo.EnableSpecialEpisodes = false, want true")
 	}
 }

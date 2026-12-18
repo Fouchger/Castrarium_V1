@@ -64,7 +64,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	}
 
 	subject := "Reset your Castrarium password"
-	body := passwordResetEmailBody(s.appURL, token)
+	body := passwordResetEmailBody(s.resolveAppURL(ctx), token)
 	if err := s.emailSender.Send(ctx, user.Email, subject, body); err != nil {
 		return fmt.Errorf("sending reset email: %w", err)
 	}
