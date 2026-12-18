@@ -2,6 +2,10 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { LoginPage } from './pages/LoginPage'
 import { FirstRunPage } from './pages/FirstRunPage'
+import { ComingSoonPage } from './pages/ComingSoonPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { SectionTabsLayout } from './pages/SectionTabsLayout'
+import { NAV_SECTIONS } from './nav'
 import { DiscoverPage } from './pages/DiscoverPage'
 import { BlocklistPage } from './pages/BlocklistPage'
 import { BrowsePage } from './pages/BrowsePage'
@@ -35,7 +39,21 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
           <Route element={<Layout />}>
-            <Route path="/" element={<DiscoverPage />} />
+            {/* #282: "/" is now the cross-module Dashboard, not Discover -- Discover moved to its
+                own /discover path below so it has somewhere to live now the root is taken. */}
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/discover" element={<DiscoverPage />} />
+            {/* Search & Request's Music tab (#283): no Music domain behind it yet. */}
+            <Route
+              path="/discover/music"
+              element={
+                <ComingSoonPage
+                  section="Search & Request"
+                  page="Music"
+                  refNote="Seerr has no music domain to model this on -- this tab exists so a Lidarr-backed Music domain (#287) has somewhere to surface requests once it lands."
+                />
+              }
+            />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/movies" element={<BrowsePage mediaType="movie" />} />
             <Route path="/series" element={<BrowsePage mediaType="tv" />} />
@@ -80,6 +98,31 @@ export function App() {
             </Route>
             <Route path="/admin/settings" element={<SettingsPage />} />
             <Route path="/search" element={<SearchPage />} />
+            {/* #281's remaining sections (Movies/TV Series/Music/Subtitles/Downloaders/Autobrr/
+                System): each gets SectionTabsLayout (IndexersLayout's pattern, generalized) and
+                a ComingSoonPage per tab -- real content lands via #285-290/#293, porting from
+                archive/dev-v1-2026-12-19. Users and Settings aren't generated here: each has
+                only one tab, so it's just the plain route above, no tab bar needed. */}
+            {NAV_SECTIONS.filter((section) => section.tabs.length > 1).map((section) => (
+              <Route key={section.id} path={section.path} element={<SectionTabsLayout section={section} />}>
+                {section.tabs.map((tab) => {
+                  const relativePath = tab.path === section.path ? undefined : tab.path.slice(section.path.length + 1)
+                  const element = (
+                    <ComingSoonPage
+                      section={section.label}
+                      page={tab.label}
+                      refNote={section.refNote}
+                      soonDomain={section.soonDomain}
+                    />
+                  )
+                  return relativePath ? (
+                    <Route key={tab.path} path={relativePath} element={element} />
+                  ) : (
+                    <Route key={tab.path} index element={element} />
+                  )
+                })}
+              </Route>
+            ))}
           </Route>
         </Routes>
       </AuthProvider>

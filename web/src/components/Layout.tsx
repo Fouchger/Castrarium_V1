@@ -8,9 +8,9 @@ import {
   PermissionManageBlocklist,
   PermissionManageIndexers,
   PermissionManageSettings,
-  PermissionManageUsers,
   PermissionViewBlocklist,
 } from '../auth/permissions'
+import { NAV_SECTIONS } from '../nav'
 
 /** The authenticated shell #40's acceptance criteria asks for: a persistent sidebar nav (matching
  * Seerr's own real layout -- verified against its actual rendered UI, not guessed), a top search
@@ -56,20 +56,22 @@ export function Layout() {
   }, [canCheckFirstRun])
 
   const permissions = user?.permissions ?? 0
+  // Indexers moved out to its own top-level sidebar entry below (#281) -- it's Prowlarr's own
+  // domain, not part of the request portal, and the agreed IA (see the mockup linked on #281)
+  // puts it alongside Movies/Series/etc., not nested under Search & Request.
   const discoverGroupItems = [
-    { to: '/', label: 'Discover', end: true },
+    { to: '/discover', label: 'Discover', end: true },
     { to: '/movies', label: 'Movies' },
     { to: '/series', label: 'Series' },
+    // Music search/request isn't built yet (no Music domain behind it) -- same ComingSoonPage
+    // treatment as the new top-level sections below, just inside this existing group.
+    { to: '/discover/music', label: 'Music' },
     { to: '/discover/watchlist', label: 'Watchlist' },
     { to: '/requests', label: 'Requests' },
     { to: '/issues', label: 'Issues' },
     hasAnyPermission(permissions, PermissionManageBlocklist, PermissionViewBlocklist) && {
       to: '/admin/blocklist',
       label: 'Blocklist',
-    },
-    hasAnyPermission(permissions, PermissionManageIndexers) && {
-      to: '/admin/indexers',
-      label: 'Indexers',
     },
   ].filter((item): item is { to: string; label: string; end?: boolean } => !!item)
   const isDiscoverGroupActive = discoverGroupItems.some((item) =>
@@ -123,6 +125,11 @@ export function Layout() {
           Castrarium
         </Link>
         <ul className="sidebar-nav">
+          <li>
+            <NavLink to="/" end>
+              Dashboard
+            </NavLink>
+          </li>
           <li className="sidebar-group">
             <button
               type="button"
@@ -130,7 +137,7 @@ export function Layout() {
               aria-expanded={discoverExpanded}
               onClick={() => setDiscoverExpanded((expanded) => !expanded)}
             >
-              <span>Discover &amp; Requests</span>
+              <span>Search &amp; Request</span>
               <span className="sidebar-group-chevron" aria-hidden="true">
                 {discoverExpanded ? '\u25BE' : '\u25B8'}
               </span>
@@ -147,16 +154,24 @@ export function Layout() {
               </ul>
             )}
           </li>
-          {hasAnyPermission(user.permissions, PermissionManageUsers) && (
+          {hasAnyPermission(permissions, PermissionManageIndexers) && (
             <li>
-              <NavLink to="/admin/users">Users</NavLink>
+              <NavLink to="/admin/indexers">Indexers</NavLink>
             </li>
           )}
-          {hasAnyPermission(user.permissions, PermissionManageSettings) && (
-            <li>
-              <NavLink to="/admin/settings">Settings</NavLink>
+          {/* #281's remaining top-level sections: one flat link each (same pattern Indexers and
+              Settings already use -- their own sub-areas are an in-page tab bar, via
+              SectionTabsLayout, not more sidebar nesting). Unbuilt domains render ComingSoonPage
+              tabs until their own child issue (#285-290, #293) ports them from
+              archive/dev-v1-2026-12-19. */}
+          {NAV_SECTIONS.filter((s) => !s.permission || hasAnyPermission(permissions, ...s.permission)).map((s) => (
+            <li key={s.id}>
+              <NavLink to={s.path}>
+                {s.label}
+                {s.soonDomain && <span className="soon-tag">SOON</span>}
+              </NavLink>
             </li>
-          )}
+          ))}
         </ul>
       </nav>
       <div className="app-shell-content">
