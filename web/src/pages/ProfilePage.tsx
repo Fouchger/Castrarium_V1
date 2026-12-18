@@ -209,7 +209,14 @@ export function UserProfileView({
 
       {watchHistoryPath !== null && (watchHistory.loading || watchHistoryResults.length > 0) && !watchHistory.error && (
         <section className="discover-row">
-          <h2>Recently Watched</h2>
+          <div className="discover-row-header">
+            <h2>Recently Watched</h2>
+            {watchHistory.data?.tautulliExternalUrl && (
+              <a href={watchHistory.data.tautulliExternalUrl} target="_blank" rel="noreferrer" className="meta-text">
+                Open in Tautulli ↗
+              </a>
+            )}
+          </div>
           {watchHistory.loading && <p className="empty-state">Loading…</p>}
           {watchHistoryResults.length > 0 && <ResultsGrid results={watchHistoryResults} variant="carousel" />}
         </section>

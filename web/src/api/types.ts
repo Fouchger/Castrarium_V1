@@ -295,6 +295,7 @@ export interface WatchHistoryItem {
 export interface WatchHistoryResponse {
   playCount: number
   recentlyWatched: WatchHistoryItem[]
+  tautulliExternalUrl?: string
 }
 
 // GET/PUT /settings/tautulli's shape (#170) -- internal/db.TautulliSettings.
@@ -304,6 +305,7 @@ export interface TautulliSettingsInfo {
   useSsl: boolean
   urlBase: string
   apiKey: string
+  externalUrl: string
   updatedAt: string
 }
 
