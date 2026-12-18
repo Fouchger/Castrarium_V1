@@ -29,11 +29,12 @@ func (h *TautulliSettingsHandler) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateTautulliSettingsRequest struct {
-	Hostname string `json:"hostname"`
-	Port     int    `json:"port"`
-	UseSSL   bool   `json:"useSsl"`
-	URLBase  string `json:"urlBase"`
-	APIKey   string `json:"apiKey"`
+	Hostname    string `json:"hostname"`
+	Port        int    `json:"port"`
+	UseSSL      bool   `json:"useSsl"`
+	URLBase     string `json:"urlBase"`
+	APIKey      string `json:"apiKey"`
+	ExternalURL string `json:"externalUrl"`
 }
 
 // Update handles PUT /settings/tautulli.
@@ -46,6 +47,7 @@ func (h *TautulliSettingsHandler) Update(w http.ResponseWriter, r *http.Request)
 
 	updated, err := h.Settings.UpdateTautulliSettings(r.Context(), db.TautulliSettings{
 		Hostname: req.Hostname, Port: req.Port, UseSSL: req.UseSSL, URLBase: req.URLBase, APIKey: req.APIKey,
+		ExternalURL: req.ExternalURL,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")

@@ -40,7 +40,7 @@ func newWatchHistoryTestDeps(t *testing.T) *watchHistoryTestDeps {
 	if _, err := pool.Exec(ctx, "TRUNCATE TABLE media, users RESTART IDENTITY CASCADE"); err != nil {
 		t.Fatalf("truncating watch-history tables: %v", err)
 	}
-	if _, err := pool.Exec(ctx, "UPDATE tautulli_settings SET hostname = '', port = 8181, use_ssl = false, url_base = '', api_key = '' WHERE id = 1"); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE tautulli_settings SET hostname = '', port = 8181, use_ssl = false, url_base = '', api_key = '', external_url = '' WHERE id = 1"); err != nil {
 		t.Fatalf("resetting tautulli settings: %v", err)
 	}
 
@@ -141,7 +141,7 @@ func TestWatchHistory_ResolvesHistoryAgainstPlexAndMedia(t *testing.T) {
 
 	tautulliHost, tautulliPort := splitTestServerURL(t, tautulliServer.URL)
 	if _, err := deps.tautulliSettings.UpdateTautulliSettings(ctx, db.TautulliSettings{
-		Hostname: tautulliHost, Port: tautulliPort, APIKey: "test-key",
+		Hostname: tautulliHost, Port: tautulliPort, APIKey: "test-key", ExternalURL: "https://tautulli.example.com",
 	}); err != nil {
 		t.Fatalf("UpdateTautulliSettings() returned error: %v", err)
 	}
@@ -165,6 +165,9 @@ func TestWatchHistory_ResolvesHistoryAgainstPlexAndMedia(t *testing.T) {
 	}
 	if item.Status == nil || *item.Status != db.MediaStatusAvailable {
 		t.Errorf("item.Status = %v, want available (overlaid from the existing Media row)", item.Status)
+	}
+	if result.TautulliExternalURL != "https://tautulli.example.com" {
+		t.Errorf("TautulliExternalURL = %q, want the configured external URL (#272)", result.TautulliExternalURL)
 	}
 }
 
@@ -214,7 +217,7 @@ func TestTautulliSettingsHandler_GetUpdateTest(t *testing.T) {
 
 	recUpdate := httptest.NewRecorder()
 	mux.ServeHTTP(recUpdate, jsonRequest(t, http.MethodPut, "/settings/tautulli", map[string]any{
-		"hostname": host, "port": port, "apiKey": "real-key",
+		"hostname": host, "port": port, "apiKey": "real-key", "externalUrl": "https://tautulli.example.com",
 	}))
 	if recUpdate.Code != http.StatusOK {
 		t.Fatalf("Update() status = %d, body = %s", recUpdate.Code, recUpdate.Body.String())
@@ -231,5 +234,8 @@ func TestTautulliSettingsHandler_GetUpdateTest(t *testing.T) {
 	}
 	if got.APIKey != "real-key" || got.Hostname != host {
 		t.Errorf("Get() = %+v, want the just-saved hostname/apiKey", got)
+	}
+	if got.ExternalURL != "https://tautulli.example.com" {
+		t.Errorf("Get().ExternalURL = %q, want the just-saved external URL (#272)", got.ExternalURL)
 	}
 }

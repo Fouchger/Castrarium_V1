@@ -753,6 +753,17 @@ input {
   margin: 0 0 var(--space-3);
 }
 
+.discover-row-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.discover-row-header h2 {
+  margin: 0 0 var(--space-3);
+}
+
 .carousel {
   display: flex;
   gap: var(--space-3);

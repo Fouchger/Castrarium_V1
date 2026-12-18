@@ -758,6 +758,9 @@ function TautulliSettingsSection() {
       <SettingRow label="API Key">
         <input className="text-input" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
       </SettingRow>
+      <SettingRow label="External URL" help="The public-facing address for your Tautulli server, used for an 'Open in Tautulli' link on Recently Watched -- separate from the hostname above, which is used to actually reach it.">
+        <input className="text-input" value={form.externalUrl} onChange={(e) => setForm({ ...form, externalUrl: e.target.value })} />
+      </SettingRow>
       <div className="issue-report-form-actions">
         <button className="btn" type="button" onClick={testConnection} disabled={testing}>
           {testing ? 'Testing…' : 'Test Connection'}

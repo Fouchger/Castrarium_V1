@@ -41,6 +41,10 @@ type Item struct {
 type Response struct {
 	PlayCount       int    `json:"playCount"`
 	RecentlyWatched []Item `json:"recentlyWatched"`
+	// TautulliExternalURL is the configured public-facing Tautulli address (#272), omitted when
+	// unset -- lets the frontend render an "Open in Tautulli" link without every signed-in user
+	// needing PermissionManageSettings to read the admin-only /settings/tautulli endpoint.
+	TautulliExternalURL string `json:"tautulliExternalUrl,omitempty"`
 }
 
 // Service resolves a Plex-linked user's Tautulli watch history into Castrarium-renderable
@@ -116,5 +120,5 @@ func (s *Service) GetRecentlyWatched(ctx context.Context, target *db.User) (*Res
 		items = append(items, item)
 	}
 
-	return &Response{PlayCount: playCount, RecentlyWatched: items}, nil
+	return &Response{PlayCount: playCount, RecentlyWatched: items, TautulliExternalURL: settings.ExternalURL}, nil
 }
