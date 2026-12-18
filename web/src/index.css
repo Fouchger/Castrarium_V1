@@ -1145,7 +1145,12 @@ input {
 .permission-tree {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: 0.6rem;
+}
+
+/* #264: each permission's description line, matching Seerr's own per-permission help text. */
+.permission-toggle-description {
+  margin: 0.15rem 0 0 1.55rem;
 }
 
 /* Admin settings page (#95). Also reused as-is for the Indexers section's own sub-nav (#181),
