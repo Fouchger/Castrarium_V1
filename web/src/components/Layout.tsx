@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, matchPath, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authCtx'
 import { apiGet } from '../api/client'
 import type { FirstRunStatus, User } from '../api/types'
@@ -55,6 +55,39 @@ export function Layout() {
     }
   }, [canCheckFirstRun])
 
+  const permissions = user?.permissions ?? 0
+  const discoverGroupItems = [
+    { to: '/', label: 'Discover', end: true },
+    { to: '/movies', label: 'Movies' },
+    { to: '/series', label: 'Series' },
+    { to: '/discover/watchlist', label: 'Watchlist' },
+    { to: '/requests', label: 'Requests' },
+    { to: '/issues', label: 'Issues' },
+    hasAnyPermission(permissions, PermissionManageBlocklist, PermissionViewBlocklist) && {
+      to: '/admin/blocklist',
+      label: 'Blocklist',
+    },
+    hasAnyPermission(permissions, PermissionManageIndexers) && {
+      to: '/admin/indexers',
+      label: 'Indexers',
+    },
+  ].filter((item): item is { to: string; label: string; end?: boolean } => !!item)
+  const isDiscoverGroupActive = discoverGroupItems.some((item) =>
+    matchPath({ path: item.to, end: item.end ?? false }, location.pathname),
+  )
+  const [discoverExpanded, setDiscoverExpanded] = useState(isDiscoverGroupActive)
+  // Same "derive during render" pattern as trackedCanCheck above, not an effect: force the group
+  // open the moment navigation lands on one of its subpages, but once open, let a manual collapse
+  // (the button below) stick until the next such navigation, rather than snapping back open on
+  // every render while already active.
+  const [trackedGroupActive, setTrackedGroupActive] = useState(isDiscoverGroupActive)
+  if (isDiscoverGroupActive !== trackedGroupActive) {
+    setTrackedGroupActive(isDiscoverGroupActive)
+    if (isDiscoverGroupActive) {
+      setDiscoverExpanded(true)
+    }
+  }
+
   if (loading) {
     return null
   }
@@ -90,39 +123,33 @@ export function Layout() {
           Castrarium
         </Link>
         <ul className="sidebar-nav">
-          <li>
-            <NavLink to="/" end>
-              Discover
-            </NavLink>
+          <li className="sidebar-group">
+            <button
+              type="button"
+              className={`sidebar-group-toggle${isDiscoverGroupActive ? ' active' : ''}`}
+              aria-expanded={discoverExpanded}
+              onClick={() => setDiscoverExpanded((expanded) => !expanded)}
+            >
+              <span>Discover &amp; Requests</span>
+              <span className="sidebar-group-chevron" aria-hidden="true">
+                {discoverExpanded ? '\u25BE' : '\u25B8'}
+              </span>
+            </button>
+            {discoverExpanded && (
+              <ul className="sidebar-subnav">
+                {discoverGroupItems.map((item) => (
+                  <li key={item.to}>
+                    <NavLink to={item.to} end={item.end}>
+                      {item.label}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            )}
           </li>
-          <li>
-            <NavLink to="/movies">Movies</NavLink>
-          </li>
-          <li>
-            <NavLink to="/series">Series</NavLink>
-          </li>
-          <li>
-            <NavLink to="/discover/watchlist">Watchlist</NavLink>
-          </li>
-          <li>
-            <NavLink to="/requests">Requests</NavLink>
-          </li>
-          <li>
-            <NavLink to="/issues">Issues</NavLink>
-          </li>
-          {hasAnyPermission(user.permissions, PermissionManageBlocklist, PermissionViewBlocklist) && (
-            <li>
-              <NavLink to="/admin/blocklist">Blocklist</NavLink>
-            </li>
-          )}
           {hasAnyPermission(user.permissions, PermissionManageUsers) && (
             <li>
               <NavLink to="/admin/users">Users</NavLink>
-            </li>
-          )}
-          {hasAnyPermission(user.permissions, PermissionManageIndexers) && (
-            <li>
-              <NavLink to="/admin/indexers">Indexers</NavLink>
             </li>
           )}
           {hasAnyPermission(user.permissions, PermissionManageSettings) && (
