@@ -295,6 +295,11 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
   child tasks until each has one clear outcome. Each child should state its parent, owner,
   dependencies, source/design links, acceptance criteria, and required evidence — keep new scope
   visible rather than silently expanding or dropping it mid-task.
+- When decomposing a feature/screen that has a known reference implementation, explicitly list
+  every adjacent piece the reference has for it — detail views reached from a list, secondary
+  sections/rows, empty/error states, settings that feed the screen — not just the obvious
+  top-level page, so a correctly-built slice doesn't ship with a sibling gap next to it. See
+  "Reference fidelity verification" below; this is not optional for that kind of work.
 - When a task moves to in-progress, exactly one owner actively implements it; others may review or
   advise but shouldn't work the same task in parallel. If parallel work is genuinely needed, split
   it into non-overlapping child tasks with one owner each. Hand off ownership explicitly — record
@@ -304,7 +309,51 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
   plainly rather than guessing at commands, and add the real ones here the moment a slice creates
   them.
 - A work package isn't done because its PR merged. Its issue needs actual acceptance evidence —
-  including the relevant failure/recovery path, not just the happy path — before it's closed.
+  including the relevant failure/recovery path, not just the happy path, and, for anything with a
+  known reference implementation, the fidelity evidence described below — before it's closed.
+
+## Reference fidelity verification
+
+This project got burned early by shipping screens and behavior that were structurally correct but
+built from memory of what the reference app looks like, rather than from actually looking at it —
+then having to redo the work once gaps surfaced in real use:
+[`2ee41a6`](https://github.com/Fouchger/Castrarium/commit/2ee41a6) rebuilt the brand identity
+because the first pass was "an invented theme" instead of the real one;
+[`2d0fb45`](https://github.com/Fouchger/Castrarium/commit/2d0fb45) rebuilt Discover & Browse "to
+actually match Seerr's real layout" because the first pass (#89) didn't; #122 added the admin
+per-user detail page that #94 shipped without; #123 added the Discover rows that #89/#97 shipped
+without. Each of those was extra work that a few minutes of looking at the real thing up front
+would have avoided — rework like this is the actual time sink, not the extra minute spent
+checking. The following is mandatory, not optional, for anything that recreates known behavior
+from Radarr/Sonarr/Lidarr/Prowlarr/Bazarr/Overseerr/Jellyseerr/Seerr, or from the prior
+`Castrarium_dev` (V2) effort:
+
+1. **Look before you build.** Before writing acceptance criteria or code for a screen, endpoint,
+   or behavior that has a real precedent, actually open that precedent in this session — the live
+   reference app, a screenshot of it, or the specific V2 source file — and note in the issue what
+   you looked at (URL, file path, or screenshot). Writing acceptance criteria from recollection of
+   "what Seerr roughly looks like" is exactly what produced the rebuilds above; it is not
+   acceptable for anything the user will actually look at or click.
+2. **Enumerate siblings when you slice.** Per the task-breakdown rule above: list every adjacent
+   piece of the reference for that feature at decomposition time, not after the user notices one
+   is missing. If you're deliberately deferring a piece the reference has, say so on the issue
+   instead of silently omitting it — a stated, tracked gap is fine; a silent one is what we're
+   trying to stop.
+3. **Close with fidelity evidence, not just passing tests.** For any issue covered by this
+   section, the acceptance evidence recorded on the issue must include a side-by-side note: what
+   was compared against the reference, what matches, and what is intentionally different (and
+   why). A PR description that only says "implements X" with no mention of what it was checked
+   against does not meet this bar.
+4. **Don't let velocity outrun verification.** It's fine to move fast through a backlog of
+   well-scoped issues; it is not fine to open several broad screen/feature epics at once without
+   fidelity-checking each against its reference before moving to the next — that's how structural
+   gaps compound across many screens before anyone looks at the running app. Especially while
+   there's still a lot of rewrite and integration ahead, finish and fidelity-check one broad epic
+   before starting the next one, rather than racing ahead and patching gaps later.
+
+This does not relax the license-porting rules above — looking at upstream behavior for fidelity is
+not the same as copying its code, text, or assets, and the attribution rules in "License and
+attribution" still apply if you copy anything, not just look at it.
 
 ## Engineering discipline
 
@@ -325,6 +374,11 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
 - Add tests when behavior, contracts, migrations, recovery, or permissions change. For
   documentation, formatting, or other low-impact changes, use an appropriate (not artificial)
   verification step instead, and say in the PR what was actually run and what remains unverified.
+- For any `web/` change, run the app and exercise the actual screen in a browser — type checks
+  and unit tests verify code correctness, not that the screen matches what was asked for or its
+  reference. If you can't run it in this session, say so plainly in the PR instead of reporting
+  the task complete. See "Reference fidelity verification" above for screens/behavior with a known
+  precedent.
 
 ## Go conventions
 
