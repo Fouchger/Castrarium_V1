@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 )
 
-func newPasswordResetTestDeps(t *testing.T) (*db.UserRepository, *cache.SessionStore) {
+func newPasswordResetTestDeps(t *testing.T) (*db.UserRepository, *cache.SessionStore, *db.GeneralSettingsRepository) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -36,7 +37,7 @@ func newPasswordResetTestDeps(t *testing.T) (*db.UserRepository, *cache.SessionS
 	}
 	t.Cleanup(func() { _ = redisClient.Close() })
 
-	return db.NewUserRepository(pool), cache.NewSessionStore(redisClient, time.Minute)
+	return db.NewUserRepository(pool), cache.NewSessionStore(redisClient, time.Minute), db.NewGeneralSettingsRepository(pool)
 }
 
 // capturingEmailSender records the last email sent instead of actually sending it, so tests can
@@ -61,7 +62,7 @@ func (c *capturingEmailSender) extractToken() string {
 }
 
 func TestPasswordReset_FullFlow(t *testing.T) {
-	users, sessions := newPasswordResetTestDeps(t)
+	users, sessions, _ := newPasswordResetTestDeps(t)
 	sender := &capturingEmailSender{}
 	svc := auth.NewService(users, sessions, auth.WithEmailSender(sender), auth.WithAppURL("https://castrarium.example"))
 
@@ -110,7 +111,7 @@ func TestPasswordReset_FullFlow(t *testing.T) {
 }
 
 func TestPasswordReset_UnknownEmailStillSucceeds(t *testing.T) {
-	users, sessions := newPasswordResetTestDeps(t)
+	users, sessions, _ := newPasswordResetTestDeps(t)
 	sender := &capturingEmailSender{}
 	svc := auth.NewService(users, sessions, auth.WithEmailSender(sender))
 
@@ -124,7 +125,7 @@ func TestPasswordReset_UnknownEmailStillSucceeds(t *testing.T) {
 }
 
 func TestPasswordReset_ExpiredTokenRejected(t *testing.T) {
-	users, sessions := newPasswordResetTestDeps(t)
+	users, sessions, _ := newPasswordResetTestDeps(t)
 	svc := auth.NewService(users, sessions)
 	ctx := context.Background()
 
@@ -136,17 +137,18 @@ func TestPasswordReset_ExpiredTokenRejected(t *testing.T) {
 	}
 
 	// Set an already-expired token directly, bypassing RequestPasswordReset's 24h TTL.
-	if err := users.SetPasswordResetToken(ctx, user.ID, "expired-token-fixture", time.Now().Add(-time.Hour)); err != nil {
+	token := uniqueToken("expired-token-fixture")
+	if err := users.SetPasswordResetToken(ctx, user.ID, token, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatalf("SetPasswordResetToken() returned error: %v", err)
 	}
 
-	if err := svc.CompletePasswordReset(ctx, "expired-token-fixture", "new-password-123"); !errors.Is(err, auth.ErrInvalidOrExpiredResetToken) {
+	if err := svc.CompletePasswordReset(ctx, token, "new-password-123"); !errors.Is(err, auth.ErrInvalidOrExpiredResetToken) {
 		t.Errorf("CompletePasswordReset() with an expired token = %v, want ErrInvalidOrExpiredResetToken", err)
 	}
 }
 
 func TestPasswordReset_PasswordTooShort(t *testing.T) {
-	users, sessions := newPasswordResetTestDeps(t)
+	users, sessions, _ := newPasswordResetTestDeps(t)
 	svc := auth.NewService(users, sessions)
 	ctx := context.Background()
 
@@ -156,11 +158,62 @@ func TestPasswordReset_PasswordTooShort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateLocalUser() returned error: %v", err)
 	}
-	if err := users.SetPasswordResetToken(ctx, user.ID, "short-pw-token", time.Now().Add(time.Hour)); err != nil {
+	token := uniqueToken("short-pw-token")
+	if err := users.SetPasswordResetToken(ctx, user.ID, token, time.Now().Add(time.Hour)); err != nil {
 		t.Fatalf("SetPasswordResetToken() returned error: %v", err)
 	}
 
-	if err := svc.CompletePasswordReset(ctx, "short-pw-token", "short"); !errors.Is(err, auth.ErrPasswordTooShort) {
+	if err := svc.CompletePasswordReset(ctx, token, "short"); !errors.Is(err, auth.ErrPasswordTooShort) {
 		t.Errorf("CompletePasswordReset() with a short password = %v, want ErrPasswordTooShort", err)
+	}
+}
+
+func TestPasswordReset_DBApplicationURLOverridesEnvVarDefault(t *testing.T) {
+	// #143: GeneralSettings.ApplicationURL, when set, takes priority over WithAppURL's
+	// deploy-time (env var) default -- an admin can override it from the General settings tab
+	// without a restart.
+	users, sessions, settingsRepo := newPasswordResetTestDeps(t)
+	ctx := context.Background()
+
+	settings, err := settingsRepo.GetGeneralSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetGeneralSettings() returned error: %v", err)
+	}
+	settings.ApplicationURL = "https://from-the-db.example"
+	if _, err := settingsRepo.UpdateGeneralSettings(ctx, *settings); err != nil {
+		t.Fatalf("UpdateGeneralSettings() returned error: %v", err)
+	}
+	// general_settings is a shared singleton row across this whole test binary run -- restore it
+	// so a later test doesn't inherit this ApplicationURL.
+	t.Cleanup(func() {
+		reset := *settings
+		reset.ApplicationURL = ""
+		_, _ = settingsRepo.UpdateGeneralSettings(context.Background(), reset)
+	})
+
+	sender := &capturingEmailSender{}
+	svc := auth.NewService(users, sessions,
+		auth.WithEmailSender(sender),
+		auth.WithAppURL("https://from-the-env-var.example"),
+		auth.WithGeneralSettings(settingsRepo),
+	)
+
+	email := uniqueEmail("reset-db-url")
+	hash, err := auth.HashPassword("old-password-123")
+	if err != nil {
+		t.Fatalf("HashPassword() returned error: %v", err)
+	}
+	if _, err := users.CreateLocalUser(ctx, email, hash); err != nil {
+		t.Fatalf("CreateLocalUser() returned error: %v", err)
+	}
+
+	if err := svc.RequestPasswordReset(ctx, email); err != nil {
+		t.Fatalf("RequestPasswordReset() returned error: %v", err)
+	}
+	if !strings.Contains(sender.lastBody, "https://from-the-db.example") {
+		t.Errorf("email body = %q, want it to contain the DB-backed ApplicationURL, not the env-var default", sender.lastBody)
+	}
+	if strings.Contains(sender.lastBody, "from-the-env-var") {
+		t.Errorf("email body = %q, should not contain the env-var default once a DB value is set", sender.lastBody)
 	}
 }

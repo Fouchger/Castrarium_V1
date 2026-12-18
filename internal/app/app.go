@@ -136,7 +136,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 		plexServerBaseURL := mediaservers.ServerConfig{Hostname: cfg.PlexServerHostname, Port: cfg.PlexServerPort, UseSSL: cfg.PlexServerUseSSL}.BaseURL()
 		plexServerClient = auth.NewPlexServerClient(plexServerBaseURL, cfg.PlexServerToken)
 	}
-	var discoverOpts []discover.Option
+	discoverOpts := []discover.Option{discover.WithGeneralSettings(generalSettings)}
 	if plexServerClient != nil {
 		discoverOpts = append(discoverOpts, discover.WithPlexServerClient(plexServerClient))
 	}
@@ -216,6 +216,11 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	generalSettingsHandler := &api.GeneralSettingsHandler{Settings: generalSettings}
 	mux.HandleFunc("GET /settings/general", manageSettings(generalSettingsHandler.Get))
 	mux.HandleFunc("PUT /settings/general", manageSettings(generalSettingsHandler.Update))
+
+	// #143: the handful of GeneralSettings fields every signed-in user needs (not just an
+	// admin) -- deliberately RequireAuth only, no PermissionManageSettings requirement.
+	publicConfigHandler := &api.PublicConfigHandler{Settings: generalSettings}
+	mux.HandleFunc("GET /config", api.RequireAuth(authService, publicConfigHandler.Get))
 
 	notificationAgents := db.NewNotificationAgentRepository(pool)
 	notificationManager := notifications.NewManager(notificationAgents, logger)

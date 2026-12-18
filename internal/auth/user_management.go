@@ -76,6 +76,19 @@ func (s *Service) defaultPermissions(ctx context.Context) int64 {
 	return settings.DefaultPermissions
 }
 
+// resolveAppURL returns GeneralSettings.ApplicationURL (#143) if it's set, otherwise falls back
+// to s.appURL (CASTRARIUM_APP_URL) -- so an admin can override the deploy-time env var from the
+// General settings tab without a restart, while an unconfigured instance still works exactly as
+// before the setting existed.
+func (s *Service) resolveAppURL(ctx context.Context) string {
+	if s.generalSettings != nil {
+		if settings, err := s.generalSettings.GetGeneralSettings(ctx); err == nil && settings.ApplicationURL != "" {
+			return settings.ApplicationURL
+		}
+	}
+	return s.appURL
+}
+
 // CreateUser creates a new local-auth account (#29). Starts with the instance's configured
 // default permissions (#125, 0 if none configured -- see defaultPermissions), not a caller-
 // supplied value: this method still never accepts one directly, so there is no per-request
@@ -130,7 +143,7 @@ func (s *Service) CreateUser(ctx context.Context, email, username, password stri
 
 	if generatedPassword != "" {
 		subject := "Your Castrarium account"
-		body := newAccountEmailBody(s.appURL, email, generatedPassword)
+		body := newAccountEmailBody(s.resolveAppURL(ctx), email, generatedPassword)
 		if err := s.emailSender.Send(ctx, email, subject, body); err != nil {
 			return nil, "", fmt.Errorf("emailing generated password: %w", err)
 		}

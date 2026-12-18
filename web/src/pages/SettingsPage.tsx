@@ -109,6 +109,17 @@ function GeneralSettingsTab() {
           onChange={(e) => setForm({ ...form, applicationTitle: e.target.value })}
         />
       </SettingRow>
+      <SettingRow
+        label="Application URL"
+        help="Used to build clickable links in emails (e.g. password reset). Leave blank to use the CASTRARIUM_APP_URL environment variable instead."
+      >
+        <input
+          className="text-input"
+          placeholder="https://castrarium.example.com"
+          value={form.applicationUrl}
+          onChange={(e) => setForm({ ...form, applicationUrl: e.target.value })}
+        />
+      </SettingRow>
       <SettingRow label="Discover Region" help="ISO 3166-1 region code, e.g. US, GB.">
         <input className="text-input" value={form.discoverRegion} onChange={(e) => setForm({ ...form, discoverRegion: e.target.value })} />
       </SettingRow>
@@ -127,6 +138,19 @@ function GeneralSettingsTab() {
       </SettingRow>
       <SettingRow label="Hide Requested Media" help="Don't show already-requested titles in discover/search results.">
         <input type="checkbox" checked={form.hideRequested} onChange={(e) => setForm({ ...form, hideRequested: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="Hide Blocklisted Items" help="Hide blocklisted titles from discover and search results.">
+        <input type="checkbox" checked={form.hideBlocklisted} onChange={(e) => setForm({ ...form, hideBlocklisted: e.target.checked })} />
+      </SettingRow>
+      <SettingRow
+        label="Allow Partial Series Requests"
+        help="Let a user request specific seasons of a show instead of only every season at once."
+      >
+        <input
+          type="checkbox"
+          checked={form.partialRequestsEnabled}
+          onChange={(e) => setForm({ ...form, partialRequestsEnabled: e.target.checked })}
+        />
       </SettingRow>
       <SettingRow
         label="Allow Special Episodes Requests"

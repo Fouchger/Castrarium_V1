@@ -57,6 +57,13 @@ type TVShowDetailResponse struct {
 	Status4K *db.MediaStatus `json:"status4k,omitempty"`
 	Ratings  *ratings.Result `json:"ratings,omitempty"`
 	PlexURL  string          `json:"plexUrl,omitempty"`
+	// SeasonStatuses (#143, matching Seerr's TvRequestModal per-season Status column) is the
+	// non-4K-track status of each season Castrarium has one for -- a season's own tracked
+	// availability (internal/db.Season, when set to anything but Unknown/Deleted) takes
+	// precedence over an active (non-declined/non-completed) request's season rows, which are
+	// surfaced as MediaStatusPending. A season absent from this map has neither -- "Not
+	// Requested" in Seerr's own badge terms.
+	SeasonStatuses map[int]db.MediaStatus `json:"seasonStatuses,omitempty"`
 }
 
 // MediaView is Castrarium's own view of a tracked title: the Media record plus its request
@@ -190,7 +197,49 @@ func (s *Service) GetTVShowDetail(ctx context.Context, tmdbID int, language stri
 		return nil, fmt.Errorf("looking up media status: %w", err)
 	}
 	resp.MediaID, resp.Status, resp.Status4K = &m.ID, &m.Status, &m.Status4K
+
+	seasonStatuses, err := s.seasonStatuses(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	resp.SeasonStatuses = seasonStatuses
 	return resp, nil
+}
+
+// seasonStatuses computes each season's non-4K-track status for mediaID -- see
+// TVShowDetailResponse.SeasonStatuses' own doc comment for the precedence rule.
+func (s *Service) seasonStatuses(ctx context.Context, mediaID int64) (map[int]db.MediaStatus, error) {
+	statuses := make(map[int]db.MediaStatus)
+
+	seasons, err := s.media.GetSeasonsByMediaID(ctx, mediaID)
+	if err != nil {
+		return nil, fmt.Errorf("listing seasons: %w", err)
+	}
+	for _, season := range seasons {
+		if season.Status != db.MediaStatusUnknown && season.Status != db.MediaStatusDeleted {
+			statuses[season.SeasonNumber] = season.Status
+		}
+	}
+
+	mediaRequests, err := s.reqs.ListMediaRequestsByMediaID(ctx, mediaID)
+	if err != nil {
+		return nil, fmt.Errorf("listing media requests: %w", err)
+	}
+	for _, mr := range mediaRequests {
+		if mr.Is4K || mr.Status == db.MediaRequestStatusDeclined || mr.Status == db.MediaRequestStatusCompleted {
+			continue
+		}
+		seasonReqs, err := s.reqs.ListSeasonRequestsByRequestID(ctx, mr.ID)
+		if err != nil {
+			return nil, fmt.Errorf("listing season requests: %w", err)
+		}
+		for _, sr := range seasonReqs {
+			if _, trackedByMedia := statuses[sr.SeasonNumber]; !trackedByMedia {
+				statuses[sr.SeasonNumber] = db.MediaStatusPending
+			}
+		}
+	}
+	return statuses, nil
 }
 
 // MediaStatusBatchResponse is the bulk status lookup #89's discover/search/browse cards use to

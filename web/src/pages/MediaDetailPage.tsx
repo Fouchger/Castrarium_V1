@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiPost, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_LOGO_BASE, TMDB_POSTER_BASE, TMDB_PROFILE_BASE } from '../api/tmdb'
-import { IssueType, MediaStatus, type CastMember, type CrewMember, type MovieDetail, type TVShowDetail } from '../api/types'
+import { IssueType, MediaStatus, type CastMember, type CrewMember, type MovieDetail, type PublicConfig, type TVShowDetail } from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import {
   hasAnyPermission,
@@ -12,6 +12,7 @@ import {
   PermissionRequestMovie,
   PermissionRequestTV,
 } from '../auth/permissions'
+import { Modal } from '../components/Modal'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
 
@@ -45,6 +46,15 @@ function availability(status: MediaStatus | undefined): { label: string; classNa
     default:
       return 'requestable'
   }
+}
+
+// seasonBadge is availability()'s per-season counterpart for the request modal's Status column
+// (matching Seerr's TvRequestModal): a season absent from seasonStatuses has neither a tracked
+// request nor availability -- "Not Requested" in Seerr's own badge terms, not "requestable".
+function seasonBadge(seasonStatuses: Record<string, MediaStatus>, seasonNumber: number): { label: string; className: string } {
+  const status = seasonStatuses[String(seasonNumber)]
+  const badge = availability(status)
+  return badge === 'requestable' ? { label: 'Not Requested', className: 'status-pill' } : badge
 }
 
 function CastRow({ cast }: { cast: CastMember[] }) {
@@ -309,9 +319,12 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   const { id } = useParams<{ id: string }>()
   const { user } = useAuth()
   const { loading, error, data } = useApiGet<Detail>(id ? `/${mediaType}/${id}` : null)
+  const { data: publicConfig } = useApiGet<PublicConfig>(mediaType === 'tv' ? '/config' : null)
   const [requestState, setRequestState] = useState<'idle' | 'pending' | 'error'>('idle')
   const [requestError, setRequestError] = useState<string | null>(null)
   const [justRequested, setJustRequested] = useState(false)
+  const [selectedSeasons, setSelectedSeasons] = useState<number[]>([])
+  const [showRequestModal, setShowRequestModal] = useState(false)
 
   // Reset the request-button state when navigating to a different title, during render rather
   // than an effect -- nothing here is async, it's a pure function of mediaType/id.
@@ -321,6 +334,8 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
     setJustRequested(false)
     setRequestState('idle')
     setRequestError(null)
+    setSelectedSeasons([])
+    setShowRequestModal(false)
   }
 
   if (loading) {
@@ -339,18 +354,57 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   const avail = justRequested && status === 'requestable' ? availability(MediaStatus.Pending) : status
   const tmdbId = data.tmdbId
 
-  async function request() {
+  const partialRequestsEnabled = publicConfig?.partialRequestsEnabled === true
+  const tvData = mediaType === 'tv' ? (data as TVShowDetail) : null
+  const seasonStatuses = tvData?.seasonStatuses ?? {}
+  // Matches Seerr's TvRequestModal getAllSeasons()/getAllRequestedSeasons() split: a season this
+  // page has no tracked status for at all (no active request, no tracked availability) is the
+  // only kind that's actually requestable.
+  const eligibleSeasons = (tvData?.seasons ?? []).filter(
+    (season) => season.episodeCount !== 0 && (publicConfig?.enableSpecialEpisodes || season.seasonNumber !== 0)
+  )
+  const unrequestedSeasonNumbers = eligibleSeasons
+    .filter((season) => seasonStatuses[String(season.seasonNumber)] === undefined)
+    .map((season) => season.seasonNumber)
+
+  async function request(seasons: number[]) {
     setRequestState('pending')
     setRequestError(null)
     try {
-      await apiPost('/request', { mediaType, tmdbId, allSeasons: mediaType === 'tv' })
+      await apiPost('/request', { mediaType, tmdbId, seasons: mediaType === 'tv' ? seasons : undefined })
       setJustRequested(true)
       setRequestState('idle')
+      setSelectedSeasons([])
+      setShowRequestModal(false)
     } catch (err) {
       setRequestState('error')
       setRequestError(err instanceof ApiError ? err.message : 'something went wrong requesting this')
     }
   }
+
+  function toggleSeason(seasonNumber: number) {
+    setSelectedSeasons((prev) =>
+      prev.includes(seasonNumber) ? prev.filter((n) => n !== seasonNumber) : [...prev, seasonNumber]
+    )
+  }
+
+  function toggleAllSeasons() {
+    setSelectedSeasons((prev) => (prev.length < unrequestedSeasonNumbers.length ? unrequestedSeasonNumbers : []))
+  }
+
+  // Matches Seerr's TvRequestModal button-label/disabled state machine exactly.
+  const requestModalOkText =
+    unrequestedSeasonNumbers.length === 0
+      ? 'Already Requested'
+      : !partialRequestsEnabled
+        ? 'Request'
+        : selectedSeasons.length === 0
+          ? 'Select Season(s)'
+          : `Request ${selectedSeasons.length} Season${selectedSeasons.length === 1 ? '' : 's'}`
+  const requestModalOkDisabled =
+    requestState === 'pending' ||
+    unrequestedSeasonNumbers.length === 0 ||
+    (partialRequestsEnabled && selectedSeasons.length === 0)
 
   return (
     <div className="detail-page">
@@ -407,9 +461,19 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
             {avail !== 'requestable' ? (
               <span className={avail.className}>{avail.label}</span>
             ) : canRequest ? (
-              <button className="btn btn-primary" disabled={requestState === 'pending'} onClick={request}>
-                {requestState === 'pending' ? 'Requesting…' : 'Request'}
-              </button>
+              mediaType === 'tv' ? (
+                <button
+                  className="btn btn-primary"
+                  disabled={unrequestedSeasonNumbers.length === 0}
+                  onClick={() => setShowRequestModal(true)}
+                >
+                  {unrequestedSeasonNumbers.length === 0 ? 'Already Requested' : 'Request'}
+                </button>
+              ) : (
+                <button className="btn btn-primary" disabled={requestState === 'pending'} onClick={() => request([])}>
+                  {requestState === 'pending' ? 'Requesting…' : 'Request'}
+                </button>
+              )
             ) : (
               <span className="meta-text">You don't have permission to request this.</span>
             )}
@@ -430,20 +494,60 @@ export function MediaDetailPage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
         <InfoSidebar mediaType={mediaType} data={data} />
       </div>
 
-      {mediaType === 'tv' && (data as TVShowDetail).seasons.length > 0 && (
-        <section className="discover-row">
-          <h2>Seasons</h2>
-          <div className="season-list">
-            {(data as TVShowDetail).seasons.map((season) => (
-              <div className="season-row" key={season.seasonNumber}>
-                <span className="season-name">
-                  {season.name || `Season ${season.seasonNumber}`}
-                </span>
-                <span className="meta-text">{season.episodeCount} episodes</span>
-              </div>
-            ))}
-          </div>
-        </section>
+      {showRequestModal && tvData && (
+        <Modal
+          title="Request Series"
+          subtitle={tvData.name}
+          onCancel={() => setShowRequestModal(false)}
+          onOk={() => request(partialRequestsEnabled ? selectedSeasons : unrequestedSeasonNumbers)}
+          okText={requestState === 'pending' ? 'Requesting…' : requestModalOkText}
+          okDisabled={requestModalOkDisabled}
+        >
+          <table className="season-request-table">
+            <thead>
+              <tr>
+                {partialRequestsEnabled && (
+                  <th>
+                    <input
+                      type="checkbox"
+                      checked={selectedSeasons.length > 0 && selectedSeasons.length >= unrequestedSeasonNumbers.length}
+                      onChange={toggleAllSeasons}
+                    />
+                  </th>
+                )}
+                <th>Season</th>
+                <th># of Episodes</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eligibleSeasons.map((season) => {
+                const alreadyTracked = seasonStatuses[String(season.seasonNumber)] !== undefined
+                const badge = seasonBadge(seasonStatuses, season.seasonNumber)
+                return (
+                  <tr key={season.seasonNumber}>
+                    {partialRequestsEnabled && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          disabled={alreadyTracked}
+                          checked={alreadyTracked || selectedSeasons.includes(season.seasonNumber)}
+                          onChange={() => toggleSeason(season.seasonNumber)}
+                        />
+                      </td>
+                    )}
+                    <td>{season.seasonNumber === 0 ? 'Specials' : `Season ${season.seasonNumber}`}</td>
+                    <td>{season.episodeCount}</td>
+                    <td>
+                      <span className={badge.className}>{badge.label}</span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {requestError && <p className="error-text">{requestError}</p>}
+        </Modal>
       )}
 
       <WatchProvidersRow providers={data.watchProviders} />
