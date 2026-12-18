@@ -1,0 +1,139 @@
+name: castrarium-test
+
+# Permanent local test/staging stack -- mirrors deploy/docker/docker-compose.yml's production
+# profile service-for-service (same Postgres/Redis/Gluetun/qBittorrent images and versions), but:
+#   - builds the `castrarium` image from this checkout (deploy/docker/Dockerfile) instead of
+#     pulling ghcr.io/fouchger/castrarium, so you can test an unreleased branch before it ships;
+#   - uses its own project name, container names, ports and data directory so it can run
+#     alongside both the real production stack and the unrelated "castrarium-dev" project that
+#     already exists on this machine (see deploy/docker/README.md's "Naming hazard" section --
+#     the same rule applies here: never rename this project to start with "castrarium-dev").
+#
+# Everything under this directory (.test_castrarium/) is self-contained: appdata/, downloads/,
+# and the real .env all live here, gitignored except this file, .env.example and README.md.
+#
+# Bring it up from inside WSL (the user's Docker runtime), from this directory:
+#   cd .test_castrarium
+#   cp .env.example .env   # fill in real values the first time
+#   docker compose build
+#   docker compose up -d
+#
+# Rebuild after pulling new commits on the branch you're testing:
+#   docker compose build castrarium && docker compose up -d castrarium
+
+services:
+  castrarium:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        CASTRARIUM_VERSION: test
+    container_name: castrarium-test-app
+    restart: unless-stopped
+    ports:
+      - "${CASTRARIUM_HTTP_PORT:-6950}:6949"
+    environment:
+      CASTRARIUM_HTTP_ADDR: ":6949"
+      CASTRARIUM_DATABASE_URL: "postgres://castrarium:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/castrarium?sslmode=disable"
+      CASTRARIUM_REDIS_ADDR: "redis:6379"
+      CASTRARIUM_TMDB_API_KEY: "${CASTRARIUM_TMDB_API_KEY:?set CASTRARIUM_TMDB_API_KEY in .env}"
+      CASTRARIUM_APP_URL: "${CASTRARIUM_APP_URL:-}"
+      CASTRARIUM_PLEX_MACHINE_ID: "${CASTRARIUM_PLEX_MACHINE_ID:-}"
+      CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS: "${CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS:-false}"
+      CASTRARIUM_JELLYFIN_HOSTNAME: "${CASTRARIUM_JELLYFIN_HOSTNAME:-}"
+      CASTRARIUM_JELLYFIN_PORT: "${CASTRARIUM_JELLYFIN_PORT:-8096}"
+      CASTRARIUM_JELLYFIN_URL_BASE: "${CASTRARIUM_JELLYFIN_URL_BASE:-}"
+      CASTRARIUM_JELLYFIN_USE_SSL: "${CASTRARIUM_JELLYFIN_USE_SSL:-false}"
+      CASTRARIUM_PLEX_SERVER_HOSTNAME: "${CASTRARIUM_PLEX_SERVER_HOSTNAME:-}"
+      CASTRARIUM_PLEX_SERVER_PORT: "${CASTRARIUM_PLEX_SERVER_PORT:-32400}"
+      CASTRARIUM_PLEX_SERVER_USE_SSL: "${CASTRARIUM_PLEX_SERVER_USE_SSL:-false}"
+      CASTRARIUM_PLEX_SERVER_TOKEN: "${CASTRARIUM_PLEX_SERVER_TOKEN:-}"
+      CASTRARIUM_SMTP_HOST: "${CASTRARIUM_SMTP_HOST:-}"
+      CASTRARIUM_SMTP_PORT: "${CASTRARIUM_SMTP_PORT:-587}"
+      CASTRARIUM_SMTP_USERNAME: "${CASTRARIUM_SMTP_USERNAME:-}"
+      CASTRARIUM_SMTP_PASSWORD: "${CASTRARIUM_SMTP_PASSWORD:-}"
+      CASTRARIUM_SMTP_FROM: "${CASTRARIUM_SMTP_FROM:-castrarium@localhost}"
+      CASTRARIUM_BACKUP_DIR: "/appbackup"
+    volumes:
+      - ./appdata/backup:/appbackup
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O-", "http://localhost:6949/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  postgres:
+    image: postgres:19.0-alpine3.25
+    container_name: castrarium-test-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: castrarium
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      POSTGRES_DB: castrarium
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
+    volumes:
+      - ./appdata/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U castrarium -d castrarium"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8.12.2
+    container_name: castrarium-test-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REDIS_HOST_PORT:-6381}:6379"
+    volumes:
+      - ./appdata/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: castrarium-test-gluetun
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      - "${QBITTORRENT_WEBUI_PORT:-8091}:8090"
+    environment:
+      VPN_SERVICE_PROVIDER: "${VPN_SERVICE_PROVIDER:?set VPN_SERVICE_PROVIDER in .env}"
+      VPN_TYPE: "${VPN_TYPE:-openvpn}"
+      OPENVPN_USER: "${OPENVPN_USER:-}"
+      OPENVPN_PASSWORD: "${OPENVPN_PASSWORD:-}"
+      WIREGUARD_PRIVATE_KEY: "${WIREGUARD_PRIVATE_KEY:-}"
+      TZ: "${TZ:-Etc/UTC}"
+    volumes:
+      - ./appdata/gluetun:/gluetun
+
+  qbittorrent:
+    image: linuxserver/qbittorrent:latest
+    container_name: castrarium-test-qbittorrent
+    restart: unless-stopped
+    # No ports/networks of its own by design -- matches production's fail-closed behavior:
+    # if gluetun is down or its tunnel drops, qbittorrent has no network path out at all.
+    network_mode: "service:gluetun"
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: "${TZ:-Etc/UTC}"
+      WEBUI_PORT: "8090"
+    volumes:
+      - ./appdata/qbittorrent:/config
+      - ${DOWNLOADS_PATH:-./downloads}:/downloads
+    depends_on:
+      - gluetun

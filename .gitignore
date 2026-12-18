@@ -49,3 +49,10 @@ docker-compose.override.yml
 # runs docker-compose.yml from within a full repo checkout rather than a bare install directory,
 # since Compose resolves its bind-mount paths relative to this file's own location.
 /deploy/docker/appdata/
+
+# Permanent local test/staging stack (.test_castrarium/, see its own README.md) -- its real .env,
+# appdata/ and downloads/ are runtime data/secrets, never committed; the compose file, example
+# env and README are.
+/.test_castrarium/.env
+/.test_castrarium/appdata/
+/.test_castrarium/downloads/
