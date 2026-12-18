@@ -24,6 +24,9 @@ export function UserDetailPage() {
   // the usual "or" most /user/{id}/... routes use) -- matches the server-side check exactly, so
   // this is purely about not firing a request that would just come back 403.
   const canViewQuota = viewer !== null && hasAnyPermission(viewer.permissions, PermissionManageUsers) && hasAnyPermission(viewer.permissions, PermissionManageRequests)
+  // #170: viewing *someone else's* watch history needs ManageUsers -- matches the server-side
+  // self-or-ManageUsers check exactly.
+  const canViewWatchHistory = viewer !== null && hasAnyPermission(viewer.permissions, PermissionManageUsers)
   // #166 changed GET /user's response to the paginated {pageInfo, results} shape; no `take` here,
   // so the backend still returns every matching row unbounded (take=0 means no limit) -- this
   // page needs the full list to find its target by id, same as before.
@@ -76,6 +79,7 @@ export function UserDetailPage() {
         requestsPath="/request"
         watchlistPath={`/user/${user.id}/watchlist`}
         quotaPath={canViewQuota ? `/user/${user.id}/quota` : null}
+        watchHistoryPath={canViewWatchHistory ? `/user/${user.id}/watch-history` : null}
         headerActions={
           <div className="request-actions">
             <button className="btn" onClick={() => setEditing(true)}>

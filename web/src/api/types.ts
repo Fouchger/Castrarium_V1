@@ -278,6 +278,30 @@ export interface WatchlistPage {
   results: WatchlistItem[]
 }
 
+// GET /user/{id}/watch-history's shape (#170) -- internal/watchhistory.Item/Response.
+export interface WatchHistoryItem {
+  tmdbId: number
+  mediaType: MediaType
+  title: string
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+export interface WatchHistoryResponse {
+  playCount: number
+  recentlyWatched: WatchHistoryItem[]
+}
+
+// GET/PUT /settings/tautulli's shape (#170) -- internal/db.TautulliSettings.
+export interface TautulliSettingsInfo {
+  hostname: string
+  port: number
+  useSsl: boolean
+  urlBase: string
+  apiKey: string
+  updatedAt: string
+}
+
 // Numeric values mirror internal/db.IssueType exactly.
 export const IssueType = {
   Video: 1,
