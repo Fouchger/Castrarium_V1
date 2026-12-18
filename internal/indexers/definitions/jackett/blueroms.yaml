@@ -1,0 +1,95 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/blueroms.yml, commit 326c35bd6aa3ed216e7f676069e88fb2dc083205.
+# Originally licensed under GPL-2.0 (ported here under the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition). The "sort"/"type" settings (no config system in this batch, see
+# #239) use their published upstream defaults ("date"->"created", "desc") as literal values; the
+# grab-time base64 magnet-link resolution step ("download.selectors") is out of scope here --
+# "download" is whatever link the row itself links to.
+id: blueroms
+name: BlueRoms
+description: "BlueRoms is a Public Torrent Tracker for ROMS"
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://www.blueroms.ws/
+
+caps:
+  categorymappings:
+    - {id: "/arcade", cat: Console/Other, desc: "Arcade"}
+    - {id: "/dreamcast", cat: Console/Other, desc: "Dreamcast"}
+    - {id: "/gba", cat: Console/Other, desc: "Game Boy Advance"}
+    - {id: "/genesis", cat: Console/Other, desc: "Mega Drive - Genesis"}
+    - {id: "/neogeo", cat: Console/Other, desc: "Neo Geo"}
+    - {id: "/3ds", cat: Console/3DS, desc: "Nintendo 3DS"}
+    - {id: "/n64", cat: Console/NDS, desc: "Nintendo 64"}
+    - {id: "/nds", cat: Console/NDS, desc: "Nintendo DS"}
+    - {id: "/gamecube", cat: Console/Other, desc: "Nintendo GameCube"}
+    - {id: "/switch", cat: Console/NDS, desc: "Nintendo Switch"}
+    - {id: "/switch2", cat: Console/NDS, desc: "Nintendo Switch2"}
+    - {id: "/wii", cat: Console/Wii, desc: "Nintendo Wii"}
+    - {id: "/wiiu", cat: Console/WiiU, desc: "Nintendo Wii U"}
+    - {id: "/ps1", cat: Console/PS3, desc: "PlayStation"}
+    - {id: "/ps2", cat: Console/PS3, desc: "PlayStation 2"}
+    - {id: "/ps3", cat: Console/PS3, desc: "PlayStation 3"}
+    - {id: "/ps4", cat: Console/PS4, desc: "PlayStation 4"}
+    - {id: "/ps5", cat: Console/PS4, desc: "PlayStation 5"}
+    - {id: "/psp", cat: Console/PSP, desc: "PlayStation Portable"}
+    - {id: "/psvita", cat: Console/PS Vita, desc: "PlayStation Vita"}
+    - {id: "/saturn", cat: Console/Other, desc: "Saturn"}
+    - {id: "/snes", cat: Console/NDS, desc: "Super Nintendo"}
+    - {id: "/xbox", cat: Console/XBox, desc: "Xbox"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: search
+      inputs:
+        page: "1"
+        q: "{{ .Query.Keywords }}"
+        g: "0"
+        p: "0"
+        ord: "desc"
+        at: "date"
+
+  rows:
+    selector: "div.row > div.col-xs-12"
+
+  fields:
+    category:
+      selector: "p.card-text a"
+      attribute: href
+    title_platform:
+      selector: "p.card-text a"
+    title:
+      selector: "h4.card-title a"
+      filters:
+        - name: append
+          args: " - {{ .Result.title_platform }}"
+    details:
+      selector: "h4.card-title a"
+      attribute: href
+    download:
+      selector: "div.card-footer a"
+      attribute: href
+    size:
+      selector: "p.card-text"
+      filters:
+        - name: regexp
+          args: "([\\d\\.]+[T|G|M|K]iB)"
+    date:
+      text: now
+    seeders:
+      text: "1"
+    leechers:
+      text: "1"
+    description:
+      selector: "p.card-text"
+      filters:
+        - name: regexp
+          args: "(Score: .+)"

@@ -13,6 +13,8 @@ export interface User {
   permissions: number
   plexId?: string
   jellyfinUserId?: string
+  watchlistSyncMovies: boolean
+  watchlistSyncTv: boolean
   createdAt: string
   updatedAt: string
 }
@@ -227,6 +229,34 @@ export interface RequestView {
   media: SearchResult
   requestedBy: UserSummary
   modifiedBy?: UserSummary
+  // profileName (#164) is the quality profile's human-readable name, resolved live from the
+  // request's configured Radarr/Sonarr server -- absent if no server/profile is resolved yet,
+  // or if that server is unreachable right now.
+  profileName?: string
+}
+
+// GET /request's response shape (#161/#162/#163): internal/api.RequestsResult, mirroring
+// LogsResult's own pagination shape below for consistency across the app's paginated lists.
+export interface RequestsResult {
+  pageInfo: {
+    pages: number
+    pageSize: number
+    results: number
+    page: number
+  }
+  results: RequestView[]
+}
+
+// GET /user's response shape (#166): internal/api.UsersResult, mirroring RequestsResult's own
+// pagination shape above for consistency across the app's paginated lists.
+export interface UsersResult {
+  pageInfo: {
+    pages: number
+    pageSize: number
+    results: number
+    page: number
+  }
+  results: User[]
 }
 
 // GET /watchlist's shape (#92) -- internal/watchlist.Page/Item. Item carries no poster/overview
@@ -246,6 +276,30 @@ export interface WatchlistPage {
   totalPages: number
   totalResults: number
   results: WatchlistItem[]
+}
+
+// GET /user/{id}/watch-history's shape (#170) -- internal/watchhistory.Item/Response.
+export interface WatchHistoryItem {
+  tmdbId: number
+  mediaType: MediaType
+  title: string
+  status?: MediaStatus
+  status4k?: MediaStatus
+}
+
+export interface WatchHistoryResponse {
+  playCount: number
+  recentlyWatched: WatchHistoryItem[]
+}
+
+// GET/PUT /settings/tautulli's shape (#170) -- internal/db.TautulliSettings.
+export interface TautulliSettingsInfo {
+  hostname: string
+  port: number
+  useSsl: boolean
+  urlBase: string
+  apiKey: string
+  updatedAt: string
 }
 
 // Numeric values mirror internal/db.IssueType exactly.
@@ -325,7 +379,45 @@ export interface GeneralSettings {
   // get. A different UI grouping ("Users" tab, not "General") from this same interface's other
   // fields, but the same backing row/endpoint.
   defaultPermissions: number
+  // #200's About settings tab -- gates whether GET /settings/status actually checks GitHub for
+  // a newer release. A different UI grouping ("About" tab, not "General") from this same
+  // interface's other fields, but the same backing row/endpoint.
+  versionCheck: boolean
+  // #199's Backup settings tab -- how long the scheduled backup job's cleanup step keeps old
+  // backups for. The job's own schedule is controlled via the Jobs & Cache tab's existing
+  // Reschedule action instead, not a second field here.
+  backupRetentionDays: number
+  // #152's Login Methods toggles and #153's quota selectors -- both on the Settings page's own
+  // "Users" tab, alongside defaultPermissions above. newSSOLogin governs auto-create for both
+  // Plex and Jellyfin SSO, not just Plex (see internal/db.GeneralSettings' own doc comment).
+  localLogin: boolean
+  plexLogin: boolean
+  newSSOLogin: boolean
+  movieQuotaLimit: number
+  movieQuotaDays: number
+  tvQuotaLimit: number
+  tvQuotaDays: number
   updatedAt: string
+}
+
+// GET /settings/backup's shape (#199): internal/backup.Info.
+export interface BackupInfo {
+  filename: string
+  sizeBytes: number
+  createdAt: string
+}
+
+// GET /firstrun/status's shape (#201): internal/api.FirstRunStatus.
+export interface FirstRunStepStatus {
+  id: string
+  title: string
+  description: string
+  completed: boolean
+}
+
+export interface FirstRunStatus {
+  wizardCompleted: boolean
+  steps: FirstRunStepStatus[]
 }
 
 // GET/POST /settings/radarr's shape (#95) -- internal/db.RadarrServer. apiKey is write-only
@@ -363,14 +455,15 @@ export interface SonarrServer {
   tags?: number[]
 }
 
-// internal/db.NotificationAgentType -- matches #50's actually-built agents, not Seerr's own
-// larger provider list (Pushover, Pushbullet, Gotify, etc. have no agent here).
-export type NotificationAgentType = 'discord' | 'slack' | 'telegram' | 'webhook'
+// internal/db.NotificationAgentType -- matches #50/#231's actually-built agents, not Seerr's
+// (Discord/Slack/Telegram/Webhook) or Prowlarr's (plus Gotify/ntfy) own larger provider lists --
+// the remainder (Pushover, Pushbullet, Apprise, etc.) is tracked separately, #232.
+export type NotificationAgentType = 'discord' | 'slack' | 'telegram' | 'webhook' | 'gotify' | 'ntfy'
 
 // GET/PUT /settings/notifications/{type}'s shape (#95) -- internal/db.NotificationAgentConfig.
 // Options' keys vary by type (see internal/notifications/manager.go's buildAgent): discord/slack
 // want webhookUrl (+ username for discord), telegram wants botToken+chatId, webhook wants
-// url+authHeader.
+// url+authHeader, gotify wants serverUrl+appToken(+priority), ntfy wants serverUrl+topic.
 export interface NotificationAgentConfig {
   type: NotificationAgentType
   enabled: boolean
@@ -388,6 +481,30 @@ export interface AboutInfo {
   goVersion: string
   repoUrl: string
   licenseUrl: string
+}
+
+// GET /settings/status's shape (#200): internal/api.StatusInfo.
+export interface StatusInfo {
+  version: string
+  checkEnabled: boolean
+  updateAvailable: boolean
+  latestVersion?: string
+  releaseUrl?: string
+}
+
+// The subset of GitHub's "list releases" response the Releases list (#200) renders --
+// https://docs.github.com/en/rest/releases/releases#list-releases. Fetched directly from
+// GitHub's own API from the browser (matching seerr-team/seerr's own Releases component), not
+// through Castrarium's backend -- there is no internal/api handler for this.
+export interface GitHubRelease {
+  id: number
+  tag_name: string
+  name: string
+  html_url: string
+  created_at: string
+  body: string
+  draft: boolean
+  prerelease: boolean
 }
 
 // GET /settings/metadata-providers's shape (#125): internal/api.MetadataProvidersInfo.
@@ -455,4 +572,19 @@ export interface CacheCategory {
 export interface CacheSettingsInfo {
   reachable: boolean
   categories: CacheCategory[]
+}
+
+// GET /user/{id}/quota's shape (#169): internal/requests.UserQuota/QuotaStatus. Limit 0 means
+// unlimited (Castrarium's own convention, not upstream's optional/undefined fields).
+export interface QuotaStatus {
+  days: number
+  limit: number
+  used: number
+  remaining: number
+  restricted: boolean
+}
+
+export interface UserQuota {
+  movie: QuotaStatus
+  tv: QuotaStatus
 }

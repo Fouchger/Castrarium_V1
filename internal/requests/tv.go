@@ -23,6 +23,9 @@ type CreateTVRequestInput struct {
 	ServerID   *int64
 	ProfileID  *int64
 	RootFolder *string
+	// IsAutoRequest marks the request as placed by the watchlist-sync job (#154) rather than a
+	// direct user action. See CreateMovieRequestInput.IsAutoRequest's own doc comment.
+	IsAutoRequest bool
 }
 
 // CreateTVRequest creates a request for one or more seasons of a TV show, auto-approving (and
@@ -75,6 +78,19 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 		return nil, ErrMediaBlocklisted
 	}
 
+	if in.IsAutoRequest {
+		alreadyAutoRequested, err := s.hasExistingAutoRequest(ctx, media.ID, in.Is4K, requester.ID)
+		if err != nil {
+			return nil, err
+		}
+		if alreadyAutoRequested {
+			// Don't let the watchlist-sync job re-request this title every cycle -- e.g. a
+			// declined auto-request's seasons aren't excluded by the filter below, so without
+			// this check a new auto-request would be recreated on every sync pass.
+			return nil, ErrDuplicateRequest
+		}
+	}
+
 	finalSeasons, err := s.filterAlreadyRequestedOrAvailableSeasons(ctx, media, in.Is4K, wantSeasons)
 	if err != nil {
 		return nil, err
@@ -83,7 +99,7 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 		return nil, ErrNoSeasonsAvailable
 	}
 
-	if err := s.checkQuota(ctx, requester.ID, requester.Permissions, db.MediaTypeTV, s.quota.TVLimit, s.quota.TVDays); err != nil {
+	if err := s.checkQuota(ctx, requester.ID, requester.Permissions, db.MediaTypeTV); err != nil {
 		return nil, err
 	}
 
@@ -103,6 +119,7 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 		MediaID: media.ID, RequestedByID: requester.ID, ModifiedByID: modifiedBy,
 		MediaType: db.MediaTypeTV, Status: status, Is4K: in.Is4K,
 		ServerID: serverID, ProfileID: profileID, RootFolder: rootFolder,
+		IsAutoRequest: in.IsAutoRequest,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating tv request: %w", err)
@@ -170,6 +187,21 @@ func (s *Service) filterAlreadyRequestedOrAvailableSeasons(ctx context.Context, 
 		}
 	}
 	return final, nil
+}
+
+// hasExistingAutoRequest reports whether requesterID already has an auto-request (any status)
+// for media at is4k -- see CreateTVRequest's own call site.
+func (s *Service) hasExistingAutoRequest(ctx context.Context, mediaID int64, is4k bool, requesterID int64) (bool, error) {
+	existing, err := s.reqs.ListMediaRequestsByMediaID(ctx, mediaID)
+	if err != nil {
+		return false, fmt.Errorf("checking for an existing auto-request: %w", err)
+	}
+	for _, r := range existing {
+		if r.IsAutoRequest && r.Is4K == is4k && r.RequestedByID == requesterID {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Service) resolveTVTarget(ctx context.Context, requester *db.User, in CreateTVRequestInput) (serverID, profileID *int64, rootFolder *string, err error) {

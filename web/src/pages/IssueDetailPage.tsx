@@ -1,8 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { apiPost, apiPut, ApiError } from '../api/client'
-import { TMDB_POSTER_BASE } from '../api/tmdb'
-import { IssueStatus, IssueType, type CommentView, type IssueView, type UserSummary } from '../api/types'
+import { apiGet, apiPost, apiPut, ApiError } from '../api/client'
+import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE } from '../api/tmdb'
+import {
+  IssueStatus,
+  IssueType,
+  type CommentView,
+  type IssueView,
+  type MovieDetail,
+  type TVShowDetail,
+  type UserSummary,
+} from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import { hasAnyPermission, PermissionManageIssues } from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
@@ -39,13 +47,48 @@ export function IssueDetailPage() {
   const [draft, setDraft] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // IssueView.media is a plain SearchResult -- no backdropPath or plexUrl -- so both are
+  // backfilled from the same per-item TMDB detail fetch #171 (Watchlist posters) and #124
+  // (Play on Plex) already established, in one combined request rather than two.
+  const [backdropPath, setBackdropPath] = useState<string | undefined>(undefined)
+  const [plexUrl, setPlexUrl] = useState<string | undefined>(undefined)
+
+  // issue/comments start as a copy of the fetched data, then get optimistically mutated locally
+  // (setStatus/submitComment below) -- re-synced from render, not an effect, whenever the fetch
+  // actually produces a new value (e.g. the fetch resolves, or the user navigates to a different
+  // issue's id), discarding any earlier optimistic edits; see react.dev's own "adjusting state
+  // when a prop changes" pattern.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
+    setIssue(data)
+  }
+  const [trackedComments, setTrackedComments] = useState(commentsState.data)
+  if (commentsState.data !== trackedComments) {
+    setTrackedComments(commentsState.data)
+    setComments(commentsState.data ?? [])
+  }
 
   useEffect(() => {
-    setIssue(data)
+    if (!data) {
+      return
+    }
+    let cancelled = false
+    apiGet<MovieDetail | TVShowDetail>(`/${data.media.mediaType}/${data.media.id}`)
+      .then((detail) => {
+        if (!cancelled) {
+          setBackdropPath(detail.backdropPath)
+          setPlexUrl(detail.plexUrl)
+        }
+      })
+      .catch(() => {
+        /* no hero image or deep link if the lookup fails -- not worth surfacing as a
+           page-level error */
+      })
+    return () => {
+      cancelled = true
+    }
   }, [data])
-  useEffect(() => {
-    setComments(commentsState.data ?? [])
-  }, [commentsState.data])
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -95,6 +138,7 @@ export function IssueDetailPage() {
 
   return (
     <div>
+      {backdropPath && <div className="detail-backdrop" style={{ backgroundImage: `url(${TMDB_BACKDROP_BASE}${backdropPath})` }} />}
       <h1>{issueTitle(issue)}</h1>
       <div className="request-row">
         {issue.media.posterPath ? (
@@ -106,13 +150,19 @@ export function IssueDetailPage() {
           <p className="meta-text">{issueTypeLabel(issue.issueType)} issue</p>
           <p className="meta-text">Reported by {issue.reportedBy.displayName}</p>
           {issue.modifiedBy && <p className="meta-text">Last updated by {issue.modifiedBy.displayName}</p>}
+          <p className="meta-text">Last updated {new Date(issue.updatedAt).toLocaleString()}</p>
         </div>
         <span className={issue.status === IssueStatus.Resolved ? 'status-pill status-pill-available' : 'status-pill status-pill-requested'}>
           {issue.status === IssueStatus.Resolved ? 'Resolved' : 'Open'}
         </span>
-        {canManage && (
-          <div className="request-actions">
-            {issue.status === IssueStatus.Open ? (
+        <div className="request-actions">
+          {plexUrl && (
+            <a className="btn plex-play-button" href={plexUrl} target="_blank" rel="noreferrer">
+              ▶ Play on Plex
+            </a>
+          )}
+          {canManage &&
+            (issue.status === IssueStatus.Open ? (
               <button className="btn btn-secondary" disabled={busy} onClick={() => setStatus('resolve')}>
                 Resolve
               </button>
@@ -120,9 +170,8 @@ export function IssueDetailPage() {
               <button className="btn" disabled={busy} onClick={() => setStatus('reopen')}>
                 Reopen
               </button>
-            )}
-          </div>
-        )}
+            ))}
+        </div>
       </div>
       {actionError && <p className="error-text">{actionError}</p>}
 

@@ -19,14 +19,46 @@ type UserHandler struct {
 	JellyfinServer auth.JellyfinServerConfig
 }
 
-// List handles GET /user.
+// UsersResult mirrors RequestsResult/LogsPageInfo's shape -- #166.
+type UsersResult struct {
+	PageInfo UsersPageInfo `json:"pageInfo"`
+	Results  []*db.User    `json:"results"`
+}
+
+// UsersPageInfo mirrors RequestsPageInfo.
+type UsersPageInfo struct {
+	Pages    int `json:"pages"`
+	PageSize int `json:"pageSize"`
+	Results  int `json:"results"`
+	Page     int `json:"page"`
+}
+
+// List handles GET /user?q=&sort=&sortDirection=&take=&skip= -- #166.
 func (h *UserHandler) List(w http.ResponseWriter, r *http.Request) {
-	users, err := h.Auth.ListUsers(r.Context())
+	q := r.URL.Query()
+	opts := db.ListUsersOptions{
+		Query:      q.Get("q"),
+		SortBy:     q.Get("sort"),
+		Descending: q.Get("sortDirection") != "asc",
+		Take:       queryInt(r, "take", 0),
+		Skip:       queryInt(r, "skip", 0),
+	}
+	users, total, err := h.Auth.ListUsers(r.Context(), opts)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	writeJSON(w, http.StatusOK, users)
+
+	pageSize := opts.Take
+	pages, pageNum := 0, 0
+	if pageSize > 0 {
+		pages = (total + pageSize - 1) / pageSize
+		pageNum = opts.Skip/pageSize + 1
+	}
+	writeJSON(w, http.StatusOK, UsersResult{
+		PageInfo: UsersPageInfo{Pages: pages, PageSize: pageSize, Results: total, Page: pageNum},
+		Results:  users,
+	})
 }
 
 type createUserRequest struct {

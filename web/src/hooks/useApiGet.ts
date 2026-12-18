@@ -7,14 +7,21 @@ export type LoadState<T> = { loading: boolean; error: string | null; data: T | n
 // {loading: false, data: null} shape rather than firing a request against an empty path.
 export function useApiGet<T>(path: string | null): LoadState<T> {
   const [state, setState] = useState<LoadState<T>>({ loading: path !== null, error: null, data: null })
+  // Resetting state when path changes happens during render (React's own documented "adjusting
+  // state when a prop changes" pattern), not inside the effect below -- the effect is left to do
+  // only the actual async fetch, a real side effect, rather than a synchronous setState a
+  // re-render could derive instead.
+  const [trackedPath, setTrackedPath] = useState(path)
+  if (path !== trackedPath) {
+    setTrackedPath(path)
+    setState({ loading: path !== null, error: null, data: null })
+  }
 
   useEffect(() => {
     if (path === null) {
-      setState({ loading: false, error: null, data: null })
       return
     }
     let cancelled = false
-    setState({ loading: true, error: null, data: null })
     apiGet<T>(path)
       .then((data) => {
         if (!cancelled) setState({ loading: false, error: null, data })

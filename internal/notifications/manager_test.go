@@ -25,7 +25,11 @@ func TestBuildAgent(t *testing.T) {
 		{"telegram missing chat id", &db.NotificationAgentConfig{Type: db.NotificationAgentTelegram, Options: map[string]string{"botToken": "t"}}, true},
 		{"webhook with url", &db.NotificationAgentConfig{Type: db.NotificationAgentWebhook, Options: map[string]string{"url": "https://example.com/hook"}}, false},
 		{"webhook without url", &db.NotificationAgentConfig{Type: db.NotificationAgentWebhook, Options: map[string]string{}}, true},
-		{"unknown agent type", &db.NotificationAgentConfig{Type: "gotify", Options: map[string]string{}}, true},
+		{"gotify fully configured", &db.NotificationAgentConfig{Type: db.NotificationAgentGotify, Options: map[string]string{"serverUrl": "https://gotify.example", "appToken": "tok", "priority": "5"}}, false},
+		{"gotify missing app token", &db.NotificationAgentConfig{Type: db.NotificationAgentGotify, Options: map[string]string{"serverUrl": "https://gotify.example"}}, true},
+		{"ntfy fully configured", &db.NotificationAgentConfig{Type: db.NotificationAgentNtfy, Options: map[string]string{"serverUrl": "https://ntfy.sh", "topic": "castrarium"}}, false},
+		{"ntfy missing topic", &db.NotificationAgentConfig{Type: db.NotificationAgentNtfy, Options: map[string]string{"serverUrl": "https://ntfy.sh"}}, true},
+		{"unknown agent type", &db.NotificationAgentConfig{Type: "unknown-provider", Options: map[string]string{}}, true},
 	}
 
 	for _, tt := range tests {

@@ -13,11 +13,11 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.RedisDB != 0 {
 		t.Errorf("RedisDB default = %d, want 0", cfg.RedisDB)
 	}
+	if cfg.BackupDir != "./appdata/backup" {
+		t.Errorf("BackupDir default = %q, want ./appdata/backup", cfg.BackupDir)
+	}
 	if cfg.PlexMachineID != "" {
 		t.Errorf("PlexMachineID default = %q, want empty", cfg.PlexMachineID)
-	}
-	if cfg.SSOAutoCreateAccounts {
-		t.Error("SSOAutoCreateAccounts default = true, want false")
 	}
 	if cfg.DefaultSSOPermissions != 0 {
 		t.Errorf("DefaultSSOPermissions default = %d, want 0", cfg.DefaultSSOPermissions)
@@ -61,12 +61,6 @@ func TestLoad_Defaults(t *testing.T) {
 	if cfg.OMDBAPIKey != "" {
 		t.Errorf("OMDBAPIKey default = %q, want empty -- unset means the ratings fallback scrapers, not an OMDB call with a blank key", cfg.OMDBAPIKey)
 	}
-	if cfg.RequestQuotaMovieLimit != 0 || cfg.RequestQuotaTVLimit != 0 {
-		t.Errorf("RequestQuota*Limit defaults = %d/%d, want 0/0 (unlimited)", cfg.RequestQuotaMovieLimit, cfg.RequestQuotaTVLimit)
-	}
-	if cfg.RequestQuotaMovieDays != 7 || cfg.RequestQuotaTVDays != 7 {
-		t.Errorf("RequestQuota*Days defaults = %d/%d, want 7/7", cfg.RequestQuotaMovieDays, cfg.RequestQuotaTVDays)
-	}
 }
 
 func TestLoad_EnvOverrides(t *testing.T) {
@@ -74,8 +68,8 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_DATABASE_URL", "postgres://example/db")
 	t.Setenv("CASTRARIUM_REDIS_ADDR", "redis.example:6379")
 	t.Setenv("CASTRARIUM_REDIS_DB", "3")
+	t.Setenv("CASTRARIUM_BACKUP_DIR", "/appbackup")
 	t.Setenv("CASTRARIUM_PLEX_MACHINE_ID", "abc123")
-	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "true")
 	t.Setenv("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", "4")
 	t.Setenv("CASTRARIUM_JELLYFIN_HOSTNAME", "jellyfin.example")
 	t.Setenv("CASTRARIUM_JELLYFIN_PORT", "9999")
@@ -94,10 +88,6 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	t.Setenv("CASTRARIUM_SMTP_FROM", "noreply@castrarium.example")
 	t.Setenv("CASTRARIUM_TMDB_API_KEY", "test-tmdb-key")
 	t.Setenv("CASTRARIUM_OMDB_API_KEY", "test-omdb-key")
-	t.Setenv("CASTRARIUM_REQUEST_QUOTA_MOVIE_LIMIT", "5")
-	t.Setenv("CASTRARIUM_REQUEST_QUOTA_MOVIE_DAYS", "14")
-	t.Setenv("CASTRARIUM_REQUEST_QUOTA_TV_LIMIT", "3")
-	t.Setenv("CASTRARIUM_REQUEST_QUOTA_TV_DAYS", "30")
 
 	cfg, err := Load()
 	if err != nil {
@@ -109,6 +99,9 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	if cfg.DatabaseURL != "postgres://example/db" {
 		t.Errorf("DatabaseURL = %q, want postgres://example/db", cfg.DatabaseURL)
 	}
+	if cfg.BackupDir != "/appbackup" {
+		t.Errorf("BackupDir = %q, want /appbackup", cfg.BackupDir)
+	}
 	if cfg.RedisAddr != "redis.example:6379" {
 		t.Errorf("RedisAddr = %q, want redis.example:6379", cfg.RedisAddr)
 	}
@@ -117,9 +110,6 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	}
 	if cfg.PlexMachineID != "abc123" {
 		t.Errorf("PlexMachineID = %q, want abc123", cfg.PlexMachineID)
-	}
-	if !cfg.SSOAutoCreateAccounts {
-		t.Error("SSOAutoCreateAccounts = false, want true")
 	}
 	if cfg.DefaultSSOPermissions != 4 {
 		t.Errorf("DefaultSSOPermissions = %d, want 4", cfg.DefaultSSOPermissions)
@@ -175,12 +165,6 @@ func TestLoad_EnvOverrides(t *testing.T) {
 	if cfg.OMDBAPIKey != "test-omdb-key" {
 		t.Errorf("OMDBAPIKey = %q, want test-omdb-key", cfg.OMDBAPIKey)
 	}
-	if cfg.RequestQuotaMovieLimit != 5 || cfg.RequestQuotaMovieDays != 14 {
-		t.Errorf("RequestQuotaMovie = %d/%d days, want 5/14", cfg.RequestQuotaMovieLimit, cfg.RequestQuotaMovieDays)
-	}
-	if cfg.RequestQuotaTVLimit != 3 || cfg.RequestQuotaTVDays != 30 {
-		t.Errorf("RequestQuotaTV = %d/%d days, want 3/30", cfg.RequestQuotaTVLimit, cfg.RequestQuotaTVDays)
-	}
 }
 
 func TestLoad_InvalidRedisDB(t *testing.T) {
@@ -188,14 +172,6 @@ func TestLoad_InvalidRedisDB(t *testing.T) {
 
 	if _, err := Load(); err == nil {
 		t.Fatal("Load() with invalid CASTRARIUM_REDIS_DB: expected error, got nil")
-	}
-}
-
-func TestLoad_InvalidSSOAutoCreateAccounts(t *testing.T) {
-	t.Setenv("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", "not-a-bool")
-
-	if _, err := Load(); err == nil {
-		t.Fatal("Load() with invalid CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS: expected error, got nil")
 	}
 }
 

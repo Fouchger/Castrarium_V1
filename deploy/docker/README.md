@@ -27,7 +27,7 @@ from theirs.
 - A Plex account, or a Jellyfin server you're an administrator on — one of these is required to
   create the first (admin) account; see "First run" below.
 
-**🚨 Limitations (v0.1.0)**
+**🚨 Limitations (v0.1.6)**
 - No self-serve local sign-up — see "First run" below.
 - Indexers, Downloaders, Movies, TV Series, Music, and Subtitles milestones are not part of this
   release — see the root [`README.md`](../../README.md)'s feature table and
@@ -110,7 +110,9 @@ hits its own `/healthz`, which itself checks Postgres and Redis connectivity.
 
 Every service's data lives under `./appdata/<service>` — a bind mount, not a named Docker
 volume, so backing it up is just copying a folder (`appdata/postgres`, `appdata/redis`,
-`appdata/gluetun`, `appdata/qbittorrent`). Relative to wherever `docker-compose.yml` itself sits:
+`appdata/gluetun`, `appdata/qbittorrent`, and as of `#199`, `appdata/backup` — the `castrarium`
+service's own first persistent volume, mounted to `/appbackup` and holding the Settings -> Backup
+tab's `pg_dump` archives). Relative to wherever `docker-compose.yml` itself sits:
 for a normal install via `install.sh` from an empty `castrarium/` directory, that's
 `~/castrarium/appdata/<service>` (or wherever you ran `mkdir ... && cd ...` above). Each
 container also gets a predictable `container_name`: `castrarium-app`, `castrarium-postgres`,

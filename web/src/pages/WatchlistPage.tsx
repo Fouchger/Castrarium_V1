@@ -1,11 +1,12 @@
-import type { SearchResult, WatchlistItem, WatchlistPage } from '../api/types'
+import { useEffect, useState } from 'react'
+import { apiGet } from '../api/client'
+import type { MovieDetail, SearchResult, TVShowDetail, WatchlistItem, WatchlistPage } from '../api/types'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
 
-// ResultsGrid expects SearchResult's shape. A WatchlistItem has no posterPath/overview at all
-// (internal/watchlist.Item carries just tmdbId/mediaType/title+status) -- cards render with
-// ResultsGrid's existing poster-placeholder fallback, same as any other untracked/no-poster
-// result. A real gap in what the backend returns, not something this mapping can fix.
+// internal/watchlist.Item carries just tmdbId/mediaType/title+status -- no posterPath/overview,
+// so a card's poster is backfilled per-item below (#171) from the same /movie/:id or /tv/:id
+// endpoint MediaDetailPage already uses, rather than requiring a backend change.
 function toSearchResult(item: WatchlistItem): SearchResult {
   return {
     id: item.tmdbId,
@@ -15,6 +16,13 @@ function toSearchResult(item: WatchlistItem): SearchResult {
   }
 }
 
+function withPoster(result: SearchResult, detail: MovieDetail | TVShowDetail | null): SearchResult {
+  if (!detail) {
+    return result
+  }
+  return { ...result, posterPath: detail.posterPath, overview: detail.overview }
+}
+
 /** Watchlist (#92): the signed-in user's synced Plex watchlist, reusing #89/#90's own
  * ResultsGrid/detail-link components rather than duplicating them (the issue's own dependency
  * note). A requester with no Plex token (a Jellyfin or local account) always gets an empty page,
@@ -22,7 +30,38 @@ function toSearchResult(item: WatchlistItem): SearchResult {
  * state as a Plex account with nothing on their watchlist. */
 export function WatchlistPage() {
   const { loading, error, data } = useApiGet<WatchlistPage>('/watchlist')
-  const results = (data?.results ?? []).map(toSearchResult)
+  const items = data?.results ?? []
+  // Keyed by "movie-123"/"tv-456" so a failed or still-pending detail fetch for one item never
+  // blocks another's poster, and a stale fetch from a previous items list can't clobber a newer
+  // one's result.
+  const [posters, setPosters] = useState<Record<string, MovieDetail | TVShowDetail | null>>({})
+
+  useEffect(() => {
+    let cancelled = false
+    for (const item of items) {
+      const key = `${item.mediaType}-${item.tmdbId}`
+      if (key in posters) {
+        continue
+      }
+      apiGet<MovieDetail | TVShowDetail>(`/${item.mediaType}/${item.tmdbId}`)
+        .then((detail) => {
+          if (!cancelled) {
+            setPosters((prev) => ({ ...prev, [key]: detail }))
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setPosters((prev) => ({ ...prev, [key]: null }))
+          }
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items])
+
+  const results = items.map((item) => withPoster(toSearchResult(item), posters[`${item.mediaType}-${item.tmdbId}`] ?? null))
 
   return (
     <div>

@@ -73,6 +73,15 @@ func (d *httpDoer) put(ctx context.Context, baseURL, path, apiKey string, payloa
 	return d.send(ctx, http.MethodPut, baseURL, path, apiKey, payload)
 }
 
+func (d *httpDoer) delete(ctx context.Context, baseURL, path, apiKey string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, baseURL+path, nil)
+	if err != nil {
+		return fmt.Errorf("building request: %w", err)
+	}
+	_, err = d.do(req, apiKey)
+	return err
+}
+
 func (d *httpDoer) send(ctx context.Context, method, baseURL, path, apiKey string, payload any) ([]byte, error) {
 	encoded, err := json.Marshal(payload)
 	if err != nil {

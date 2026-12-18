@@ -5,12 +5,23 @@ import { ResultsGrid } from '../components/ResultsGrid'
 import { TMDBAttribution } from '../components/TMDBAttribution'
 import { useApiGet } from '../hooks/useApiGet'
 
-const SORT_OPTIONS = [
-  { value: 'popularity.desc', label: 'Popularity Descending' },
-  { value: 'popularity.asc', label: 'Popularity Ascending' },
-  { value: 'vote_average.desc', label: 'Rating Descending' },
-  { value: 'vote_average.asc', label: 'Rating Ascending' },
-]
+// Release-date and title sort keys differ between TMDB's /discover/movie and /discover/tv (the
+// latter uses first_air_date/name, not release_date/title) -- #158, confirmed against the live
+// API for both media types before adding these.
+function sortOptions(mediaType: 'movie' | 'tv') {
+  const dateKey = mediaType === 'movie' ? 'primary_release_date' : 'first_air_date'
+  const titleKey = mediaType === 'movie' ? 'title' : 'name'
+  return [
+    { value: 'popularity.desc', label: 'Popularity Descending' },
+    { value: 'popularity.asc', label: 'Popularity Ascending' },
+    { value: `${dateKey}.desc`, label: 'Release Date Descending' },
+    { value: `${dateKey}.asc`, label: 'Release Date Ascending' },
+    { value: 'vote_average.desc', label: 'Rating Descending' },
+    { value: 'vote_average.asc', label: 'Rating Ascending' },
+    { value: `${titleKey}.asc`, label: 'Title (A-Z) Ascending' },
+    { value: `${titleKey}.desc`, label: 'Title (Z-A) Descending' },
+  ]
+}
 
 /** The dedicated full-page grid for /movies and /series (#89) -- matching Seerr's own real
  * "Movies"/"Series" pages (a sort control + a full grid, not a carousel), verified against its
@@ -28,7 +39,8 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   // each only meaningful for one media type.
   const keyword = params.get('keyword')
   const filterName = params.get('companyName') ?? params.get('networkName') ?? params.get('keywordName')
-  const [sortBy, setSortBy] = useState(SORT_OPTIONS[0].value)
+  const options = sortOptions(mediaType)
+  const [sortBy, setSortBy] = useState(options[0].value)
 
   const endpoint = mediaType === 'movie' ? '/discover/movies' : '/discover/tv'
   const query = new URLSearchParams({ sortBy })
@@ -54,7 +66,7 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
       <div className="browse-header">
         <h1>{heading}</h1>
         <select className="text-input" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-          {SORT_OPTIONS.map((opt) => (
+          {options.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>

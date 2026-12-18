@@ -1,0 +1,72 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/freejavtorrent.yml, commit
+# 326c35bd6aa3ed216e7f676069e88fb2dc083205. Originally licensed under GPL-2.0 (ported here under
+# the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition). Upstream's "caps.categories" name-keyed shorthand (five
+# site-category names, each mapping directly to a standard category) became an equivalent
+# categorymappings list; the grab-time download-resolution step ("download.selectors") is out of
+# scope for this batch (see #239) -- "download" here is the details page URL transformed into a
+# direct download link via the same regexp+prepend this site's own search row already uses.
+id: freejavtorrent
+name: Free JAV Torrent
+description: "Free JAV Torrent is a Public tracker for Asian 3X (JAV)"
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://www.freejavtorrent.com/
+
+caps:
+  categorymappings:
+    - {id: "Japanese Movies", cat: XXX, desc: "Japanese Movies"}
+    - {id: "Japanese Movies Packs", cat: XXX/Pack, desc: "Japanese Movies Packs"}
+    - {id: "Chinese Movies", cat: XXX, desc: "Chinese Movies"}
+    - {id: "Japanese Movies SiteRip 1991-2014", cat: XXX/Pack, desc: "Japanese Movies SiteRip 1991-2014"}
+    - {id: "Japanese Movies SiteRip 2015-2024", cat: XXX/Pack, desc: "Japanese Movies SiteRip 2015-2024"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "{{ if .Query.Keywords }}s.php?search={{ .Query.Keywords }}{{ else }}{{ end }}"
+
+  rows:
+    selector: "div.image-wrapper"
+
+  fields:
+    category:
+      selector: "div.catalog a"
+    title:
+      selector: a.overlay
+      filters:
+        - name: re_replace
+          args: ["^.+?\\] ", ""]
+    details:
+      selector: a.overlay
+      attribute: href
+    download:
+      selector: a.overlay
+      attribute: href
+      filters:
+        - name: regexp
+          args: "-(\\d+).html"
+        - name: prepend
+          args: "/dl.php?t="
+    size_get:
+      selector: a.overlay
+      optional: true
+      filters:
+        - name: regexp
+          args: "^\\[(\\d+(?:\\.\\d+)?\\s?[KMGT]B)\\]"
+    size:
+      text: "{{ if .Result.size_get }}{{ .Result.size_get }}{{ else }}5GB{{ end }}"
+    date:
+      text: now
+    seeders:
+      text: "1"
+    leechers:
+      text: "1"

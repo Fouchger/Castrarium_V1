@@ -7,18 +7,21 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Fouchger/Castrarium/internal/api"
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/backup"
 	"github.com/Fouchger/Castrarium/internal/blocklist"
 	"github.com/Fouchger/Castrarium/internal/cache"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/db/migrations"
 	"github.com/Fouchger/Castrarium/internal/discover"
+	"github.com/Fouchger/Castrarium/internal/firstrun"
 	"github.com/Fouchger/Castrarium/internal/issues"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/media"
@@ -28,7 +31,9 @@ import (
 	"github.com/Fouchger/Castrarium/internal/ratings"
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
+	"github.com/Fouchger/Castrarium/internal/watchhistory"
 	"github.com/Fouchger/Castrarium/internal/watchlist"
+	"github.com/Fouchger/Castrarium/internal/watchlistsync"
 	"github.com/Fouchger/Castrarium/internal/webui"
 )
 
@@ -91,8 +96,10 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
 		PlexLogin: auth.PlexLoginConfig{
-			MachineID:          cfg.PlexMachineID,
-			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
+			MachineID: cfg.PlexMachineID,
+			// AutoCreateAccounts here is only the error-path fallback LoginJellyfin's own doc
+			// comment describes -- #152 moved the real, live value to GeneralSettings.NewSSOLogin,
+			// read fresh on every call in internal/api/auth.go/jellyfin.go.
 			DefaultPermissions: cfg.DefaultSSOPermissions,
 		},
 		JellyfinServer: auth.JellyfinServerConfig{
@@ -103,9 +110,9 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 			IsEmby:   cfg.JellyfinIsEmby,
 		},
 		JellyfinLogin: auth.JellyfinLoginConfig{
-			AutoCreateAccounts: cfg.SSOAutoCreateAccounts,
 			DefaultPermissions: cfg.DefaultSSOPermissions,
 		},
+		Settings: generalSettings,
 	}
 
 	tmdbClient := metadata.NewTMDBClient(cfg.TMDBAPIKey)
@@ -142,7 +149,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("GET /discover/tv/upcoming", api.RequireAuth(authService, discoverHandler.UpcomingTV))
 	mux.HandleFunc("GET /discover/genres/movie", api.RequireAuth(authService, discoverHandler.MovieGenres))
 	mux.HandleFunc("GET /discover/genres/tv", api.RequireAuth(authService, discoverHandler.TVGenres))
-	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, discoverHandler.RecentlyAdded))
+	mux.HandleFunc("GET /discover/recently-added", api.RequireAuth(authService, api.RequirePermission(discoverHandler.RecentlyAdded, auth.PermissionRecentView)))
 
 	mediaDetailService := media.NewService(tmdbClient, db.NewMediaRepository(pool), db.NewRequestRepository(pool), generalSettings,
 		media.WithRatings(ratings.NewService(cfg.OMDBAPIKey)),
@@ -190,7 +197,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("DELETE /user/{id}", manageUsers(userHandler.Delete))
 	mux.HandleFunc("POST /user/import-from-plex", manageUsers(userHandler.ImportFromPlex))
 	mux.HandleFunc("POST /user/import-from-jellyfin", manageUsers(userHandler.ImportFromJellyfin))
-	mux.HandleFunc("GET /user/{id}/watchlist", manageUsers(watchlistHandler.GetForUser))
+	mux.HandleFunc("GET /user/{id}/watchlist", api.RequireAuth(authService, api.RequirePermission(watchlistHandler.GetForUser, auth.PermissionManageUsers, auth.PermissionWatchlistView)))
 
 	mediaServers := db.NewMediaServerRepository(pool)
 	mediaServerHandler := &api.MediaServerHandler{Servers: mediaServers}
@@ -220,20 +227,95 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	aboutHandler := &api.AboutHandler{Version: version}
 	mux.HandleFunc("GET /settings/about", manageSettings(aboutHandler.Get))
 
+	statusHandler := &api.StatusHandler{Version: version, Settings: generalSettings}
+	mux.HandleFunc("GET /settings/status", manageSettings(statusHandler.Get))
+
 	metadataProvidersHandler := &api.MetadataProvidersHandler{TMDBConfigured: cfg.TMDBAPIKey != ""}
 	mux.HandleFunc("GET /settings/metadata-providers", manageSettings(metadataProvidersHandler.Get))
+
+	// #201: first-run wizard. Each step's Completed check reuses an existing read path rather
+	// than tracking its own state -- it's always accurate even if the underlying config changed
+	// outside the wizard (e.g. an admin adds a Radarr server from the Services tab directly).
+	//
+	// Deliberately NOT registering a "metadata provider" step, despite that issue's own first
+	// draft asking for one -- checked deploy/docker/install.sh and docker-compose.yml directly:
+	// install.sh's guided setup makes a TMDB key mandatory (a required whiptail prompt, no way
+	// to finish setup without one), and the compose file's own
+	// `${CASTRARIUM_TMDB_API_KEY:?set CASTRARIUM_TMDB_API_KEY in .env}` makes the container
+	// refuse to even start without it. In the one real deployment path this app has, cfg.
+	// TMDBAPIKey is never empty by the time anyone reaches a login screen -- a first-run step
+	// checking it could structurally never show as incomplete, pure dead weight repeating what
+	// install.sh already enforces. Media Server Connection is the one step genuinely left to the
+	// in-app wizard, since neither install.sh nor the compose file configures Radarr/Sonarr at
+	// all.
+	firstRunSteps := firstrun.NewRegistry()
+	firstRunSteps.Register(firstrun.Step{
+		ID:          "media-server",
+		Title:       "Media Server Connection",
+		Description: "Connect at least one Radarr or Sonarr instance so approved requests can actually be fulfilled.",
+		Completed: func(ctx context.Context) (bool, error) {
+			radarrs, err := mediaServers.ListRadarrServers(ctx)
+			if err != nil {
+				return false, err
+			}
+			if len(radarrs) > 0 {
+				return true, nil
+			}
+			sonarrs, err := mediaServers.ListSonarrServers(ctx)
+			if err != nil {
+				return false, err
+			}
+			return len(sonarrs) > 0, nil
+		},
+	})
+	firstRunHandler := &api.FirstRunHandler{Steps: firstRunSteps, Settings: generalSettings}
+	mux.HandleFunc("GET /firstrun/status", api.RequireAuth(authService, firstRunHandler.Status))
+	mux.HandleFunc("POST /firstrun/complete", manageSettings(firstRunHandler.Complete))
 
 	plexSettingsHandler := &api.PlexSettingsHandler{Client: plexServerClient}
 	mux.HandleFunc("GET /settings/plex", manageSettings(plexSettingsHandler.Get))
 
+	tautulliSettings := db.NewTautulliSettingsRepository(pool)
+	tautulliSettingsHandler := &api.TautulliSettingsHandler{Settings: tautulliSettings}
+	mux.HandleFunc("GET /settings/tautulli", manageSettings(tautulliSettingsHandler.Get))
+	mux.HandleFunc("PUT /settings/tautulli", manageSettings(tautulliSettingsHandler.Update))
+	mux.HandleFunc("POST /settings/tautulli/test", manageSettings(tautulliSettingsHandler.Test))
+
 	networkSettingsHandler := &api.NetworkSettingsHandler{HTTPAddr: cfg.HTTPAddr, AppURL: cfg.AppURL}
 	mux.HandleFunc("GET /settings/network", manageSettings(networkSettingsHandler.Get))
 
-	// #133: no job is registered yet -- see its tracking issue for why (no existing periodic
-	// business process to hook into today). Start is still called so this is real, running
-	// infrastructure from boot, not a scheduler that merely exists in memory unstarted.
 	jobScheduler := jobs.NewScheduler(db.NewScheduledJobRepository(pool), logger)
-	jobScheduler.Start()
+
+	// #199: Settings -> Backup's scheduled job -- #133's first real registered job (previously
+	// none existed; see that issue's own tracking note). Default weekly (matches the 7-day
+	// interval confirmed as the Servarr-family default); an admin adjusts cadence via this same
+	// Jobs tab's existing Reschedule action rather than a second, General-tab-only interval
+	// setting -- see migration 0013's own comment for why that'd be two controls for one thing.
+	// Register before Start: the scheduler doesn't support registering after.
+	backupService := &backup.Service{Dir: cfg.BackupDir, DatabaseURL: cfg.DatabaseURL, Version: version}
+	if err := jobScheduler.Register(ctx, jobs.Job{
+		ID:              "config-backup",
+		Name:            "Scheduled Backup",
+		DefaultSchedule: "0 3 * * 0",
+		Run: func(ctx context.Context) error {
+			if _, err := backupService.Create(ctx); err != nil {
+				return fmt.Errorf("scheduled backup: %w", err)
+			}
+			settings, err := generalSettings.GetGeneralSettings(ctx)
+			if err != nil {
+				return fmt.Errorf("loading backup retention setting: %w", err)
+			}
+			cutoff := time.Now().AddDate(0, 0, -settings.BackupRetentionDays)
+			if err := backupService.DeleteOlderThan(cutoff); err != nil {
+				return fmt.Errorf("backup retention cleanup: %w", err)
+			}
+			return nil
+		},
+	}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering backup job: %w", err)
+	}
+
 	jobsSettingsHandler := &api.JobsSettingsHandler{Scheduler: jobScheduler}
 	mux.HandleFunc("GET /settings/jobs", manageSettings(jobsSettingsHandler.List))
 	mux.HandleFunc("POST /settings/jobs/{id}/run", manageSettings(jobsSettingsHandler.Run))
@@ -247,21 +329,55 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("GET /settings/cache", manageSettings(cacheSettingsHandler.Get))
 	mux.HandleFunc("POST /settings/cache/{id}/flush", manageSettings(cacheSettingsHandler.Flush))
 
+	backupHandler := &api.BackupHandler{Backups: backupService, Pool: pool}
+	mux.HandleFunc("GET /settings/backup", manageSettings(backupHandler.List))
+	mux.HandleFunc("POST /settings/backup", manageSettings(backupHandler.Create))
+	mux.HandleFunc("GET /settings/backup/{filename}/download", manageSettings(backupHandler.Download))
+	mux.HandleFunc("DELETE /settings/backup/{filename}", manageSettings(backupHandler.Delete))
+	mux.HandleFunc("POST /settings/backup/{filename}/restore", manageSettings(backupHandler.Restore))
+	mux.HandleFunc("POST /settings/backup/upload", manageSettings(backupHandler.RestoreUpload))
+
 	mediaRepo := db.NewMediaRepository(pool)
+
+	watchHistoryService := watchhistory.NewService(tautulliSettings, plexServerClient, mediaRepo)
+	watchHistoryHandler := &api.WatchHistoryHandler{WatchHistory: watchHistoryService, Auth: authService}
+	mux.HandleFunc("GET /user/{id}/watch-history", api.RequireAuth(authService, watchHistoryHandler.Get))
+
 	requestRepo := db.NewRequestRepository(pool)
-	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, requests.QuotaConfig{
-		MovieLimit: cfg.RequestQuotaMovieLimit, MovieDays: cfg.RequestQuotaMovieDays,
-		TVLimit: cfg.RequestQuotaTVLimit, TVDays: cfg.RequestQuotaTVDays,
-	}, generalSettings, notificationManager)
-	requestHandler := &api.RequestHandler{Requests: requestService}
+	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, generalSettings, notificationManager)
+	requestHandler := &api.RequestHandler{Requests: requestService, Auth: authService}
 	mux.HandleFunc("POST /request", api.RequireAuth(authService, api.RequirePermission(requestHandler.Create, auth.PermissionRequest, auth.PermissionRequestMovie, auth.PermissionRequestTV, auth.PermissionRequest4K, auth.PermissionRequest4KMovie, auth.PermissionRequest4KTV)))
 	mux.HandleFunc("GET /request", api.RequireAuth(authService, requestHandler.List))
+	mux.HandleFunc("GET /user/{id}/quota", api.RequireAuth(authService, requestHandler.Quota))
 	manageRequests := func(next http.HandlerFunc) http.HandlerFunc {
 		return api.RequireAuth(authService, api.RequirePermission(next, auth.PermissionManageRequests))
 	}
 	mux.HandleFunc("PUT /request/{id}/approve", manageRequests(requestHandler.Approve))
 	mux.HandleFunc("PUT /request/{id}/decline", manageRequests(requestHandler.Decline))
 	mux.HandleFunc("DELETE /request/{id}", manageRequests(requestHandler.Delete))
+	mux.HandleFunc("DELETE /request/{id}/service", manageRequests(requestHandler.RemoveFromService))
+
+	watchlistSyncService := watchlistsync.NewService(users, watchlistService, requestService, logger)
+	watchlistSyncHandler := &api.WatchlistSyncHandler{Users: users}
+	mux.HandleFunc("PUT /user/{id}/watchlist-sync", api.RequireAuth(authService, watchlistSyncHandler.Update))
+
+	// #154's watchlist-sync job -- registered (and the scheduler started) only now that
+	// requestService/watchlistService above exist; every other registered job only needed
+	// things built earlier, so this is the first job registration to land after some of its own
+	// dependencies. Register before Start: the scheduler doesn't support registering after.
+	if err := jobScheduler.Register(ctx, jobs.Job{
+		ID:   "watchlist-sync",
+		Name: "Plex Watchlist Sync",
+		// Matches upstream's own default exactly (server/lib/settings/index.ts's
+		// 'plex-watchlist-sync' schedule '0 */3 * * * *' -- robfig/cron/v3's 5-field format has
+		// no seconds field, so the equivalent is every 3 minutes on the minute).
+		DefaultSchedule: "*/3 * * * *",
+		Run:             watchlistSyncService.SyncAll,
+	}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering watchlist-sync job: %w", err)
+	}
+	jobScheduler.Start()
 
 	blocklistService := blocklist.NewService(db.NewBlocklistRepository(pool), mediaRepo)
 	blocklistHandler := &api.BlocklistHandler{Blocklist: blocklistService}

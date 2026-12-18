@@ -28,7 +28,7 @@ func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaReposito
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}
@@ -46,7 +46,7 @@ func newMediaDetailTestDeps(t *testing.T) (*db.UserRepository, *db.MediaReposito
 // ...) while every nested field (cast, crew, genres, seasons) and every other endpoint in this
 // API used camelCase -- unusable from a frontend expecting one consistent casing (#90).
 func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, _ := newAuthTestDeps(t)
 	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
 
 	email := uniqueEmail("detail-json-casing")
@@ -80,7 +80,7 @@ func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
 
 	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings)
 	detailHandler := &api.MediaDetailHandler{Service: mediaSvc}
-	authHandler := &api.AuthHandler{Auth: svc}
+	authHandler := &api.AuthHandler{Auth: svc, Settings: generalSettings}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(svc, detailHandler.Movie))
@@ -167,7 +167,7 @@ func TestMediaDetailHandler_MovieAndTVUseCamelCaseJSON(t *testing.T) {
 // entirely, with no compiler error. Named TMDBStatus/json:"tmdbStatus" specifically to avoid
 // this; this test proves both actually appear, distinctly, in a real decoded response.
 func TestMediaDetailHandler_TMDBStatusCoexistsWithCastrariumStatus(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, _ := newAuthTestDeps(t)
 	_, mediaRepo, reqRepo, generalSettings := newMediaDetailTestDeps(t)
 	ctx := context.Background()
 
@@ -196,7 +196,7 @@ func TestMediaDetailHandler_TMDBStatusCoexistsWithCastrariumStatus(t *testing.T)
 
 	mediaSvc := media.NewService(metadata.NewTMDBClientWithBaseURL(tmdb.URL, "test-key"), mediaRepo, reqRepo, generalSettings)
 	detailHandler := &api.MediaDetailHandler{Service: mediaSvc}
-	authHandler := &api.AuthHandler{Auth: svc}
+	authHandler := &api.AuthHandler{Auth: svc, Settings: generalSettings}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("GET /movie/{id}", api.RequireAuth(svc, detailHandler.Movie))

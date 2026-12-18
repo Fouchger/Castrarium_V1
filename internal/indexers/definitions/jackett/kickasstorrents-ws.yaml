@@ -1,0 +1,91 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/kickasstorrents-ws.yml, commit
+# 326c35bd6aa3ed216e7f676069e88fb2dc083205. Originally licensed under GPL-2.0 (ported here under
+# the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition). The "sort"/"type" settings (no config system in this batch, see
+# #239) use their published upstream defaults ("time_add"->"created", "desc") as literal values.
+# Confirmed needing FlareSolverr/ByParr (#238) for Cloudflare bypass, same as upstream's own
+# "info_flaresolverr" setting already flags.
+# cloudflareBypass: true added (#238): this site puts every request behind a Cloudflare
+# JS challenge Jackett itself flags advisory-only via "info_flaresolverr" -- promoted here into a
+# real structural flag this engine enforces (internal/indexers/challengesolver).
+id: kickasstorrents-ws
+name: kickasstorrents.ws
+description: "kickasstorrents.ws is a Public KickAssTorrent clone for MOVIES / TV / GENERAL"
+language: en-US
+type: public
+cloudflareBypass: true
+encoding: UTF-8
+links:
+  - https://kickass.ws/
+  - https://kickasstorrents.bz/
+  - https://kkickass.com/
+  - https://kkat.net/
+  - https://kick4ss.com/
+  - https://kickasst.net/
+  - https://kickasstorrents.id/
+  - https://thekat.cc/
+  - https://kattracker.com/
+
+caps:
+  categorymappings:
+    - {id: "applications", cat: PC, desc: "Apps"}
+    - {id: "books", cat: Books, desc: "Books"}
+    - {id: "games", cat: Console, desc: "Games"}
+    - {id: "movies", cat: Movies, desc: "Movies"}
+    - {id: "music", cat: Audio, desc: "Music"}
+    - {id: "other", cat: Other, desc: "Other"}
+    - {id: "tv", cat: TV, desc: "TV"}
+    - {id: "xxx", cat: XXX, desc: "XXX"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "{{ if .Query.Keywords }}usearch/{{ .Query.Keywords }}/{{ else }}new/{{ end }}?field=time_add&sorder=desc"
+
+  rows:
+    selector: "table.data tr[id]:has(a[data-download])"
+
+  fields:
+    category_optional:
+      selector: "span[id^=\"cat_\"] > strong > a"
+      attribute: href
+      optional: true
+      filters:
+        - name: tolower
+        - name: trim
+          args: "/"
+    category:
+      text: "{{ if .Result.category_optional }}{{ .Result.category_optional }}{{ else }}other{{ end }}"
+    title:
+      selector: "a[class=\"cellMainLink\"]"
+    details:
+      selector: "a[class=\"cellMainLink\"]"
+      attribute: href
+    download:
+      selector: "td:nth-child(1) > div > a[data-download]"
+      attribute: href
+      filters:
+        - name: querystring
+          args: url
+    size:
+      selector: "td:nth-child(2)"
+    date:
+      selector: "td:nth-child(3)"
+      filters:
+        - name: timeago
+    seeders:
+      selector: "td:nth-child(4)"
+      filters:
+        - name: replace
+          args: ["N/A", "0"]
+    leechers:
+      selector: "td:nth-child(5)"
+      filters:
+        - name: replace
+          args: ["N/A", "0"]

@@ -30,9 +30,24 @@ func (h *AuthHandler) LoginJellyfin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// #152: NewSSOLogin (GeneralSettings) replaces the CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS env
+	// var and governs auto-create for Jellyfin the same as Plex -- read fresh here, not baked
+	// into h.JellyfinLogin at startup, so an admin's change takes effect without a restart.
+	// Jellyfin sign-in itself has no on/off gate of its own -- see #152's own issue body, which
+	// scopes the Login Methods toggles to local/Plex only.
+	// A settings-fetch failure here falls back to the startup-time config value rather than
+	// failing the whole login attempt -- unlike Login/LoginPlex's gate checks, this isn't a
+	// security-relevant on/off switch, just which of two already-safe outcomes (create or
+	// don't) applies, so it's not worth a new failure mode for the rare case GetGeneralSettings
+	// itself errors.
+	jellyfinLogin := h.JellyfinLogin
+	if settings, err := h.Settings.GetGeneralSettings(r.Context()); err == nil {
+		jellyfinLogin.AutoCreateAccounts = settings.NewSSOLogin
+	}
+
 	user, sessionID, err := h.Auth.LoginWithJellyfin(
 		r.Context(), req.Username, req.Password, req.Email, req.LocalPassword, clientIP(r),
-		h.JellyfinServer, h.JellyfinLogin,
+		h.JellyfinServer, jellyfinLogin,
 	)
 	writeJellyfinLoginResult(w, r, user, sessionID, err)
 }

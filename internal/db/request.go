@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -128,15 +129,80 @@ func (r *RequestRepository) ListMediaRequestsByUserID(ctx context.Context, userI
 	return queryMediaRequests(ctx, r.pool, stmt, userID)
 }
 
-// ListAllMediaRequests lists every request in the system, most recent first -- the admin
-// approve/decline queue (#91). The caller (the HTTP/service layer) is responsible for checking
-// the requester actually holds ManageRequests/RequestView before calling this; it isn't
-// re-checked here.
-func (r *RequestRepository) ListAllMediaRequests(ctx context.Context) ([]*MediaRequest, error) {
-	stmt := `SELECT ` + mediaRequestColumns + ` FROM media_requests ORDER BY id DESC`
-	rows, err := r.pool.Query(ctx, stmt)
+// ListMediaRequestsOptions filters/sorts/paginates ListMediaRequests -- #161 (media type/status
+// filters), #162 (sort), #163 (pagination).
+type ListMediaRequestsOptions struct {
+	// RequestedByID, when non-nil, restricts results to one user's own requests -- the
+	// HTTP/service layer sets this for a requester who lacks ManageRequests/RequestView; nil
+	// means every request in the system (the admin approve/decline queue, #91).
+	RequestedByID *int64
+	MediaType     *MediaType
+	Status        *MediaRequestStatus
+	// SortBy is "updatedAt" or anything else (including empty), which means "createdAt".
+	SortBy     string
+	Descending bool
+	// Take <= 0 means no limit (every matching row).
+	Take int
+	Skip int
+}
+
+// ListMediaRequests lists requests matching opts, most recent first by default, alongside the
+// total count of matching rows (before Take/Skip) for pagination. The caller (the HTTP/service
+// layer) is responsible for checking the requester actually holds ManageRequests/RequestView
+// before passing a nil RequestedByID; it isn't re-checked here.
+func (r *RequestRepository) ListMediaRequests(ctx context.Context, opts ListMediaRequestsOptions) ([]*MediaRequest, int, error) {
+	var (
+		where []string
+		args  []any
+	)
+	addArg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if opts.RequestedByID != nil {
+		where = append(where, "requested_by_id = "+addArg(*opts.RequestedByID))
+	}
+	if opts.MediaType != nil {
+		where = append(where, "media_type = "+addArg(*opts.MediaType))
+	}
+	if opts.Status != nil {
+		where = append(where, "status = "+addArg(*opts.Status))
+	}
+	whereClause := ""
+	if len(where) > 0 {
+		whereClause = " WHERE " + strings.Join(where, " AND ")
+	}
+
+	var total int
+	countStmt := `SELECT count(*) FROM media_requests` + whereClause
+	if err := r.pool.QueryRow(ctx, countStmt, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("counting media requests: %w", err)
+	}
+
+	// sortColumn/direction are never user input directly interpolated -- SortBy/Descending are
+	// matched against a fixed whitelist first, same pattern as internal/api/logs_settings.go's
+	// levelsForFilter. Postgres has no way to bind a column/direction name as a query parameter.
+	sortColumn := "created_at"
+	if opts.SortBy == "updatedAt" {
+		sortColumn = "updated_at"
+	}
+	direction := "ASC"
+	if opts.Descending {
+		direction = "DESC"
+	}
+
+	stmt := `SELECT ` + mediaRequestColumns + ` FROM media_requests` + whereClause +
+		fmt.Sprintf(" ORDER BY %s %s, id %s", sortColumn, direction, direction)
+	if opts.Take > 0 {
+		stmt += " LIMIT " + addArg(opts.Take)
+	}
+	if opts.Skip > 0 {
+		stmt += " OFFSET " + addArg(opts.Skip)
+	}
+
+	rows, err := r.pool.Query(ctx, stmt, args...)
 	if err != nil {
-		return nil, fmt.Errorf("querying media requests: %w", err)
+		return nil, 0, fmt.Errorf("querying media requests: %w", err)
 	}
 	defer rows.Close()
 
@@ -144,14 +210,14 @@ func (r *RequestRepository) ListAllMediaRequests(ctx context.Context) ([]*MediaR
 	for rows.Next() {
 		req, err := scanMediaRequest(rows)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		reqs = append(reqs, req)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("reading media requests: %w", err)
+		return nil, 0, fmt.Errorf("reading media requests: %w", err)
 	}
-	return reqs, nil
+	return reqs, total, nil
 }
 
 // CountRecentRequestsByUser counts userID's requests of mediaType created at or after since,

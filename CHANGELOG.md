@@ -5,6 +5,70 @@ All notable changes to Castrarium are documented here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once tagged, per
 [`docs/release-and-branch-strategy.md`](docs/release-and-branch-strategy.md).
 
+## [0.1.7] - 2026-12-18
+
+Auto-requesting from your Plex watchlist, a Tautulli-backed "Recently Watched" row, full admin
+backup/restore, and a broad pass of Users/Requests/Discover/Blocklist refinements, plus the first
+foundational pieces of the Indexers (Prowlarr-equivalent) subsystem.
+
+### Added
+
+- **Auto-Request via Plex Watchlist (#154)**: per-user "sync my watchlist" toggles (Settings ->
+  Profile) that auto-request a movie/season the instant it's added to Plex, via a new background
+  job running every 3 minutes. A user's own declined auto-request for a title is never
+  re-auto-requested.
+- **Recently Watched via Tautulli (#170)**: a new "Recently Watched" row on the profile page,
+  backed by a new Settings -> Plex -> Tautulli section. Requires both a configured Tautulli
+  instance and a configured Plex server connection; otherwise the row simply doesn't appear.
+- **Full PostgreSQL backup/restore (#223)**: Settings -> Backup — Backup Now, a list with
+  download/restore/delete, and a "Restore from File..." disaster-recovery upload path. A full
+  `pg_dump`, not a config-only export.
+- **Application-wide first-run setup wizard (#227)**.
+- **Changelog + update-available check (#214)**: Settings -> About now shows this changelog and
+  whether a newer release exists.
+- **Login Methods toggles + global request quota settings (#152, #153)**.
+- **Gotify / ntfy.sh notification agents, plus indexer-domain trigger events (#231, #233)**.
+- **Per-user quota display with a progress ring (#169)** on the Profile and admin User Detail
+  pages.
+- **Users list**: search/sort/pagination and bulk-select/bulk-edit (#166, #167), a sortable table
+  replacing the old stacked rows (#204), all ~23 already-defined permission bits now surfaced in
+  both Users settings and the per-user edit form (#205), and an "Owner" role label with Delete
+  hidden for user id 1 (#206).
+- **Requests page**: media-type/status filters, sort, and pagination (#217); quality-profile
+  display and a Remove from Radarr/Sonarr action (#220).
+- **Discover/Browse**: Release Date and Title sort options (#202), a hover Request button on
+  poster cards (#183), and real posters on watchlist items via a per-item TMDB lookup (#203).
+- **Blocklist**: poster and "blocked by" attribution on entries (#211).
+- **Issue detail page**: a backdrop hero + Last Updated fact (#208), and a Play on Plex deep link
+  (#209).
+- `PermissionRecentView`/`PermissionWatchlistView` permission gates (#151).
+- Every version tag now automatically becomes a real GitHub Release (#216); new issues are now
+  auto-added to the project board.
+
+### Fixed
+
+- A Discover/Profile crash (#224).
+- Blocklist/Search's dev-proxy regex didn't match a real search request (#213).
+- A dev/test Postgres collision where every integration-test run was silently truncating the live
+  dev backend's own database — test fixtures now use a dedicated `castrarium_test` database.
+
+### In progress (not yet user-facing)
+
+- **Indexers (Prowlarr-equivalent, epic #7)**: a Castrarium-native indexer-definition engine with
+  filter chains and ordered, cross-referencing fields, a FlareSolverr/ByParr Cloudflare-challenge
+  solver client, the first batch of Jackett-derived indexer-definition translations (#239), and a
+  nav/layout route shell (#228) have all landed, but there is no working indexer list or search UI
+  yet — tracked under #7 and its remaining open sub-issues.
+
+### Internal
+
+- `AGENTS.md`: added the "Reference fidelity verification" policy (#254); reserved the `autobrr`
+  domain and documented the optional-worker-binary exception (#241, #244, #245); required a
+  separate git worktree per piece of work (#218); recorded the Jackett indexer-definitions license
+  review (#184, #230, #234, #235).
+- Fixed pre-existing `oxlint` warnings and bumped deprecated Node-20 GitHub Actions to their
+  Node-24-compatible minimums (#249).
+
 ## [0.1.6] - 2026-12-17
 
 A systematic, read-only page-by-page audit against a real Seerr instance (#121) found Castrarium's
