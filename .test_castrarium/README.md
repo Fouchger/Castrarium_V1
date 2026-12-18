@@ -18,10 +18,27 @@ Redis, all distinct from production's 6949/8090 defaults) specifically so it can
 same time** as production or the dev-only Postgres/Redis stack without touching either. Never
 rename this project to start with `castrarium-dev`.
 
-Everything this stack owns -- `appdata/`, `downloads/`, the real `.env` -- lives under this
-directory, not under the repo's top-level `appdata/` (which belongs to
-`docker-compose.dev.yml`/production). Only this file, `docker-compose.yml` and `.env.example`
-are committed; `appdata/`, `downloads/` and `.env` are gitignored.
+The real `.env` lives under this directory and is gitignored (only this file,
+`docker-compose.yml` and `.env.example` are committed). **Service data is not a bind mount**
+here, unlike production's `appdata/` -- this repo checkout sits on a Windows-mounted (DrvFs)
+drive under WSL2, and Postgres/qBittorrent/Gluetun all `chown`/`chmod` their own data directory
+on startup, which DrvFs does not support (confirmed: Postgres's `initdb` fails outright with
+"Operation not permitted" against a DrvFs bind mount). Every service's data is a named Docker
+volume instead -- `castrarium-test_postgres-data`, `_redis-data`, `_gluetun-data`,
+`_qbittorrent-config`, `_downloads-data`, `_backup-data` -- which live inside the WSL2 VM's own
+filesystem and have no such restriction.
+
+### Inspecting a service's data from the host
+
+```bash
+docker volume ls | grep castrarium-test     # list this stack's volumes
+docker run --rm -v castrarium-test_postgres-data:/d -w /d alpine ls -la
+```
+
+If you'd rather browse downloaded files directly (e.g. from Windows Explorer via `\\wsl$`), set
+`DOWNLOADS_PATH` in `.env` to an absolute path inside the WSL filesystem itself (e.g.
+`/home/<you>/castrarium-test-downloads`, not anything under `/mnt/c` or `/mnt/d`) and qBittorrent
+will bind-mount that instead of using the `downloads-data` named volume.
 
 ## Running it (from WSL, where this machine's Docker runtime actually lives)
 
@@ -50,8 +67,6 @@ The other services (Postgres/Redis/Gluetun/qBittorrent) don't need rebuilding --
 ## Tearing down / resetting
 
 ```bash
-docker compose down            # stop containers, keep appdata/
-docker compose down -v         # also drop anonymous volumes (appdata/ itself is a bind mount and
-                                # is untouched either way -- rm -rf appdata/<service> to actually
-                                # wipe a service's data)
+docker compose down            # stop containers, keep the named volumes (and their data)
+docker compose down -v         # also delete this stack's named volumes -- full reset
 ```
