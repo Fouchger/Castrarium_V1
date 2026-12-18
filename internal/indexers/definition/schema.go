@@ -47,14 +47,19 @@ type Caps struct {
 	Modes            map[string][]string `yaml:"modes"`
 }
 
-// CategoryMapping maps one of the site's own category IDs onto one or more standard
-// Torznab/Newznab category IDs (an open protocol vocabulary, not copyrightable -- see
-// internal/indexers/category).
+// CategoryMapping maps one of the site's own category IDs onto a standard Torznab/Newznab
+// category, named the same way Jackett's own definitions spell it (e.g. "Movies/HD") -- an open,
+// published convention (see internal/indexers/category), not copyrightable, so there is nothing
+// to port by reusing these names. CatName is resolved to the numeric TorznabCatID at Load time
+// (see load.go) via category.IDByName; an unresolvable name fails to load rather than silently
+// mapping to nothing.
 type CategoryMapping struct {
 	SiteCategoryID string `yaml:"id"`
-	TorznabCatID   int    `yaml:"cat"`
+	CatName        string `yaml:"cat"`
 	Description    string `yaml:"desc"`
 	Default        bool   `yaml:"default,omitempty"`
+
+	TorznabCatID int `yaml:"-"`
 }
 
 // Login describes an optional login step, run once per Client and reused across searches via the
@@ -86,14 +91,19 @@ type Search struct {
 	Paths  []SearchPath `yaml:"paths"`
 	Rows   RowSelector  `yaml:"rows"`
 	Fields FieldList    `yaml:"fields"`
+	// KeywordsFilters transforms Query.Keywords once, before it's used in any path/input
+	// template -- e.g. a site whose search is broken by certain characters strips them here,
+	// rather than in every individual input template that happens to use the keywords.
+	KeywordsFilters []Filter `yaml:"keywordsfilters,omitempty"`
 }
 
 // SearchPath is one request Castrarium issues per search (most definitions have exactly one;
 // a handful of upstream sites split by category group into more than one path).
 type SearchPath struct {
-	Path   string            `yaml:"path"`
-	Method string            `yaml:"method"` // "get" or "post"; defaults to "get"
-	Inputs map[string]string `yaml:"inputs"` // query/form field name -> Go template source
+	Path    string            `yaml:"path"`
+	Method  string            `yaml:"method"`            // "get" or "post"; defaults to "get"
+	Inputs  map[string]string `yaml:"inputs"`            // query/form field name -> Go template source
+	Headers map[string]string `yaml:"headers,omitempty"` // extra request header -> Go template source
 }
 
 // RowSelector finds each individual result's container element in the response HTML. Filters
@@ -103,6 +113,9 @@ type SearchPath struct {
 type RowSelector struct {
 	Selector string   `yaml:"selector"`
 	Filters  []Filter `yaml:"filters,omitempty"`
+	// After skips the first N elements the selector matches -- for a page whose row selector
+	// also matches a leading header/non-result element there's no clean CSS way to exclude.
+	After int `yaml:"after,omitempty"`
 }
 
 // FieldList is Search.Fields: a YAML mapping, but one whose declaration order must survive
@@ -138,12 +151,17 @@ func (fl FieldList) Get(name string) (Field, bool) {
 // directly. Filters then runs as an ordered chain over whichever raw value resulted (see
 // filter.go for the supported filter names).
 type Field struct {
-	Selector  string   `yaml:"selector,omitempty"`
-	Attribute string   `yaml:"attribute,omitempty"`
-	Text      string   `yaml:"text,omitempty"`
-	Filters   []Filter `yaml:"filters,omitempty"`
-	Default   string   `yaml:"default,omitempty"`
-	Optional  bool     `yaml:"optional,omitempty"`
+	Selector  string `yaml:"selector,omitempty"`
+	Attribute string `yaml:"attribute,omitempty"`
+	// Remove is a selector (relative to Selector's match) whose matching elements are stripped
+	// before reading the remaining text content -- e.g. a badge/span inside a title link whose
+	// own text shouldn't be part of the extracted title. Only meaningful when Attribute is empty;
+	// an attribute's value has no child elements to strip.
+	Remove   string   `yaml:"remove,omitempty"`
+	Text     string   `yaml:"text,omitempty"`
+	Filters  []Filter `yaml:"filters,omitempty"`
+	Default  string   `yaml:"default,omitempty"`
+	Optional bool     `yaml:"optional,omitempty"`
 }
 
 // Selector is a bare CSS selector match, used for Login.Error.

@@ -35,13 +35,26 @@ func applyFilter(value string, f Filter, ctx templateContext) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("compiling pattern %q: %w", f.Args[0], err)
 		}
-		return re.ReplaceAllString(value, f.Args[1]), nil
+		// The replacement can itself be a Go template (e.g. an "{{ if .Config.x }}...{{ end }}"
+		// conditional around a literal $1 capture-group reference) -- render it first. Go's
+		// template syntax ("{{ ... }}") and regexp.ReplaceAllString's own "$1"-style capture
+		// references don't overlap, so rendering the template first leaves any $N references
+		// intact for ReplaceAllString to then substitute.
+		replacement, err := renderTemplate(f.Args[1], ctx)
+		if err != nil {
+			return "", fmt.Errorf("rendering replacement: %w", err)
+		}
+		return re.ReplaceAllString(value, replacement), nil
 
 	case "replace":
 		if len(f.Args) != 2 {
 			return "", fmt.Errorf("needs 2 args (old, new), got %d", len(f.Args))
 		}
-		return strings.ReplaceAll(value, f.Args[0], f.Args[1]), nil
+		replacement, err := renderTemplate(f.Args[1], ctx)
+		if err != nil {
+			return "", fmt.Errorf("rendering replacement: %w", err)
+		}
+		return strings.ReplaceAll(value, f.Args[0], replacement), nil
 
 	case "regexp":
 		if len(f.Args) != 1 {
@@ -61,7 +74,10 @@ func applyFilter(value string, f Filter, ctx templateContext) (string, error) {
 		return m[0], nil
 
 	case "trim":
-		return strings.TrimSpace(value), nil
+		if len(f.Args) == 0 {
+			return strings.TrimSpace(value), nil
+		}
+		return strings.Trim(value, f.Args[0]), nil
 
 	case "tolower":
 		return strings.ToLower(value), nil
@@ -95,6 +111,11 @@ func applyFilter(value string, f Filter, ctx templateContext) (string, error) {
 			return "", fmt.Errorf("index %q is not an integer: %w", f.Args[1], err)
 		}
 		parts := strings.Split(value, f.Args[0])
+		// A negative index counts from the end (-1 is the last part), the same convention
+		// Python/Jackett's own split filter uses.
+		if idx < 0 {
+			idx += len(parts)
+		}
 		if idx < 0 || idx >= len(parts) {
 			return "", fmt.Errorf("index %d out of range (%d parts after splitting on %q)", idx, len(parts), f.Args[0])
 		}
@@ -156,9 +177,22 @@ var invalidFilenameChars = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
 // layout by dotNetToGoLayout) and reformats it as RFC3339, so parseDate (parse.go) can always
 // re-parse the result later regardless of which original layout produced it. An unparseable value
 // passes through unchanged, same fail-soft behavior as every other best-effort filter here.
+// No leading \b: "am"/"pm" is almost always immediately preceded by a digit ("6:25am"), and \b
+// never matches between two word characters (a digit and a letter both count as one) -- found via
+// a real failing test, not assumed.
+var amPmPattern = regexp.MustCompile(`(?i)(am|pm)\b`)
+
 func applyDateParse(value, dotNetLayout string) string {
 	goLayout := dotNetToGoLayout(dotNetLayout)
-	t, err := time.Parse(goLayout, strings.TrimSpace(value))
+	trimmed := strings.TrimSpace(value)
+	if strings.Contains(goLayout, "PM") {
+		// Go's "PM" reference token only matches literal uppercase "AM"/"PM" -- many real sites
+		// write lowercase "am"/"pm" (and the "tt" .NET token this layout came from doesn't imply
+		// a case either way), so normalize before parsing rather than fail on a value this really
+		// should be able to parse.
+		trimmed = amPmPattern.ReplaceAllStringFunc(trimmed, strings.ToUpper)
+	}
+	t, err := time.Parse(goLayout, trimmed)
 	if err != nil {
 		return value
 	}
@@ -182,6 +216,8 @@ var dotNetTokens = []struct{ token, goLayout string }{
 	{"mm", "04"},
 	{"ss", "05"},
 	{"tt", "PM"},
+	{"zzz", "-07:00"},
+	{"zz", "-07"},
 }
 
 // dotNetToGoLayout does a best-effort, token-by-token translation of a .NET/Jackett-style date

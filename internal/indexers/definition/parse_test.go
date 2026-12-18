@@ -44,6 +44,21 @@ func TestParseDate(t *testing.T) {
 	if !parseDate("not a date").IsZero() {
 		t.Error("parseDate on garbage: want zero time")
 	}
+
+	if got := parseDate("2024-01-15T10:30:00Z"); !got.Equal(time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)) {
+		t.Errorf("parseDate(RFC3339) = %v, want 2024-01-15T10:30:00Z", got)
+	}
+
+	if got := parseDate("1705315800"); got.Unix() != 1705315800 {
+		t.Errorf("parseDate(unix seconds) = %v, want unix time 1705315800", got)
+	}
+	if got := parseDate("1705315800000"); got.UnixMilli() != 1705315800000 {
+		t.Errorf("parseDate(unix millis) = %v, want unix millis 1705315800000", got)
+	}
+
+	if got := parseDate("now"); time.Since(got) > time.Minute {
+		t.Errorf("parseDate(\"now\") = %v, not close to actual now", got)
+	}
 }
 
 func TestMapCategory(t *testing.T) {

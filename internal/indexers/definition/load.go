@@ -5,6 +5,8 @@ import (
 	"io"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Fouchger/Castrarium/internal/indexers/category"
 )
 
 // Load parses a single definition from r. It validates just enough to fail fast on a malformed
@@ -22,11 +24,30 @@ func Load(r io.Reader) (*Definition, error) {
 		return nil, fmt.Errorf("parsing definition YAML: %w", err)
 	}
 
+	if err := def.resolveCategories(); err != nil {
+		return nil, fmt.Errorf("resolving categories: %w", err)
+	}
+
 	if err := def.validate(); err != nil {
 		return nil, fmt.Errorf("invalid definition: %w", err)
 	}
 
 	return &def, nil
+}
+
+// resolveCategories looks up each category mapping's CatName against the standard Torznab
+// category table, failing loudly on a name the table doesn't recognize -- that's a real mistake
+// in the definition (a typo, or a name that isn't part of the standard), not something to paper
+// over by mapping to nothing.
+func (d *Definition) resolveCategories() error {
+	for i, m := range d.Caps.CategoryMappings {
+		id, ok := category.IDByName(m.CatName)
+		if !ok {
+			return fmt.Errorf("category mapping %d: %q is not a recognized standard category name", i, m.CatName)
+		}
+		d.Caps.CategoryMappings[i].TorznabCatID = id
+	}
+	return nil
 }
 
 func (d *Definition) validate() error {
