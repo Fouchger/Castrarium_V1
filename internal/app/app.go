@@ -31,6 +31,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/ratings"
 	"github.com/Fouchger/Castrarium/internal/requests"
 	"github.com/Fouchger/Castrarium/internal/server"
+	"github.com/Fouchger/Castrarium/internal/watchhistory"
 	"github.com/Fouchger/Castrarium/internal/watchlist"
 	"github.com/Fouchger/Castrarium/internal/watchlistsync"
 	"github.com/Fouchger/Castrarium/internal/webui"
@@ -274,6 +275,12 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	plexSettingsHandler := &api.PlexSettingsHandler{Client: plexServerClient}
 	mux.HandleFunc("GET /settings/plex", manageSettings(plexSettingsHandler.Get))
 
+	tautulliSettings := db.NewTautulliSettingsRepository(pool)
+	tautulliSettingsHandler := &api.TautulliSettingsHandler{Settings: tautulliSettings}
+	mux.HandleFunc("GET /settings/tautulli", manageSettings(tautulliSettingsHandler.Get))
+	mux.HandleFunc("PUT /settings/tautulli", manageSettings(tautulliSettingsHandler.Update))
+	mux.HandleFunc("POST /settings/tautulli/test", manageSettings(tautulliSettingsHandler.Test))
+
 	networkSettingsHandler := &api.NetworkSettingsHandler{HTTPAddr: cfg.HTTPAddr, AppURL: cfg.AppURL}
 	mux.HandleFunc("GET /settings/network", manageSettings(networkSettingsHandler.Get))
 
@@ -331,6 +338,11 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("POST /settings/backup/upload", manageSettings(backupHandler.RestoreUpload))
 
 	mediaRepo := db.NewMediaRepository(pool)
+
+	watchHistoryService := watchhistory.NewService(tautulliSettings, plexServerClient, mediaRepo)
+	watchHistoryHandler := &api.WatchHistoryHandler{WatchHistory: watchHistoryService, Auth: authService}
+	mux.HandleFunc("GET /user/{id}/watch-history", api.RequireAuth(authService, watchHistoryHandler.Get))
+
 	requestRepo := db.NewRequestRepository(pool)
 	requestService := requests.NewService(mediaRepo, requestRepo, users, mediaServers, tmdbClient, generalSettings, notificationManager)
 	requestHandler := &api.RequestHandler{Requests: requestService, Auth: authService}
