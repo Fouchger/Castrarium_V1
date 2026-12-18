@@ -78,6 +78,26 @@ func TestRadarrClient_GetRootFolders(t *testing.T) {
 	}
 }
 
+func TestRadarrClient_GetTags(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v3/tag" {
+			t.Errorf("path = %q, want /api/v3/tag", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":5,"label":"4k"}]`))
+	}))
+	defer srv.Close()
+
+	client := NewRadarrClient(srv.URL, "test-api-key")
+	tags, err := client.GetTags(context.Background())
+	if err != nil {
+		t.Fatalf("GetTags() returned error: %v", err)
+	}
+	if len(tags) != 1 || tags[0].Label != "4k" {
+		t.Errorf("GetTags() = %+v", tags)
+	}
+}
+
 func TestRadarrClient_GetMovieByTMDBID(t *testing.T) {
 	var gotTerm string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -476,6 +476,50 @@ export interface SonarrServer {
   tags?: number[]
 }
 
+// #266: internal/mediaservers.RadarrQualityProfile/RadarrRootFolder/RadarrTag, returned by a
+// successful POST /settings/radarr/test to populate the add-server form's dropdowns.
+export interface RadarrQualityProfile {
+  id: number
+  name: string
+}
+export interface RadarrRootFolder {
+  id: number
+  path: string
+}
+export interface RadarrTag {
+  id: number
+  label: string
+}
+export interface RadarrTestResult extends TestResult {
+  profiles?: RadarrQualityProfile[]
+  rootFolders?: RadarrRootFolder[]
+  tags?: RadarrTag[]
+}
+
+// #266: internal/mediaservers' Sonarr equivalents of the above, plus language profiles.
+export interface SonarrQualityProfile {
+  id: number
+  name: string
+}
+export interface SonarrLanguageProfile {
+  id: number
+  name: string
+}
+export interface SonarrRootFolder {
+  id: number
+  path: string
+}
+export interface SonarrTag {
+  id: number
+  label: string
+}
+export interface SonarrTestResult extends TestResult {
+  profiles?: SonarrQualityProfile[]
+  languageProfiles?: SonarrLanguageProfile[]
+  rootFolders?: SonarrRootFolder[]
+  tags?: SonarrTag[]
+}
+
 // internal/db.NotificationAgentType -- matches #50/#231's actually-built agents, not Seerr's
 // (Discord/Slack/Telegram/Webhook) or Prowlarr's (plus Gotify/ntfy) own larger provider lists --
 // the remainder (Pushover, Pushbullet, Apprise, etc.) is tracked separately, #232.
