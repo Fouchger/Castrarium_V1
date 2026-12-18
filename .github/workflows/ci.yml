@@ -196,17 +196,17 @@ jobs:
           format: spdx-json
           output-file: castrarium-sbom.spdx.json
 
-      # Gated behind the GHCR_PUBLISH_ENABLED repository variable (unset/false by default) --
-      # pushing to ghcr.io/fouchger/castrarium currently fails with "denied:
+      # Gated behind the GHCR_PUBLISH_ENABLED repository variable. Was unset/false for a while
+      # because pushing to ghcr.io/fouchger/castrarium failed with "denied:
       # permission_denied: read_package" regardless of this workflow's own permissions or the
-      # repository's default workflow-permission setting (both already tried; see PRs #65/#66).
-      # That error shape (denied *reading* a package that shouldn't exist yet) points at the
-      # package itself needing a one-time manual fix in GitHub's own package settings (e.g.
-      # https://github.com/users/fouchger/packages/container/castrarium/settings --
-      # "Manage Actions access", or deleting any already-created-but-unlinked package so a fresh
-      # push creates it correctly linked to this repository) -- not something fixable from
-      # within the workflow. Once that's done, set the repository variable to "true"
-      # (Settings > Secrets and variables > Actions > Variables) to turn this back on.
+      # repository's default workflow-permission setting (both tried; see PRs #65/#66) -- that
+      # error shape (denied *reading* a package that shouldn't exist yet) pointed at the package
+      # itself needing a one-time manual fix in GitHub's own package settings (Manage Actions
+      # access, or deleting an already-created-but-unlinked package so a fresh push creates it
+      # correctly linked to this repository). That one-time fix has been done and the variable
+      # set to "true" (confirmed: v0.1.7's tag build pushed :0.1.7/:latest successfully, and dev
+      # pushes :dev on every merge) -- left here as context in case it ever needs re-diagnosing,
+      # not because it's still broken.
       - name: push
         if: github.event_name == 'push' && vars.GHCR_PUBLISH_ENABLED == 'true'
         uses: docker/build-push-action@v7
