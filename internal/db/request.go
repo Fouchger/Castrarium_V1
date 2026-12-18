@@ -91,6 +91,16 @@ const mediaRequestColumns = `id, media_id, requested_by_id, modified_by_id, medi
 	          server_id, profile_id, root_folder, language_profile_id, tags,
 	          is_auto_request, ignore_quota, created_at, updated_at`
 
+// CountMediaRequests returns the total number of MediaRequest rows -- #270's About tab stat,
+// matching Seerr's own totalRequests.
+func (r *RequestRepository) CountMediaRequests(ctx context.Context) (int, error) {
+	var count int
+	if err := r.pool.QueryRow(ctx, `SELECT COUNT(*) FROM media_requests`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("counting media requests: %w", err)
+	}
+	return count, nil
+}
+
 // CreateMediaRequest inserts req (ID/CreatedAt/UpdatedAt are ignored on input and populated from
 // the inserted row) and returns the stored row.
 func (r *RequestRepository) CreateMediaRequest(ctx context.Context, req MediaRequest) (*MediaRequest, error) {

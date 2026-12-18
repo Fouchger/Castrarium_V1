@@ -229,7 +229,7 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("PUT /settings/notifications/{type}", manageSettings(notificationAgentHandler.Update))
 	mux.HandleFunc("POST /settings/notifications/{type}/test", manageSettings(notificationAgentHandler.Test))
 
-	aboutHandler := &api.AboutHandler{Version: version}
+	aboutHandler := &api.AboutHandler{Version: version, Media: db.NewMediaRepository(pool), Reqs: db.NewRequestRepository(pool)}
 	mux.HandleFunc("GET /settings/about", manageSettings(aboutHandler.Get))
 
 	statusHandler := &api.StatusHandler{Version: version, Settings: generalSettings}
