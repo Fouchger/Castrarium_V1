@@ -40,6 +40,13 @@ type SonarrRootFolder struct {
 	Path string `json:"path"`
 }
 
+// SonarrTag is one tag configured on a Sonarr instance -- see RadarrTag's own doc comment (#266,
+// server/api/servarr/base.ts's getTags, shared by Radarr and Sonarr).
+type SonarrTag struct {
+	ID    int64  `json:"id"`
+	Label string `json:"label"`
+}
+
 // SonarrSeason is one season's monitoring state within a SonarrSeries.
 type SonarrSeason struct {
 	SeasonNumber int  `json:"seasonNumber"`
@@ -135,6 +142,19 @@ func (c *SonarrClient) GetRootFolders(ctx context.Context) ([]SonarrRootFolder, 
 		return nil, fmt.Errorf("decoding sonarr root folders: %w", err)
 	}
 	return folders, nil
+}
+
+// GetTags lists the instance's configured tags (#266). GET /api/v3/tag.
+func (c *SonarrClient) GetTags(ctx context.Context) ([]SonarrTag, error) {
+	body, err := c.httpClient.get(ctx, c.baseURL, "/api/v3/tag", c.apiKey)
+	if err != nil {
+		return nil, fmt.Errorf("getting sonarr tags: %w", err)
+	}
+	var tags []SonarrTag
+	if err := json.Unmarshal(body, &tags); err != nil {
+		return nil, fmt.Errorf("decoding sonarr tags: %w", err)
+	}
+	return tags, nil
 }
 
 // GetSeriesByTVDBID looks up a series by its TVDB id, whether or not it's already in Sonarr's

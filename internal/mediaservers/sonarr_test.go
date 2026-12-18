@@ -18,6 +18,8 @@ func TestSonarrClient_GetQualityAndLanguageProfiles(t *testing.T) {
 			_, _ = w.Write([]byte(`[{"id":2,"name":"English"}]`))
 		case "/api/v3/rootfolder":
 			_, _ = w.Write([]byte(`[{"id":3,"path":"/tv"}]`))
+		case "/api/v3/tag":
+			_, _ = w.Write([]byte(`[{"id":4,"label":"anime"}]`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -39,6 +41,11 @@ func TestSonarrClient_GetQualityAndLanguageProfiles(t *testing.T) {
 	folders, err := client.GetRootFolders(context.Background())
 	if err != nil || len(folders) != 1 || folders[0].Path != "/tv" {
 		t.Errorf("GetRootFolders() = %+v, err %v", folders, err)
+	}
+
+	tags, err := client.GetTags(context.Background())
+	if err != nil || len(tags) != 1 || tags[0].Label != "anime" {
+		t.Errorf("GetTags() = %+v, err %v", tags, err)
 	}
 }
 

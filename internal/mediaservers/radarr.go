@@ -37,6 +37,16 @@ type RadarrRootFolder struct {
 	Path string `json:"path"`
 }
 
+// RadarrTag is one tag configured on a Radarr instance -- #266, reversing this file's own
+// earlier "tag list read dropped" note (server/api/servarr/base.ts's getTags, shared by Radarr
+// and Sonarr, GET /tag -- read in full this session at commit
+// 66153957142510de2e3a79012322ae67f95c824a): the Services tab's add-server form needs it to
+// populate a real tag picker instead of having no tag field at all.
+type RadarrTag struct {
+	ID    int64  `json:"id"`
+	Label string `json:"label"`
+}
+
 // RadarrMovie is Radarr's own record of a movie, whether or not it's actually downloaded yet.
 type RadarrMovie struct {
 	ID               int64   `json:"id"`
@@ -111,6 +121,19 @@ func (c *RadarrClient) GetRootFolders(ctx context.Context) ([]RadarrRootFolder, 
 		return nil, fmt.Errorf("decoding radarr root folders: %w", err)
 	}
 	return folders, nil
+}
+
+// GetTags lists the instance's configured tags (#266). GET /api/v3/tag.
+func (c *RadarrClient) GetTags(ctx context.Context) ([]RadarrTag, error) {
+	body, err := c.httpClient.get(ctx, c.baseURL, "/api/v3/tag", c.apiKey)
+	if err != nil {
+		return nil, fmt.Errorf("getting radarr tags: %w", err)
+	}
+	var tags []RadarrTag
+	if err := json.Unmarshal(body, &tags); err != nil {
+		return nil, fmt.Errorf("decoding radarr tags: %w", err)
+	}
+	return tags, nil
 }
 
 // GetMovieByTMDBID looks up a movie by its TMDB id, whether or not it's already in Radarr's own
