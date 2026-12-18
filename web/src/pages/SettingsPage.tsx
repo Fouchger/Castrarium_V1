@@ -16,6 +16,7 @@ import type {
   RadarrServer,
   SonarrServer,
   StatusInfo,
+  TautulliSettingsInfo,
   TestResult,
 } from '../api/types'
 import { PermissionToggles } from '../components/PermissionToggles'
@@ -654,6 +655,102 @@ function MetadataProvidersSettingsTab() {
  * row (#123, internal/auth.PlexServerClient) -- not the per-user plex.tv account linking on
  * ProfilePage. Connection settings (host/port/token) stay env-var-only, same secrets posture as
  * the Metadata Providers tab, so this is status-only, no form. */
+/** Tautulli (#170): a separately-run app that monitors a Plex Media Server and records watch
+ * history -- Castrarium talks to its REST API as a client (the same posture as Radarr/Sonarr),
+ * backing the profile page's "Recently Watched" row. Placed in this same Plex tab, matching
+ * seerr-team/seerr's own placement (its SettingsPlex.tsx), not a separate tab. */
+function TautulliSettingsSection() {
+  const { loading, error, data } = useApiGet<TautulliSettingsInfo>('/settings/tautulli')
+  const [form, setForm] = useState<TautulliSettingsInfo | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<TestResult | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
+    setForm(data)
+  }
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !form) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (!form) {
+      return
+    }
+    setSaving(true)
+    setSaveError(null)
+    setSaved(false)
+    try {
+      setForm(await apiPut<TautulliSettingsInfo>('/settings/tautulli', form))
+      setSaved(true)
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function testConnection() {
+    if (!form) {
+      return
+    }
+    setTesting(true)
+    setTestResult(null)
+    try {
+      setTestResult(await apiPost<TestResult>('/settings/tautulli/test', form))
+    } catch (err) {
+      setTestResult({ ok: false, error: err instanceof ApiError ? err.message : 'something went wrong' })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <form className="agent-settings" onSubmit={save}>
+      <h2>Tautulli</h2>
+      <SettingRow label="Hostname">
+        <input className="text-input" value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} />
+      </SettingRow>
+      <SettingRow label="Port">
+        <input className="text-input" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} />
+      </SettingRow>
+      <SettingRow label="Use SSL">
+        <input type="checkbox" checked={form.useSsl} onChange={(e) => setForm({ ...form, useSsl: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="URL Base (optional)">
+        <input className="text-input" value={form.urlBase} onChange={(e) => setForm({ ...form, urlBase: e.target.value })} />
+      </SettingRow>
+      <SettingRow label="API Key">
+        <input className="text-input" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
+      </SettingRow>
+      <div className="issue-report-form-actions">
+        <button className="btn" type="button" onClick={testConnection} disabled={testing}>
+          {testing ? 'Testing…' : 'Test Connection'}
+        </button>
+        <button className="btn btn-primary" type="submit" disabled={saving}>
+          {saving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </div>
+      {testResult && (
+        <p className={testResult.ok ? 'meta-text' : 'error-text'}>
+          {testResult.ok ? 'Connection OK.' : `Connection failed: ${testResult.error}`}
+        </p>
+      )}
+      {saveError && <p className="error-text">{saveError}</p>}
+      {saved && <p className="meta-text">Saved.</p>}
+    </form>
+  )
+}
+
 function PlexSettingsTab() {
   const { loading, error, data } = useApiGet<PlexSettingsInfo>('/settings/plex')
 
@@ -666,9 +763,12 @@ function PlexSettingsTab() {
 
   if (!data.configured) {
     return (
-      <SettingRow label="Server" help="Set via CASTRARIUM_PLEX_SERVER_HOSTNAME/PORT/TOKEN -- not configured, so Discover's Recently Added row is empty.">
-        <span className="meta-text">Not configured</span>
-      </SettingRow>
+      <div>
+        <SettingRow label="Server" help="Set via CASTRARIUM_PLEX_SERVER_HOSTNAME/PORT/TOKEN -- not configured, so Discover's Recently Added row is empty.">
+          <span className="meta-text">Not configured</span>
+        </SettingRow>
+        <TautulliSettingsSection />
+      </div>
     )
   }
 
@@ -692,6 +792,7 @@ function PlexSettingsTab() {
           )}
         </SettingRow>
       )}
+      <TautulliSettingsSection />
     </div>
   )
 }

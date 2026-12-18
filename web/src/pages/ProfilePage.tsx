@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { apiPut, ApiError } from '../api/client'
-import type { QuotaStatus, RequestsResult, RequestView, SearchResult, User, UserQuota, WatchlistItem, WatchlistPage } from '../api/types'
+import type { QuotaStatus, RequestsResult, RequestView, SearchResult, User, UserQuota, WatchHistoryItem, WatchHistoryResponse, WatchlistItem, WatchlistPage } from '../api/types'
 import { useAuth } from '../auth/authCtx'
 import { ProgressCircle } from '../components/ProgressCircle'
 import { ResultsGrid } from '../components/ResultsGrid'
@@ -14,6 +14,17 @@ function requestToSearchResult(req: RequestView): SearchResult {
 // overview, just tmdbId/mediaType/title+status; duplicated here rather than shared, since it's a
 // few lines and the two pages have no other reason to depend on each other.
 function watchlistToSearchResult(item: WatchlistItem): SearchResult {
+  return {
+    id: item.tmdbId,
+    mediaType: item.mediaType,
+    title: item.mediaType === 'movie' ? item.title : undefined,
+    name: item.mediaType === 'tv' ? item.title : undefined,
+  }
+}
+
+// Same small mapping as watchlistToSearchResult -- internal/watchhistory.Item carries the same
+// no-poster/overview shape as internal/watchlist.Item.
+function watchHistoryToSearchResult(item: WatchHistoryItem): SearchResult {
   return {
     id: item.tmdbId,
     mediaType: item.mediaType,
@@ -101,6 +112,7 @@ export function UserProfileView({
   requestsPath,
   watchlistPath,
   quotaPath,
+  watchHistoryPath,
   headerActions,
 }: {
   user: User
@@ -113,6 +125,9 @@ export function UserProfileView({
   // quota -- skip the fetch and fall back to the plain lifetime-count cards below, rather than
   // firing a request that would just come back 403.
   quotaPath: string | null
+  // null (#170): the viewer lacks ManageUsers for someone else's watch history -- skip the fetch
+  // and hide the section entirely, rather than firing a request that would just come back 403.
+  watchHistoryPath: string | null
   headerActions?: ReactNode
 }) {
   // #161/#162/#163 changed GET /request's response to the paginated {pageInfo, results} shape;
@@ -122,6 +137,7 @@ export function UserProfileView({
   const requests = useApiGet<RequestsResult>(requestsPath)
   const watchlist = useApiGet<WatchlistPage>(watchlistPath)
   const quota = useApiGet<UserQuota>(quotaPath)
+  const watchHistory = useApiGet<WatchHistoryResponse>(watchHistoryPath)
 
   // GET /request returns every request in the system for an admin (ManageRequests/RequestView),
   // not just the caller's own -- filter to the user this view is actually showing, whether
@@ -131,6 +147,7 @@ export function UserProfileView({
   const tvRequests = ownRequests.filter((r) => r.mediaType === 'tv').length
   const recentResults = ownRequests.slice(0, 10).map(requestToSearchResult)
   const watchlistResults = (watchlist.data?.results ?? []).map(watchlistToSearchResult)
+  const watchHistoryResults = (watchHistory.data?.recentlyWatched ?? []).map(watchHistoryToSearchResult)
 
   return (
     <div>
@@ -187,6 +204,14 @@ export function UserProfileView({
             <p className="empty-state">Nothing on their watchlist, or this account has no linked Plex watchlist.</p>
           )}
           {watchlistResults.length > 0 && <ResultsGrid results={watchlistResults} variant="carousel" />}
+        </section>
+      )}
+
+      {watchHistoryPath !== null && (watchHistory.loading || watchHistoryResults.length > 0) && !watchHistory.error && (
+        <section className="discover-row">
+          <h2>Recently Watched</h2>
+          {watchHistory.loading && <p className="empty-state">Loading…</p>}
+          {watchHistoryResults.length > 0 && <ResultsGrid results={watchHistoryResults} variant="carousel" />}
         </section>
       )}
     </div>
@@ -287,6 +312,7 @@ export function ProfilePage() {
           requestsPath="/request"
           watchlistPath="/watchlist"
           quotaPath={`/user/${user.id}/quota`}
+          watchHistoryPath={`/user/${user.id}/watch-history`}
           headerActions={
             <button className="btn" onClick={() => setEditing(true)}>
               Edit Settings
