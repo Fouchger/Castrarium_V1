@@ -24,7 +24,7 @@ func newMediaServerTestDeps(t *testing.T) *db.MediaServerRepository {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable")
+	pool, err := db.Connect(ctx, "postgres://castrarium:castrarium@localhost:5433/castrarium_test?sslmode=disable")
 	if err != nil {
 		t.Skipf("postgres not reachable on :5433 (start deploy/docker/docker-compose.dev.yml first): %v", err)
 	}
@@ -128,7 +128,7 @@ func TestMediaServerRepository_GetByID_NotFound(t *testing.T) {
 }
 
 func TestMediaServerHandler_RequiresManageSettingsPermission(t *testing.T) {
-	users, svc := newAuthTestDeps(t)
+	users, svc, generalSettings := newAuthTestDeps(t)
 	servers := newMediaServerTestDeps(t)
 
 	handler := &api.MediaServerHandler{Servers: servers}
@@ -136,7 +136,7 @@ func TestMediaServerHandler_RequiresManageSettingsPermission(t *testing.T) {
 	manageSettings := func(next http.HandlerFunc) http.HandlerFunc {
 		return api.RequireAuth(svc, api.RequirePermission(next, auth.PermissionManageSettings))
 	}
-	authHandler := &api.AuthHandler{Auth: svc}
+	authHandler := &api.AuthHandler{Auth: svc, Settings: generalSettings}
 	mux.HandleFunc("POST /auth/local", authHandler.Login)
 	mux.HandleFunc("GET /settings/radarr", manageSettings(handler.ListRadarrServers))
 	mux.HandleFunc("POST /settings/radarr", manageSettings(handler.CreateRadarrServer))

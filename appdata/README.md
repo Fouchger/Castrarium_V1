@@ -12,6 +12,7 @@ structure itself exists in a fresh checkout) are tracked.
 |---|---|
 | `postgres/` | Postgres's data directory (`/var/lib/postgresql/data` in the container) |
 | `redis/` | Redis's data directory (`/data` in the container) -- RDB snapshots |
+| `backup/` | **Not a container bind mount** -- `#199`'s Settings -> Backup output (`pg_dump` archives) when Castrarium itself runs bare (`go run`/`go build`, not containerized) in local dev, via `CASTRARIUM_BACKUP_DIR`'s default. The production compose profile's own equivalent (`deploy/docker/appdata/backup/`, mounted to the `castrarium` container's `/appbackup`) is separate -- see that profile's own `.gitignore` coverage. |
 
 Future subfolders (`gluetun/`, `qbittorrent/`) land with the Downloaders milestone, once
 `deploy/docker/` grows a full production compose file alongside this dev-only one.

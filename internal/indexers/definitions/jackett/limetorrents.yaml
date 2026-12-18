@@ -1,0 +1,87 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/limetorrents.yml, commit 326c35bd6aa3ed216e7f676069e88fb2dc083205.
+# Originally licensed under GPL-2.0 (ported here under the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition). The "sort" setting (no config system in this batch, see #239)
+# uses its published upstream default ("date"->"created") as a literal value; the grab-time
+# download-resolution step ("download.selectors", primary/fallback link preference) is out of
+# scope here -- "download" is whatever link the row itself links to.
+id: limetorrents
+name: LimeTorrents
+description: "LimeTorrents is a Public general torrent index with mostly verified torrents"
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://www.limetorrents.fun/
+
+caps:
+  categorymappings:
+    - {id: "TV shows", cat: TV, desc: "TV shows"}
+    - {id: "Movies", cat: Movies, desc: "Movies"}
+    - {id: "Music", cat: Audio, desc: "Music"}
+    - {id: "Games", cat: Console, desc: "Games"}
+    - {id: "Applications", cat: PC/0day, desc: "Applications"}
+    - {id: "Other", cat: Other, desc: "Other"}
+    - {id: "Anime", cat: TV/Anime, desc: "Anime"}
+    - {id: "E-books", cat: Books/EBook, desc: "E-books"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "{{ if .Query.Keywords }}search/all/{{ .Query.Keywords }}/date/1/{{ else }}/latest100{{ end }}"
+  keywordsfilters:
+    - name: re_replace
+      args: ["S[0-9]{2}([^E]|$)", ""]
+
+  rows:
+    selector: ".table2 > tbody > tr[bgcolor]"
+
+  fields:
+    title:
+      selector: "div.tt-name > a[href^=\"/\"]"
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/(.+?)-torrent-\\d+\\.html"
+        - name: re_replace
+          args: ["-", " "]
+    category_is_tv_show:
+      text: "{{ .Result.title }}"
+      optional: true
+      filters:
+        - name: regexp
+          args: "\\b(S\\d+(?:E\\d+)?)\\b"
+    category:
+      selector: "td:nth-child(2)"
+      optional: true
+      default: "{{ if .Result.category_is_tv_show }}TV shows{{ else }}Other{{ end }}"
+      filters:
+        - name: regexp
+          args: " in (.+?)[.]?$"
+    details:
+      selector: "div.tt-name > a[href^=\"/\"]"
+      attribute: href
+    download:
+      selector: "div.tt-name > a[href^=\"/\"]"
+      attribute: href
+    date:
+      selector: "td:nth-child(2)"
+      filters:
+        - name: split
+          args: ["-", "0"]
+        - name: replace
+          args: ["Last Month", "1 month ago"]
+        - name: replace
+          args: ["+", " ago"]
+        - name: timeago
+    size:
+      selector: "td:nth-child(3)"
+    seeders:
+      selector: .tdseed
+    leechers:
+      selector: .tdleech

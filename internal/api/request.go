@@ -19,6 +19,8 @@ import (
 // RequestHandler exposes #44's request workflow over HTTP: create, list, approve, decline.
 type RequestHandler struct {
 	Requests *requests.Service
+	// Auth resolves the target user for Quota; nil is fine if that route is never registered.
+	Auth *auth.Service
 }
 
 type createRequestRequest struct {
@@ -68,10 +70,26 @@ func (h *RequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 	writeRequestResult(w, http.StatusCreated, mediaRequest, err)
 }
 
-// List handles GET /request. A requester with ManageRequests or RequestView sees every
-// request; everyone else sees only their own. Every result is enriched (#91) with its
-// underlying title/poster and the requester/approver's display name, so a list UI can render
-// directly without its own fan-out of per-row calls.
+// RequestsResult is GET /request's response shape -- mirrors internal/api/logs_settings.go's
+// LogsResult/LogsPageInfo pagination shape (#163) for consistency across the app's paginated
+// list endpoints.
+type RequestsResult struct {
+	PageInfo RequestsPageInfo        `json:"pageInfo"`
+	Results  []*requests.RequestView `json:"results"`
+}
+
+// RequestsPageInfo mirrors LogsPageInfo.
+type RequestsPageInfo struct {
+	Pages    int `json:"pages"`
+	PageSize int `json:"pageSize"`
+	Results  int `json:"results"`
+	Page     int `json:"page"`
+}
+
+// List handles GET /request?mediaType=&status=&sortBy=&sortDirection=&take=&skip=. A requester
+// with ManageRequests or RequestView sees every request; everyone else sees only their own.
+// Every result is enriched (#91) with its underlying title/poster and the requester/approver's
+// display name, so a list UI can render directly without its own fan-out of per-row calls.
 func (h *RequestHandler) List(w http.ResponseWriter, r *http.Request) {
 	requester, ok := UserFromContext(r.Context())
 	if !ok {
@@ -79,26 +97,43 @@ func (h *RequestHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var (
-		list []*db.MediaRequest
-		err  error
-	)
-	if auth.HasAny(requester.Permissions, auth.PermissionManageRequests, auth.PermissionRequestView) {
-		list, err = h.Requests.ListAllRequests(r.Context())
-	} else {
-		list, err = h.Requests.ListRequestsByUser(r.Context(), requester.ID)
+	q := r.URL.Query()
+	opts := requests.ListRequestsOptions{
+		SortBy:     q.Get("sortBy"),
+		Descending: q.Get("sortDirection") != "asc",
+		Take:       queryInt(r, "take", 0),
+		Skip:       queryInt(r, "skip", 0),
 	}
+	if !auth.HasAny(requester.Permissions, auth.PermissionManageRequests, auth.PermissionRequestView) {
+		opts.RequestedByID = &requester.ID
+	}
+	if mt := q.Get("mediaType"); mt == "movie" || mt == "tv" {
+		v := db.MediaType(mt)
+		opts.MediaType = &v
+	}
+	if s := q.Get("status"); s != "" {
+		if n, err := strconv.Atoi(s); err == nil {
+			v := db.MediaRequestStatus(n)
+			opts.Status = &v
+		}
+	}
+
+	page, err := h.Requests.ListRequests(r.Context(), opts)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
 
-	views, err := h.Requests.ViewRequests(r.Context(), list)
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "internal server error")
-		return
+	pageSize := opts.Take
+	pages, pageNum := 0, 0
+	if pageSize > 0 {
+		pages = (page.Total + pageSize - 1) / pageSize
+		pageNum = opts.Skip/pageSize + 1
 	}
-	writeJSON(w, http.StatusOK, views)
+	writeJSON(w, http.StatusOK, RequestsResult{
+		PageInfo: RequestsPageInfo{Pages: pages, PageSize: pageSize, Results: page.Total, Page: pageNum},
+		Results:  page.Results,
+	})
 }
 
 // Approve handles PUT /request/{id}/approve.
@@ -139,6 +174,31 @@ func (h *RequestHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// RemoveFromService handles DELETE /request/{id}/service?deleteFiles=. Removes the request's
+// underlying title from its configured Radarr/Sonarr server's own library (#164) -- the request
+// row itself is untouched; callers that also want it gone call DELETE /request/{id} separately.
+// Route-level gated to ManageRequests (see app.go), not re-checked here.
+func (h *RequestHandler) RemoveFromService(w http.ResponseWriter, r *http.Request) {
+	requestID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request id")
+		return
+	}
+	deleteFiles := r.URL.Query().Get("deleteFiles") == "true"
+	switch err := h.Requests.RemoveFromService(r.Context(), requestID, deleteFiles); {
+	case errors.Is(err, db.ErrMediaRequestNotFound):
+		writeJSONError(w, http.StatusNotFound, "request not found")
+	case errors.Is(err, requests.ErrNoServiceRecord):
+		writeJSONError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, requests.ErrNoServerConfigured):
+		writeJSONError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (h *RequestHandler) approverAndRequestID(w http.ResponseWriter, r *http.Request) (*db.User, int64, bool) {
 	approver, ok := UserFromContext(r.Context())
 	if !ok {
@@ -151,6 +211,45 @@ func (h *RequestHandler) approverAndRequestID(w http.ResponseWriter, r *http.Req
 		return nil, 0, false
 	}
 	return approver, requestID, true
+}
+
+// Quota handles GET /user/{id}/quota -- #169, verified against seerr-team/seerr's own
+// GET /:id/quota handler (server/routes/user/index.ts): self always allowed, otherwise the
+// caller needs *both* ManageUsers and ManageRequests (an "and", not the usual "or" most other
+// /user/{id}/... routes use) -- that combination can't be expressed by the route-level
+// RequirePermission wrapper every other handler here uses, so it's checked directly.
+func (h *RequestHandler) Quota(w http.ResponseWriter, r *http.Request) {
+	requester, ok := UserFromContext(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "not authenticated")
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid user id")
+		return
+	}
+	if requester.ID != id && !auth.HasAll(requester.Permissions, auth.PermissionManageUsers, auth.PermissionManageRequests) {
+		writeJSONError(w, http.StatusForbidden, "you do not have permission to view this user's request limits")
+		return
+	}
+
+	target, err := h.Auth.GetUserByID(r.Context(), id)
+	switch {
+	case errors.Is(err, db.ErrUserNotFound):
+		writeJSONError(w, http.StatusNotFound, "user not found")
+		return
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	quota, err := h.Requests.GetUserQuota(r.Context(), target)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, quota)
 }
 
 func writeRequestResult(w http.ResponseWriter, successStatus int, req *db.MediaRequest, err error) {

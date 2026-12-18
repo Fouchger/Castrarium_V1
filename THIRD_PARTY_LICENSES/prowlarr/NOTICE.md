@@ -30,3 +30,21 @@ Updated as ported code lands, with a full provenance record per file (format req
 | _none yet_ | | | | | |
 
 Currently: no Prowlarr code ported yet — this is a planning-stage scaffold.
+
+## The indexer definitions catalog (#184, revised by ADR 0003)
+
+Prowlarr's Add Indexer flow lists hundreds of known sites — a bundled "definitions catalog" in the
+sense `/AGENTS.md`'s attribution rules call out. **This catalog is not part of Prowlarr/Prowlarr's
+own GPL-3.0 codebase at all** — tracing it (via `Prowlarr/Indexers`, which has no `LICENSE` file of
+its own) leads to `Jackett/Jackett`, so provenance and attribution for anything ported from this
+catalog is tracked against **Jackett**, not Prowlarr — see
+[`../jackett/NOTICE.md`](../jackett/NOTICE.md) and
+[ADR 0003](../../docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md) for the full
+basis (an initial, more conservative review,
+[ADR 0002](../../docs/adr/0002-indexer-definitions-catalog-not-ported.md), had concluded the
+opposite; ADR 0003 explains why that was revisited).
+
+The 56 hardcoded `.cs` indexer implementations under Prowlarr/Prowlarr's own
+`src/NzbDrone.Core/Indexers/Definitions/` are unaffected by this section — those genuinely are part
+of Prowlarr's own GPL-3.0 source and remain governed by the table above if/when any of them is
+ever ported.

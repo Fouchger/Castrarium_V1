@@ -1,0 +1,82 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/onejav.yml, commit 326c35bd6aa3ed216e7f676069e88fb2dc083205.
+# Originally licensed under GPL-2.0 (ported here under the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition) -- same search/parse logic (two search paths for pagination,
+# a description built by combining three helper fields), different format/engine. Confirmed
+# needing FlareSolverr/ByParr (#238) for Cloudflare bypass, same as upstream's own
+# "info_flaresolverr" setting already flags.
+# cloudflareBypass: true added (#238): this site puts every request behind a Cloudflare
+# JS challenge Jackett itself flags advisory-only via "info_flaresolverr" -- promoted here into a
+# real structural flag this engine enforces (internal/indexers/challengesolver).
+id: onejav
+name: OneJAV
+description: "OneJAV is a Public tracker for ASIAN 3X (JAV)"
+language: en-US
+type: public
+cloudflareBypass: true
+encoding: UTF-8
+links:
+  - https://onejav.com/
+
+caps:
+  categorymappings:
+    - {id: "XXX", cat: XXX, desc: "XXX"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "{{ if .Query.Keywords }}search/{{ .Query.Keywords }}{{ else }}new{{ end }}"
+    - path: "{{ if .Query.Keywords }}search/{{ .Query.Keywords }}{{ else }}new{{ end }}"
+      inputs:
+        page: "2"
+
+  rows:
+    selector: div.mb-3
+
+  fields:
+    category:
+      text: "XXX"
+    title:
+      selector: "a[href^=\"/torrent/\"]"
+    details:
+      selector: "a[href^=\"/torrent/\"]"
+      attribute: href
+    download:
+      selector: "a[href*=\"/download/\"]"
+      attribute: href
+    _actress:
+      selector: "a[href^=\"/actress/\"]"
+      optional: true
+      filters:
+        - name: prepend
+          args: "Actress: "
+    _tags:
+      selector: div.tags
+      optional: true
+      filters:
+        - name: prepend
+          args: "Tags: "
+    description_text:
+      selector: p.level
+      optional: true
+    description:
+      text: "{{ .Result.description_text }}</br>{{ .Result._actress }}</br>{{ .Result._tags }}"
+    date:
+      selector: "p.is-6 > a"
+      attribute: href
+      filters:
+        - name: append
+          args: " -07:00"
+        - name: dateparse
+          args: "/yyyy/MM/dd zzz"
+    size:
+      selector: span.is-size-6
+    seeders:
+      text: "1"
+    leechers:
+      text: "1"

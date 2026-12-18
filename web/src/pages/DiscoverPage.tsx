@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom'
-import type { Genre, RequestView, SearchResponse, SearchResult, WatchlistItem, WatchlistPage } from '../api/types'
+import type { Genre, RequestsResult, RequestView, SearchResponse, SearchResult, WatchlistItem, WatchlistPage } from '../api/types'
+import { useAuth } from '../auth/authCtx'
+import { hasAnyPermission, PermissionRecentView } from '../auth/permissions'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { TMDBAttribution } from '../components/TMDBAttribution'
 import { useApiGet } from '../hooks/useApiGet'
@@ -96,8 +98,13 @@ function GenreTiles({ title, path, browseBase }: { title: string; path: string; 
  * empty (not an error) when no Plex server is configured, same as every other row here that can
  * legitimately have nothing to show. */
 function RecentlyAddedRow() {
-  const { loading, error, data } = useApiGet<SearchResponse>('/discover/recently-added')
+  const { user } = useAuth()
+  const canView = user !== null && hasAnyPermission(user.permissions, PermissionRecentView)
+  const { loading, error, data } = useApiGet<SearchResponse>(canView ? '/discover/recently-added' : null)
 
+  if (!canView) {
+    return null
+  }
   if (loading) {
     return (
       <section className="discover-row">
@@ -147,8 +154,11 @@ function watchlistToSearchResult(item: WatchlistItem): SearchResult {
  * is naturally a system-wide recent-activity feed for an admin and a personal one for everyone
  * else, with no extra backend work or privacy leak either way. */
 function RecentRequestsRow() {
-  const { loading, error, data } = useApiGet<RequestView[]>('/request')
-  const results = (data ?? []).slice(0, 10).map(requestToSearchResult)
+  // #161/#162/#163 changed GET /request's response to the paginated {pageInfo, results} shape --
+  // take=10 asks the backend to do the limiting (and the actual sorting/filtering this row never
+  // needed), rather than fetching everything and slicing client-side.
+  const { loading, error, data } = useApiGet<RequestsResult>('/request?take=10')
+  const results = (data?.results ?? []).map(requestToSearchResult)
 
   if (loading) {
     return (

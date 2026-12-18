@@ -1,0 +1,13 @@
+-- #199: Settings -> Backup. Retention for the scheduled pg_dump job, on the existing
+-- general_settings singleton row -- same pattern as migration 0010 (default_permissions) and
+-- 0012 (version_check): one more column, not a new table.
+--
+-- No separate "interval" column: the backup job's own cadence is already adjustable through the
+-- existing Jobs & Cache settings tab's Reschedule action (internal/jobs.Scheduler, #133) --
+-- adding a second, General-tab-only way to control the same job's timing would just be two
+-- controls for one thing. Retention has no such existing equivalent, so it gets a real setting.
+--
+-- Default 28 days matches the more conservative of the two Servarr-family defaults confirmed
+-- this session (Radarr's own BackupRetention is 28; Bazarr's is 7) -- cheap to keep since these
+-- are small pg_dump archives, not full database files on their own filesystem.
+ALTER TABLE general_settings ADD COLUMN backup_retention_days INTEGER NOT NULL DEFAULT 28;

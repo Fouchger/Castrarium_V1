@@ -24,6 +24,10 @@ either a transitive dependency of these or a test-only dependency of one of them
 | `golang.org/x/crypto`, `golang.org/x/sync`, `golang.org/x/sys`, `golang.org/x/text` | BSD-3-Clause | Yes -- permissive |
 | `github.com/cespare/xxhash/v2` (transitive, via go-redis) | MIT | Yes -- permissive |
 | `go.uber.org/atomic` (transitive, via go-redis) | MIT | Yes -- permissive |
+| `github.com/PuerkitoBio/goquery` (HTML/CSS-selector parsing, `internal/indexers/definition`) | BSD-3-Clause | Yes -- permissive |
+| `github.com/andybalholm/cascadia` (transitive, via goquery) | BSD-2-Clause | Yes -- permissive |
+| `golang.org/x/net/html` (transitive, via goquery) | BSD-3-Clause | Yes -- permissive |
+| `go.yaml.in/yaml/v3` (indexer definition parsing, `internal/indexers/definition`) | Apache-2.0 | Yes -- permissive |
 
 ## npm (frontend runtime dependencies -- see `web/package.json`'s `dependencies`, not
 `devDependencies`; only these are bundled into the shipped JS, since Vite's build only includes

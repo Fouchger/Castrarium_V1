@@ -1,0 +1,62 @@
+# Ported from Jackett (https://github.com/Jackett/Jackett), file
+# src/Jackett.Common/Definitions/damagnet.yml, commit 326c35bd6aa3ed216e7f676069e88fb2dc083205.
+# Originally licensed under GPL-2.0 (ported here under the GPL-2.0 S9 version fallback -- see
+# /docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md). Ported/modified on 2026-12-18.
+# See /THIRD_PARTY_LICENSES/jackett/NOTICE.md.
+#
+# Modifications: translated from Cardigann YAML into Castrarium's own definition schema
+# (internal/indexers/definition). ".Today.Year" became Castrarium's own currentYear template
+# function; the grab-time infohash/magnet resolution step is out of scope for this batch (see
+# #239) -- "download" here is the details page URL, same two-phase model upstream itself uses.
+# cloudflareBypass: true added (#238): this site puts every request behind a Cloudflare
+# JS challenge Jackett itself flags advisory-only via "info_flaresolverr" -- promoted here into a
+# real structural flag this engine enforces (internal/indexers/challengesolver).
+id: damagnet
+name: DaMagNet
+description: "DaMagNet is a Public DHT Crawler"
+language: en-US
+type: public
+cloudflareBypass: true
+encoding: UTF-8
+links:
+  - https://damag.net/
+
+caps:
+  categorymappings:
+    - {id: "Other", cat: Other, desc: "Other"}
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: /
+      inputs:
+        q: "{{ if .Query.Keywords }}{{ .Query.Keywords }}{{ else }}{{ currentYear }}{{ end }}"
+        wanted: "100"
+      headers:
+        Referer: "{{ .Config.sitelink }}"
+
+  rows:
+    selector: "table.table-striped > tbody > tr:has(a)"
+    filters:
+      - name: andmatch
+
+  fields:
+    category:
+      text: "Other"
+    title:
+      selector: a
+    details:
+      selector: a
+      attribute: href
+    download:
+      selector: a
+      attribute: href
+    date:
+      text: now
+    size:
+      selector: "span[id^=\"size\"]"
+    seeders:
+      text: "1"
+    leechers:
+      text: "1"

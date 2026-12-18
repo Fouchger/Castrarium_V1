@@ -108,7 +108,13 @@ reporting), #48 (watchlist sync), #49 (a real settings subsystem, replacing env-
 
 The project's built-in workflows handle most `Status` transitions automatically:
 
-- **Auto-add to project** — adds the item to the board when it's created in the repo.
+- **Auto-add to project** — adds the item to the board when it's created in the repo, matching
+  Project 8 → Settings → Workflows → "Auto-add to project"'s filter. **This filter is scoped, not
+  "everything"** — as found in #179 (37 issues filed via the API in one session never got picked
+  up and had to be added by hand with `gh project item-add`), its filter had narrowed to
+  `is:issue,pr is:open label:bug`, so only bug-labeled items were ever auto-added. Broadened to
+  `is:issue,pr is:open` so it catches every new issue/PR again. If a new issue isn't appearing on
+  the board, check that filter before assuming anything else is broken.
 - **Item added to project** → sets `Status: Todo`.
 - **Pull request linked to issue** → sets `Status: In Progress` the moment a PR references the
   issue (see "Linking your PR" below).

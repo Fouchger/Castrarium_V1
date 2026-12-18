@@ -161,3 +161,64 @@ func TestPlexServerClient_FindRatingKey_UnknownMediaTypeReturnsNotFoundNoRequest
 		t.Errorf("ratingKey/found = %q/%v, want \"\"/false (unsupported media type, no request made)", ratingKey, found)
 	}
 }
+
+func TestPlexServerClient_GetMetadataByRatingKey_ResolvesShow(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/library/metadata/100" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		if r.URL.Query().Get("includeGuids") != "1" {
+			t.Errorf("includeGuids param = %q, want 1", r.URL.Query().Get("includeGuids"))
+		}
+		_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[
+			{"ratingKey":"100","type":"show","title":"A Show","Guid":[{"id":"imdb://tt123"},{"id":"tmdb://99"}]}
+		]}}`))
+	}))
+	defer srv.Close()
+
+	client := NewPlexServerClient(srv.URL, "server-token")
+	tmdbID, mediaType, found, err := client.GetMetadataByRatingKey(context.Background(), "100")
+	if err != nil {
+		t.Fatalf("GetMetadataByRatingKey() returned error: %v", err)
+	}
+	if !found || tmdbID != 99 || mediaType != "show" {
+		t.Errorf("tmdbID/mediaType/found = %d/%q/%v, want 99/show/true", tmdbID, mediaType, found)
+	}
+}
+
+func TestPlexServerClient_GetMetadataByRatingKey_NoTMDBGuidReturnsNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[
+			{"ratingKey":"100","type":"movie","title":"No TMDB Guid","Guid":[{"id":"imdb://tt123"}]}
+		]}}`))
+	}))
+	defer srv.Close()
+
+	client := NewPlexServerClient(srv.URL, "server-token")
+	tmdbID, _, found, err := client.GetMetadataByRatingKey(context.Background(), "100")
+	if err != nil {
+		t.Fatalf("GetMetadataByRatingKey() returned error: %v", err)
+	}
+	if found || tmdbID != 0 {
+		t.Errorf("tmdbID/found = %d/%v, want 0/false", tmdbID, found)
+	}
+}
+
+func TestPlexServerClient_GetMetadataByRatingKey_MissingItemReturnsNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"MediaContainer":{"Metadata":[]}}`))
+	}))
+	defer srv.Close()
+
+	client := NewPlexServerClient(srv.URL, "server-token")
+	_, _, found, err := client.GetMetadataByRatingKey(context.Background(), "999")
+	if err != nil {
+		t.Fatalf("GetMetadataByRatingKey() returned error: %v", err)
+	}
+	if found {
+		t.Error("found = true, want false for a rating key with no matching item")
+	}
+}

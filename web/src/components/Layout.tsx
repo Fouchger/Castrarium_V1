@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, Navigate, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/authCtx'
-import type { User } from '../api/types'
+import { apiGet } from '../api/client'
+import type { FirstRunStatus, User } from '../api/types'
 import {
   hasAnyPermission,
   PermissionManageBlocklist,
+  PermissionManageIndexers,
   PermissionManageSettings,
   PermissionManageUsers,
   PermissionViewBlocklist,
@@ -17,14 +19,58 @@ import {
 export function Layout() {
   const { user, loading, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [params] = useSearchParams()
   const [query, setQuery] = useState(params.get('query') ?? '')
+  // #201: only an admin can act on the first-run wizard's steps (both touch /settings/* routes
+  // gated on ManageSettings), so a non-admin user logging into a freshly-installed instance never
+  // sees it blocking them -- it'll show the next time an admin signs in instead. 'unknown' means
+  // "don't redirect yet, still checking" -- never flash the app then yank the admin to the
+  // wizard, or (worse) flash the wizard then yank back.
+  const canCheckFirstRun = !!user && hasAnyPermission(user.permissions, PermissionManageSettings)
+  const [firstRunNeeded, setFirstRunNeeded] = useState<'unknown' | boolean>(canCheckFirstRun ? 'unknown' : false)
+  // The "not an admin, so no check needed" branch is derived during render (it needs nothing
+  // async) rather than set at the top of the effect below, which now only runs the actual fetch.
+  const [trackedCanCheck, setTrackedCanCheck] = useState(canCheckFirstRun)
+  if (canCheckFirstRun !== trackedCanCheck) {
+    setTrackedCanCheck(canCheckFirstRun)
+    setFirstRunNeeded(canCheckFirstRun ? 'unknown' : false)
+  }
+
+  useEffect(() => {
+    if (!canCheckFirstRun) {
+      return
+    }
+    let cancelled = false
+    apiGet<FirstRunStatus>('/firstrun/status')
+      .then((status) => {
+        if (!cancelled) setFirstRunNeeded(!status.wizardCompleted)
+      })
+      .catch(() => {
+        // fail closed -- if the check itself fails, don't block the admin from the app over it
+        if (!cancelled) setFirstRunNeeded(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [canCheckFirstRun])
 
   if (loading) {
     return null
   }
   if (!user) {
     return <Navigate to="/login" replace />
+  }
+  if (firstRunNeeded === 'unknown') {
+    return null
+  }
+  // Exempt /admin/settings -- the wizard's own "Go to Settings" link sends an admin here
+  // specifically to finish a step (e.g. connect a Radarr/Sonarr server) without needing a
+  // separate pass-through mechanism; gating it the same as every other page would just bounce
+  // them straight back to /first-run, making that link non-functional. Found by actually
+  // clicking the link during manual verification, not spotted by inspection.
+  if (firstRunNeeded && location.pathname !== '/admin/settings') {
+    return <Navigate to="/first-run" replace />
   }
 
   function handleSearchSubmit(e: FormEvent) {
@@ -72,6 +118,11 @@ export function Layout() {
           {hasAnyPermission(user.permissions, PermissionManageUsers) && (
             <li>
               <NavLink to="/admin/users">Users</NavLink>
+            </li>
+          )}
+          {hasAnyPermission(user.permissions, PermissionManageIndexers) && (
+            <li>
+              <NavLink to="/admin/indexers">Indexers</NavLink>
             </li>
           )}
           {hasAnyPermission(user.permissions, PermissionManageSettings) && (

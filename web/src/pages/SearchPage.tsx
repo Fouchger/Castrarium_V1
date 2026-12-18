@@ -10,14 +10,21 @@ export function SearchPage() {
   const query = params.get('query') ?? ''
   const [response, setResponse] = useState<SearchResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(query !== '')
+  // Resetting to the "about to search" state happens during render when query changes, not at
+  // the top of the effect below -- the effect is left to do only the actual async search.
+  const [trackedQuery, setTrackedQuery] = useState(query)
+  if (query !== trackedQuery) {
+    setTrackedQuery(query)
+    setResponse(null)
+    setError(null)
+    setLoading(query !== '')
+  }
 
   useEffect(() => {
     if (!query) {
       return
     }
-    setLoading(true)
-    setError(null)
     apiGet<SearchResponse>(`/search?query=${encodeURIComponent(query)}`)
       .then(setResponse)
       .catch((err) => setError(err instanceof ApiError ? err.message : 'something went wrong searching'))

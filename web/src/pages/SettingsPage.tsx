@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { apiDelete, apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import type {
   AboutInfo,
+  BackupInfo,
   CacheSettingsInfo,
   GeneralSettings,
+  GitHubRelease,
   JobStatus,
   LogsResult,
   MetadataProvidersInfo,
@@ -13,18 +15,14 @@ import type {
   PlexSettingsInfo,
   RadarrServer,
   SonarrServer,
+  StatusInfo,
+  TautulliSettingsInfo,
   TestResult,
 } from '../api/types'
-import {
-  PermissionCreateIssues,
-  PermissionRequest,
-  PermissionRequestMovie,
-  PermissionRequestTV,
-  PermissionViewIssues,
-} from '../auth/permissions'
+import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
 
-type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'logs' | 'jobsCache' | 'about'
+type Tab = 'general' | 'users' | 'services' | 'notifications' | 'metadataProviders' | 'plex' | 'network' | 'logs' | 'jobsCache' | 'backup' | 'about'
 
 const TAB_LABELS: Record<Tab, string> = {
   general: 'General',
@@ -36,6 +34,7 @@ const TAB_LABELS: Record<Tab, string> = {
   network: 'Network',
   logs: 'Logs',
   jobsCache: 'Jobs & Cache',
+  backup: 'Backup',
   about: 'About',
 }
 
@@ -67,9 +66,13 @@ function GeneralSettingsTab() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
+  // form starts as a copy of the fetched data, then gets edited locally -- re-synced from
+  // render, not an effect, whenever the fetch actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setForm(data)
-  }, [data])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -135,6 +138,24 @@ function GeneralSettingsTab() {
           onChange={(e) => setForm({ ...form, enableSpecialEpisodes: e.target.checked })}
         />
       </SettingRow>
+      <SettingRow
+        label="Version Check"
+        help="Check GitHub for a newer release and show it on the About tab. Disabling this never contacts GitHub."
+      >
+        <input type="checkbox" checked={form.versionCheck} onChange={(e) => setForm({ ...form, versionCheck: e.target.checked })} />
+      </SettingRow>
+      <SettingRow
+        label="Backup Retention (days)"
+        help="How long scheduled backups are kept before the backup job's cleanup step deletes them. The backup schedule itself is set on the Jobs & Cache tab."
+      >
+        <input
+          className="text-input"
+          type="number"
+          min={1}
+          value={form.backupRetentionDays}
+          onChange={(e) => setForm({ ...form, backupRetentionDays: Number(e.target.value) })}
+        />
+      </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}
       <button className="btn btn-primary" type="submit" disabled={saving}>
@@ -143,17 +164,6 @@ function GeneralSettingsTab() {
     </form>
   )
 }
-
-// A representative subset of request-related permission bits for a brand-new account's default
-// -- not the admin-capability set UsersPage's own ADMIN_PERMISSION_TOGGLES offers (defaulting
-// every new signup to Admin/Manage Users/etc. would be a real foot-gun, not a convenience).
-const DEFAULT_PERMISSION_TOGGLES: { bit: number; label: string }[] = [
-  { bit: PermissionRequest, label: 'Request' },
-  { bit: PermissionRequestMovie, label: 'Request Movies' },
-  { bit: PermissionRequestTV, label: 'Request TV Series' },
-  { bit: PermissionCreateIssues, label: 'Create Issues' },
-  { bit: PermissionViewIssues, label: 'View Issues' },
-]
 
 /** Users (#125): the one field this backend actually persists for "what a new account can do
  * out of the box" -- GeneralSettings.defaultPermissions (migration 0010), applied by
@@ -168,9 +178,13 @@ function UsersSettingsTab() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
+  // form starts as a copy of the fetched data, then gets edited locally -- re-synced from
+  // render, not an effect, whenever the fetch actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setForm(data)
-  }, [data])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -202,21 +216,64 @@ function UsersSettingsTab() {
     }
   }
 
+  // #152: mirrors the server-side guard in internal/api/settings.go -- shown so the admin sees
+  // why Save would fail before submitting, not just after a 400 comes back.
+  const bothLoginMethodsOff = !form.localLogin && !form.plexLogin
+
   return (
     <form onSubmit={save}>
+      <SettingRow label="Enable Local Sign-In" help="Allow users to sign in with their email address and password. At least one of Local or Plex sign-in must stay enabled.">
+        <input type="checkbox" checked={form.localLogin} onChange={(e) => setForm({ ...form, localLogin: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="Enable Plex Sign-In" help="Allow users to sign in with their Plex account. At least one of Local or Plex sign-in must stay enabled.">
+        <input type="checkbox" checked={form.plexLogin} onChange={(e) => setForm({ ...form, plexLogin: e.target.checked })} />
+      </SettingRow>
+      {bothLoginMethodsOff && <p className="error-text">At least one of Local or Plex sign-in must stay enabled.</p>}
+      <SettingRow label="Enable New Plex/Jellyfin Sign-In" help="Allow Plex or Jellyfin users with access to this server to sign in without first being imported.">
+        <input type="checkbox" checked={form.newSSOLogin} onChange={(e) => setForm({ ...form, newSSOLogin: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="Global Movie Request Limit" help="How many movies a user without Manage Requests can request in the given window. 0 means unlimited.">
+        <input
+          className="text-input"
+          type="number"
+          min={0}
+          value={form.movieQuotaLimit}
+          onChange={(e) => setForm({ ...form, movieQuotaLimit: Number(e.target.value) })}
+        />
+        <span className="meta-text">per</span>
+        <input
+          className="text-input"
+          type="number"
+          min={1}
+          value={form.movieQuotaDays}
+          onChange={(e) => setForm({ ...form, movieQuotaDays: Number(e.target.value) })}
+        />
+        <span className="meta-text">days</span>
+      </SettingRow>
+      <SettingRow label="Global Series Request Limit" help="How many series a user without Manage Requests can request in the given window. 0 means unlimited.">
+        <input
+          className="text-input"
+          type="number"
+          min={0}
+          value={form.tvQuotaLimit}
+          onChange={(e) => setForm({ ...form, tvQuotaLimit: Number(e.target.value) })}
+        />
+        <span className="meta-text">per</span>
+        <input
+          className="text-input"
+          type="number"
+          min={1}
+          value={form.tvQuotaDays}
+          onChange={(e) => setForm({ ...form, tvQuotaDays: Number(e.target.value) })}
+        />
+        <span className="meta-text">days</span>
+      </SettingRow>
       <SettingRow label="Default Permissions" help="Applied to new accounts an admin creates or imports (local, Plex, Jellyfin) -- not accounts that sign themselves up via SSO, which have their own separate default.">
-        <div className="permission-toggles">
-          {DEFAULT_PERMISSION_TOGGLES.map((p) => (
-            <label key={p.bit} className="permission-toggle">
-              <input type="checkbox" checked={(form.defaultPermissions & p.bit) !== 0} onChange={() => toggle(p.bit)} />
-              {p.label}
-            </label>
-          ))}
-        </div>
+        <PermissionToggles value={form.defaultPermissions} onChange={toggle} />
       </SettingRow>
       {saveError && <p className="error-text">{saveError}</p>}
       {saved && <p className="meta-text">Saved.</p>}
-      <button className="btn btn-primary" type="submit" disabled={saving}>
+      <button className="btn btn-primary" type="submit" disabled={saving || bothLoginMethodsOff}>
         {saving ? 'Saving…' : 'Save Changes'}
       </button>
     </form>
@@ -397,12 +454,19 @@ function ServicesSettingsTab() {
   const [radarrServers, setRadarrServers] = useState<RadarrServer[]>([])
   const [sonarrServers, setSonarrServers] = useState<SonarrServer[]>([])
 
-  useEffect(() => {
+  // radarrServers/sonarrServers start as a copy of the fetched data, then get mutated locally
+  // (add/delete above) -- re-synced from render, not an effect, whenever a fetch actually
+  // produces a new value.
+  const [trackedRadarr, setTrackedRadarr] = useState(radarr.data)
+  if (radarr.data !== trackedRadarr) {
+    setTrackedRadarr(radarr.data)
     setRadarrServers(radarr.data ?? [])
-  }, [radarr.data])
-  useEffect(() => {
+  }
+  const [trackedSonarr, setTrackedSonarr] = useState(sonarr.data)
+  if (sonarr.data !== trackedSonarr) {
+    setTrackedSonarr(sonarr.data)
     setSonarrServers(sonarr.data ?? [])
-  }, [sonarr.data])
+  }
 
   return (
     <div>
@@ -425,9 +489,9 @@ function ServicesSettingsTab() {
   )
 }
 
-// Matches #50's actually-built agents (internal/notifications), not Seerr's own larger provider
-// list. Keys mirror internal/notifications/manager.go's buildAgent -- the only ones each type's
-// Send actually reads.
+// Matches #50/#231's actually-built agents (internal/notifications), not Seerr's or Prowlarr's
+// own larger provider lists. Keys mirror internal/notifications/manager.go's buildAgent -- the
+// only ones each type's Send actually reads.
 const AGENT_FIELDS: Record<NotificationAgentType, { key: string; label: string }[]> = {
   discord: [
     { key: 'webhookUrl', label: 'Webhook URL' },
@@ -442,6 +506,15 @@ const AGENT_FIELDS: Record<NotificationAgentType, { key: string; label: string }
     { key: 'url', label: 'Webhook URL' },
     { key: 'authHeader', label: 'Authorization Header (optional)' },
   ],
+  gotify: [
+    { key: 'serverUrl', label: 'Server URL' },
+    { key: 'appToken', label: 'Application Token' },
+    { key: 'priority', label: 'Priority (0-10, optional)' },
+  ],
+  ntfy: [
+    { key: 'serverUrl', label: 'Server URL (e.g. https://ntfy.sh)' },
+    { key: 'topic', label: 'Topic' },
+  ],
 }
 
 function AgentSettings({ type, label }: { type: NotificationAgentType; label: string }) {
@@ -453,9 +526,13 @@ function AgentSettings({ type, label }: { type: NotificationAgentType; label: st
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  useEffect(() => {
+  // form starts as a copy of the fetched data, then gets edited locally -- re-synced from
+  // render, not an effect, whenever the fetch actually produces a new value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
     setForm(data)
-  }, [data])
+  }
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -540,6 +617,8 @@ function NotificationsSettingsTab() {
       <AgentSettings type="slack" label="Slack" />
       <AgentSettings type="telegram" label="Telegram" />
       <AgentSettings type="webhook" label="Webhook" />
+      <AgentSettings type="gotify" label="Gotify" />
+      <AgentSettings type="ntfy" label="ntfy" />
     </div>
   )
 }
@@ -576,6 +655,102 @@ function MetadataProvidersSettingsTab() {
  * row (#123, internal/auth.PlexServerClient) -- not the per-user plex.tv account linking on
  * ProfilePage. Connection settings (host/port/token) stay env-var-only, same secrets posture as
  * the Metadata Providers tab, so this is status-only, no form. */
+/** Tautulli (#170): a separately-run app that monitors a Plex Media Server and records watch
+ * history -- Castrarium talks to its REST API as a client (the same posture as Radarr/Sonarr),
+ * backing the profile page's "Recently Watched" row. Placed in this same Plex tab, matching
+ * seerr-team/seerr's own placement (its SettingsPlex.tsx), not a separate tab. */
+function TautulliSettingsSection() {
+  const { loading, error, data } = useApiGet<TautulliSettingsInfo>('/settings/tautulli')
+  const [form, setForm] = useState<TautulliSettingsInfo | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<TestResult | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
+    setForm(data)
+  }
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !form) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (!form) {
+      return
+    }
+    setSaving(true)
+    setSaveError(null)
+    setSaved(false)
+    try {
+      setForm(await apiPut<TautulliSettingsInfo>('/settings/tautulli', form))
+      setSaved(true)
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function testConnection() {
+    if (!form) {
+      return
+    }
+    setTesting(true)
+    setTestResult(null)
+    try {
+      setTestResult(await apiPost<TestResult>('/settings/tautulli/test', form))
+    } catch (err) {
+      setTestResult({ ok: false, error: err instanceof ApiError ? err.message : 'something went wrong' })
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <form className="agent-settings" onSubmit={save}>
+      <h2>Tautulli</h2>
+      <SettingRow label="Hostname">
+        <input className="text-input" value={form.hostname} onChange={(e) => setForm({ ...form, hostname: e.target.value })} />
+      </SettingRow>
+      <SettingRow label="Port">
+        <input className="text-input" type="number" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) })} />
+      </SettingRow>
+      <SettingRow label="Use SSL">
+        <input type="checkbox" checked={form.useSsl} onChange={(e) => setForm({ ...form, useSsl: e.target.checked })} />
+      </SettingRow>
+      <SettingRow label="URL Base (optional)">
+        <input className="text-input" value={form.urlBase} onChange={(e) => setForm({ ...form, urlBase: e.target.value })} />
+      </SettingRow>
+      <SettingRow label="API Key">
+        <input className="text-input" value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} />
+      </SettingRow>
+      <div className="issue-report-form-actions">
+        <button className="btn" type="button" onClick={testConnection} disabled={testing}>
+          {testing ? 'Testing…' : 'Test Connection'}
+        </button>
+        <button className="btn btn-primary" type="submit" disabled={saving}>
+          {saving ? 'Saving…' : 'Save Changes'}
+        </button>
+      </div>
+      {testResult && (
+        <p className={testResult.ok ? 'meta-text' : 'error-text'}>
+          {testResult.ok ? 'Connection OK.' : `Connection failed: ${testResult.error}`}
+        </p>
+      )}
+      {saveError && <p className="error-text">{saveError}</p>}
+      {saved && <p className="meta-text">Saved.</p>}
+    </form>
+  )
+}
+
 function PlexSettingsTab() {
   const { loading, error, data } = useApiGet<PlexSettingsInfo>('/settings/plex')
 
@@ -588,9 +763,12 @@ function PlexSettingsTab() {
 
   if (!data.configured) {
     return (
-      <SettingRow label="Server" help="Set via CASTRARIUM_PLEX_SERVER_HOSTNAME/PORT/TOKEN -- not configured, so Discover's Recently Added row is empty.">
-        <span className="meta-text">Not configured</span>
-      </SettingRow>
+      <div>
+        <SettingRow label="Server" help="Set via CASTRARIUM_PLEX_SERVER_HOSTNAME/PORT/TOKEN -- not configured, so Discover's Recently Added row is empty.">
+          <span className="meta-text">Not configured</span>
+        </SettingRow>
+        <TautulliSettingsSection />
+      </div>
     )
   }
 
@@ -614,6 +792,7 @@ function PlexSettingsTab() {
           )}
         </SettingRow>
       )}
+      <TautulliSettingsSection />
     </div>
   )
 }
@@ -767,10 +946,34 @@ function JobsCacheSettingsTab() {
     }
   }
 
+  // Small, deliberate duplicates of loadJobs/loadCache above rather than calling them from here
+  // -- both are also called again after an action (runNow/cancel/reschedule below), and inlining
+  // the mount-time fetch keeps its actual async work directly inside the effect.
   useEffect(() => {
-    loadJobs()
-    loadCache()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let cancelled = false
+    apiGet<JobStatus[]>('/settings/jobs')
+      .then((j) => {
+        if (!cancelled) setJobs(j)
+      })
+      .catch((err) => {
+        if (!cancelled) setJobsError(err instanceof ApiError ? err.message : 'something went wrong loading jobs')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  useEffect(() => {
+    let cancelled = false
+    apiGet<CacheSettingsInfo>('/settings/cache')
+      .then((c) => {
+        if (!cancelled) setCache(c)
+      })
+      .catch((err) => {
+        if (!cancelled) setCacheError(err instanceof ApiError ? err.message : 'something went wrong loading cache stats')
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
 
   async function runNow(id: string) {
@@ -904,11 +1107,275 @@ function JobsCacheSettingsTab() {
   )
 }
 
-/** About (#125): version/build info and project links -- the one settings tab with no real
- * upstream Seerr equivalent worth adapting (its own About tab also covers update-check state and
- * other fields Castrarium doesn't have); just enough for an admin to see what's actually running. */
+/** #199: Settings -> Backup -- full PostgreSQL dump/restore, not a config-only export. UX
+ * loosely modeled on the Servarr-family Backup page (Prowlarr's live instance) for layout parity
+ * only; the mechanism underneath (pg_dump/pg_restore against Castrarium's own Postgres, not a
+ * SQLite file) is original Castrarium work -- see #199's own issue for the full reasoning,
+ * including why restoring requires a restart (pg_restore --clean swaps every table out from
+ * under the app's live connection pool) where every upstream app's own reason (a locked SQLite
+ * file) doesn't even apply here. */
+function BackupSettingsTab() {
+  const { loading, error, data } = useApiGet<BackupInfo[]>('/settings/backup')
+  const [backups, setBackups] = useState<BackupInfo[] | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [restoreResult, setRestoreResult] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
+
+  // backups starts as a copy of the fetched data, then gets mutated locally (create/delete
+  // below) -- re-synced from render, not an effect, whenever the fetch actually produces a new
+  // value.
+  const [trackedData, setTrackedData] = useState(data)
+  if (data !== trackedData) {
+    setTrackedData(data)
+    setBackups(data)
+  }
+
+  async function refresh() {
+    try {
+      const fresh = await apiGet<BackupInfo[]>('/settings/backup')
+      setBackups(fresh)
+    } catch {
+      // leave the existing list showing rather than blanking it on a transient refresh failure
+    }
+  }
+
+  async function backupNow() {
+    setBusy(true)
+    setActionError(null)
+    try {
+      await apiPost<BackupInfo>('/settings/backup')
+      await refresh()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function deleteBackup(filename: string) {
+    setBusy(true)
+    setActionError(null)
+    try {
+      await apiDelete(`/settings/backup/${encodeURIComponent(filename)}`)
+      await refresh()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Bazarr's own restore-confirmation wording (confirmed this session), reused as-is.
+  async function restoreBackup(filename: string) {
+    setBusy(true)
+    setActionError(null)
+    setRestoreResult(null)
+    try {
+      const result = await apiPost<{ ok: boolean; restartRequired: boolean; message: string }>(
+        `/settings/backup/${encodeURIComponent(filename)}/restore`,
+      )
+      setRestoreResult(result.message)
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+      setConfirmRestore(null)
+    }
+  }
+
+  async function uploadAndRestore(file: File) {
+    setBusy(true)
+    setActionError(null)
+    setRestoreResult(null)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const res = await fetch('/settings/backup/upload', { method: 'POST', body: form, credentials: 'include' })
+      const body = await res.json()
+      if (!res.ok) {
+        throw new Error(body?.error || 'restore failed')
+      }
+      setRestoreResult(body.message)
+      await refresh()
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (loading) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (error || !backups) {
+    return <p className="error-text">{error || 'not found'}</p>
+  }
+
+  return (
+    <div>
+      <div className="logs-toolbar">
+        <button className="btn btn-primary" type="button" onClick={backupNow} disabled={busy}>
+          Backup Now
+        </button>
+        <label className="btn" style={{ cursor: 'pointer' }}>
+          Restore from File…
+          <input
+            type="file"
+            accept=".dump"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void uploadAndRestore(file)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+      {actionError && <p className="error-text">{actionError}</p>}
+      {restoreResult && <p className="meta-text">{restoreResult}</p>}
+
+      {backups.length === 0 ? (
+        <p className="empty-state">No backups yet.</p>
+      ) : (
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Size</th>
+              <th>Time</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {backups.map((b) => (
+              <tr key={b.filename}>
+                <td>{b.filename}</td>
+                <td>{(b.sizeBytes / 1024).toFixed(1)} KB</td>
+                <td>{new Date(b.createdAt).toLocaleString()}</td>
+                <td>
+                  <a className="btn" href={`/settings/backup/${encodeURIComponent(b.filename)}/download`}>
+                    Download
+                  </a>{' '}
+                  <button className="btn" type="button" onClick={() => setConfirmRestore(b.filename)} disabled={busy}>
+                    Restore
+                  </button>{' '}
+                  <button className="btn btn-danger" type="button" onClick={() => deleteBackup(b.filename)} disabled={busy}>
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {confirmRestore && (
+        <div className="setting-row">
+          <p>Are you sure you want to restore the backup ({confirmRestore})?</p>
+          <p className="meta-text">Castrarium must be restarted immediately after this completes.</p>
+          <button className="btn btn-danger" type="button" onClick={() => restoreBackup(confirmRestore)} disabled={busy}>
+            Yes, restore and require a restart
+          </button>{' '}
+          <button className="btn" type="button" onClick={() => setConfirmRestore(null)} disabled={busy}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const CASTRARIUM_RELEASES_API = 'https://api.github.com/repos/Fouchger/Castrarium/releases?per_page=10'
+
+/** #200: one GitHub release as the About tab's Releases list renders it -- modeled on
+ * seerr-team/seerr's `src/components/Settings/SettingsAbout/Releases/index.tsx` (read in full
+ * this session, commit 62f45d2b1fd4b697697d2b0af81c4d9f548fad6d): relative-ish date, Latest/
+ * Current badges, an expandable changelog. Simplified from upstream: a native <details> instead
+ * of a modal (this app has no modal component yet), the release body shown as plain preformatted
+ * text instead of rendered markdown (this app has no markdown-rendering dependency, and GitHub
+ * release bodies are short enough to read as plain text) -- a disclosed simplification, not a
+ * silent one. */
+function ReleaseCard({ release, isLatest, currentVersion }: { release: GitHubRelease; isLatest: boolean; currentVersion: string }) {
+  const isCurrent = release.tag_name.replace(/^v/, '') === currentVersion
+  return (
+    <details className="release-card">
+      <summary className="release-summary">
+        <span className="release-date">{new Date(release.created_at).toLocaleDateString()}</span>
+        <span className="release-name">{release.name || release.tag_name}</span>
+        {isLatest && <span className="status-pill status-pill-available">Latest</span>}
+        {isCurrent && <span className="status-pill status-pill-requested">Current</span>}
+        <a className="btn btn-primary release-github-link" href={release.html_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+          View on GitHub
+        </a>
+      </summary>
+      <pre className="release-body">{release.body || 'No changelog text for this release.'}</pre>
+    </details>
+  )
+}
+
+/** #200: GitHub Releases, fetched directly from GitHub's own public API from the browser --
+ * matching seerr-team/seerr's own Releases component, which does the same rather than proxying
+ * through its backend. Plain fetch (not apiGet from ../api/client), since that wrapper always
+ * sends credentials: 'include', which GitHub's API neither needs nor (combined with its
+ * wildcard CORS header) permits. */
+function ReleasesList({ currentVersion }: { currentVersion: string }) {
+  const [releases, setReleases] = useState<GitHubRelease[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(CASTRARIUM_RELEASES_API)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(`GitHub returned ${res.status}`)
+        }
+        return res.json() as Promise<GitHubRelease[]>
+      })
+      .then((data) => {
+        if (!cancelled) setReleases(data.filter((r) => !r.draft))
+      })
+      .catch(() => {
+        if (!cancelled) setError('Release data is currently unavailable.')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (error) {
+    return <p className="meta-text">{error}</p>
+  }
+  if (!releases) {
+    return <p className="empty-state">Loading…</p>
+  }
+  if (releases.length === 0) {
+    // A real, observed state (not hypothetical): this repo has version tags but, at time of
+    // writing, no actual GitHub Release objects published for them -- a tag alone doesn't show
+    // up here, only a real Release does. Worth fixing at the release-process level (see this
+    // issue's own PR description), not something this component can paper over.
+    return <p className="empty-state">No GitHub releases published yet.</p>
+  }
+
+  return (
+    <div className="release-list">
+      {releases.map((release, i) => (
+        <ReleaseCard key={release.id} release={release} isLatest={i === 0} currentVersion={currentVersion} />
+      ))}
+    </div>
+  )
+}
+
+/** About (#125, extended by #200): version/build info, project links, and an update-available
+ * check + release changelog -- modeled on seerr-team/seerr's own `SettingsAbout` component
+ * (read in full this session, commit 62f45d2b1fd4b697697d2b0af81c4d9f548fad6d) for the badge/
+ * Releases behavior specifically; #200's own issue has the full citation and the deliberate
+ * difference from the Servarr family's (Radarr/Sonarr/Lidarr/Prowlarr) self-updater pages, which
+ * this does not implement -- Castrarium ships as a single Docker image with no in-place update
+ * path, this is read-only. */
 function AboutSettingsTab() {
   const { loading, error, data } = useApiGet<AboutInfo>('/settings/about')
+  const { data: status } = useApiGet<StatusInfo>('/settings/status')
 
   if (loading) {
     return <p className="empty-state">Loading…</p>
@@ -921,6 +1388,16 @@ function AboutSettingsTab() {
     <div>
       <SettingRow label="Version">
         <span>{data.version}</span>
+        {status && (
+          <a
+            className={!status.checkEnabled ? 'genre-chip' : `status-pill ${status.updateAvailable ? 'status-pill-partial' : 'status-pill-available'}`}
+            href={status.releaseUrl || 'https://github.com/Fouchger/Castrarium/releases'}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {!status.checkEnabled ? 'Version Check Disabled' : status.updateAvailable ? `Out of Date (${status.latestVersion} available)` : 'Up to Date'}
+          </a>
+        )}
       </SettingRow>
       <SettingRow label="Go Version">
         <span>{data.goVersion}</span>
@@ -937,6 +1414,8 @@ function AboutSettingsTab() {
           </a>
         </p>
       </SettingRow>
+      <h3 className="heading">Releases</h3>
+      <ReleasesList currentVersion={data.version} />
     </div>
   )
 }
@@ -952,7 +1431,7 @@ export function SettingsPage() {
     <div>
       <h1>Settings</h1>
       <div className="settings-tabs">
-        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'logs', 'jobsCache', 'about'] as Tab[]).map((t) => (
+        {(['general', 'users', 'services', 'notifications', 'metadataProviders', 'plex', 'network', 'logs', 'jobsCache', 'backup', 'about'] as Tab[]).map((t) => (
           <button
             key={t}
             className={`settings-tab${tab === t ? ' settings-tab-active' : ''}`}
@@ -972,6 +1451,7 @@ export function SettingsPage() {
       {tab === 'network' && <NetworkSettingsTab />}
       {tab === 'logs' && <LogsSettingsTab />}
       {tab === 'jobsCache' && <JobsCacheSettingsTab />}
+      {tab === 'backup' && <BackupSettingsTab />}
       {tab === 'about' && <AboutSettingsTab />}
     </div>
   )

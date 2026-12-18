@@ -1,0 +1,11 @@
+-- Runs once, only on a brand-new appdata/postgres volume (the official Postgres image only
+-- executes /docker-entrypoint-initdb.d/* the first time its data directory is initialized).
+--
+-- castrarium_test exists so `go test -tags integration ./test/integration/...` has its own
+-- database to TRUNCATE between tests -- before this, every integration test connected to the
+-- same `castrarium` database docker-compose.dev.yml provisions for `go run ./cmd/castrarium`
+-- itself, so running the suite against a live dev backend silently wiped its data (users,
+-- media, requests, configured Radarr/Sonarr servers, ...), discovered while adding #154's own
+-- watchlist-sync tests. Same user/password as the main castrarium database -- this is
+-- throwaway local dev/test data, not anything requiring separate credentials.
+CREATE DATABASE castrarium_test OWNER castrarium;

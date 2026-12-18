@@ -14,16 +14,16 @@ type Config struct {
 	DatabaseURL string
 	RedisAddr   string
 	RedisDB     int
+	// BackupDir is where #199's Settings -> Backup reads/writes pg_dump archives -- the
+	// production compose profile bind-mounts this to ./appdata/backup on the host (the
+	// castrarium container's first persistent volume, #32/#114 established the pattern for
+	// Postgres/Redis); the local-dev default below points at the same appdata/ tree used there,
+	// for a bare `go run` with no container involved.
+	BackupDir string
 
 	// PlexMachineID identifies "the" Plex server whose sharing list gates SSO login access --
 	// equivalent to upstream's settings.plex.machineId. Empty means Plex SSO isn't configured.
 	PlexMachineID string
-	// SSOAutoCreateAccounts gates auto-creating a Castrarium account for anyone who has matching
-	// Plex/Jellyfin server access but no existing account -- equivalent to upstream's
-	// newPlexLogin toggle, which it deliberately reuses for both providers; Castrarium does too.
-	// This is a stopgap env-var setting until a real runtime settings feature exists (Admin
-	// milestone) -- it can't be changed without a restart.
-	SSOAutoCreateAccounts bool
 	// DefaultSSOPermissions is the permission bitmask granted to an account auto-created via SSO.
 	DefaultSSOPermissions int64
 
@@ -75,16 +75,6 @@ type Config struct {
 	// real Seerr's own best-effort RT/IMDb scrapers instead -- see internal/ratings.NewService's
 	// own doc comment for why that's a construction-time either/or choice, not a per-call one.
 	OMDBAPIKey string
-
-	// RequestQuotaMovieLimit/RequestQuotaDays and the TV equivalents configure #44's per-user
-	// request quota -- 0 limit means unlimited. A stopgap env-var setting, like
-	// SSOAutoCreateAccounts above, until #49's real settings subsystem exists; upstream makes
-	// this a per-user, admin-editable value (UserSettings), which this instance-wide default
-	// does not yet replicate.
-	RequestQuotaMovieLimit int
-	RequestQuotaMovieDays  int
-	RequestQuotaTVLimit    int
-	RequestQuotaTVDays     int
 }
 
 // Load reads Config from the environment, applying local-dev defaults for anything unset.
@@ -97,6 +87,7 @@ func Load() (Config, error) {
 		// without checking that's actually safe on the machine running them.
 		DatabaseURL: getEnv("CASTRARIUM_DATABASE_URL", "postgres://castrarium:castrarium@localhost:5433/castrarium?sslmode=disable"),
 		RedisAddr:   getEnv("CASTRARIUM_REDIS_ADDR", "localhost:6380"),
+		BackupDir:   getEnv("CASTRARIUM_BACKUP_DIR", "./appdata/backup"),
 
 		PlexMachineID: getEnv("CASTRARIUM_PLEX_MACHINE_ID", ""),
 
@@ -158,41 +149,11 @@ func Load() (Config, error) {
 	}
 	cfg.SMTPPort = smtpPort
 
-	autoCreate, err := getEnvBool("CASTRARIUM_SSO_AUTO_CREATE_ACCOUNTS", false)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.SSOAutoCreateAccounts = autoCreate
-
 	defaultPermissions, err := getEnvInt64("CASTRARIUM_DEFAULT_SSO_PERMISSIONS", 0)
 	if err != nil {
 		return Config{}, err
 	}
 	cfg.DefaultSSOPermissions = defaultPermissions
-
-	requestQuotaMovieLimit, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_MOVIE_LIMIT", 0)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RequestQuotaMovieLimit = requestQuotaMovieLimit
-
-	requestQuotaMovieDays, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_MOVIE_DAYS", 7)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RequestQuotaMovieDays = requestQuotaMovieDays
-
-	requestQuotaTVLimit, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_TV_LIMIT", 0)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RequestQuotaTVLimit = requestQuotaTVLimit
-
-	requestQuotaTVDays, err := getEnvInt("CASTRARIUM_REQUEST_QUOTA_TV_DAYS", 7)
-	if err != nil {
-		return Config{}, err
-	}
-	cfg.RequestQuotaTVDays = requestQuotaTVDays
 
 	return cfg, nil
 }

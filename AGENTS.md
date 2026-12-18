@@ -6,8 +6,8 @@ repository. Read this before writing code here.
 ## What Castrarium is
 
 Castrarium is a single Go service that replaces the need to run a separate Radarr, Sonarr,
-Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance. One binary, one database, one
-UI, covering:
+Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr and autobrr instance. One codebase, one
+module, one database, one UI, covering:
 
 - **Indexer management** (Prowlarr-equivalent) — Torznab/Newznab indexer config, search
   aggregation.
@@ -17,6 +17,10 @@ UI, covering:
 - **Subtitle management** (Bazarr-equivalent).
 - **Media request portal** (Overseerr/Jellyseerr/Seerr-equivalent) — the user-facing "please get
   this" front end that queues into the domains above.
+- **Real-time announce automation** (autobrr-equivalent) — reacts to IRC announce/RSS feeds from
+  trackers the instant a release posts, matches it against user-defined filters, and pushes
+  straight to a download client or another domain above — materially faster than the RSS-polling
+  approach the domains above use on their own.
 - **Download orchestration** — integrates with an externally-run **qBittorrent** container for
   the actual downloading, and with an externally-run **Gluetun** container for VPN routing.
   Castrarium can also generate/manage the `docker-compose` config for both, but never copies or
@@ -24,6 +28,24 @@ UI, covering:
 
 Stack: **Go**, **PostgreSQL** (primary datastore), **Redis** (caching, job queues, rate limiting,
 pub/sub for live UI updates).
+
+### One main binary, plus an optional worker process where that genuinely fits better
+
+The default is still one binary (`cmd/castrarium`) serving the API and the web UI, with
+`internal/jobs` handling anything periodic (RSS sweeps, library scans, queue processing) as a
+scheduled task inside that same process — that covers the overwhelming majority of background
+work, and is still where new background work should go by default.
+
+A second, additional binary (`cmd/<name>`) and its own `deploy/docker/docker-compose.yml`
+service — built from this same repository and module, never a separate project — is justified
+only when a component is a genuinely long-lived, stateful connection that wants its own process
+lifecycle: independent restart/backoff, surviving an API-server redeploy without dropping its own
+session. The clearest example is autobrr's IRC announce listener (reserved domain:
+`internal/autobrr/`) — an always-open IRC connection has nothing in common with a periodic sweep,
+and bolting it onto the API binary as a goroutine would mean an API restart silently drops it.
+See [`docs/adr/0004-optional-worker-processes.md`](docs/adr/0004-optional-worker-processes.md) for
+the full reasoning. This is an exception, not a new default: before adding a worker binary for
+anything else, check whether `internal/jobs`'s existing scheduler already covers it.
 
 ## License and attribution — read this before porting any code
 
@@ -40,6 +62,10 @@ below are written to be followed mechanically — by an AI agent as much as a hu
 - Overseerr / Jellyseerr / Seerr → **MIT**. Porting is fine; MIT is permissive and
   GPL-compatible, but the original MIT copyright/permission notice must be preserved for the
   ported portion.
+- autobrr → **GPL-2.0-or-later** (confirmed via its own per-file SPDX headers, e.g.
+  `internal/announce/announce.go`: `SPDX-License-Identifier: GPL-2.0-or-later` — not inferred from
+  the repo's top-level `LICENSE` file alone). Porting is fine; GPL-2.0-or-later is exactly the
+  case GPL-3.0 is designed to absorb, no interpretation required.
 - qBittorrent, Gluetun → **do not port their code at all.** We only run their official Docker
   images and talk to the APIs/config surfaces they publish. Never vendor, copy, or adapt their
   source.
@@ -174,7 +200,9 @@ canonical license texts.
 ## Repository layout
 
 ```
-cmd/castrarium/        Entry point — single binary, wires everything in internal/ together.
+cmd/castrarium/        Entry point — the main binary, wires everything in internal/ together,
+                       serves the API and the web UI. The default; see "What Castrarium is" above
+                       for when an additional cmd/<name> worker binary is actually justified.
 internal/
   app/                 Bootstrap/dependency wiring.
   config/              Configuration loading (env, file, defaults).
@@ -196,6 +224,9 @@ internal/
   music/               Lidarr-equivalent domain: artist/album tracking.
   subtitles/           Bazarr-equivalent domain: subtitle provider search/scoring/sync.
   requests/            Overseerr/Jellyseerr/Seerr-equivalent domain: user request workflow.
+  autobrr/             autobrr-equivalent domain: IRC/RSS announce monitoring, filter matching,
+                       real-time push to a download client or another domain above. Scope reserved
+                       by #240; not yet implemented — see internal/autobrr/README.md.
   metadata/            External metadata providers (TMDB, TVDB, MusicBrainz, etc.).
   quality/             Quality profiles, release scoring — shared across movies/series/music.
   parser/              Release-name parsing — shared across movies/series/music/indexers.
@@ -223,6 +254,13 @@ short version, binding on every contributor and agent:
 
 - `main` is production only. `dev` is the consolidated development branch. Every piece of work
   happens on its own `feature/<slug>` / `fix/<slug>` / `chore/<slug>` branch cut from `dev`.
+- **Every piece of work happens in its own git worktree, not just its own branch.** Multiple
+  contributors and AI agent sessions routinely work in this repository at the same time; a
+  correctly-named branch alone does not stop one of them from switching the single shared
+  checkout out from under another one mid-work (observed directly, repeatedly). A separate
+  worktree — a genuinely separate working directory for the same repo (`git worktree add`) —
+  does. Work directly in the shared primary checkout only when you are certain nothing else is
+  using it.
 - **Never commit or push directly to `dev` or `main`.** Always branch from `dev`, open a pull
   request back into `dev`, and stop there.
 - **Never merge your own pull request, and never merge anyone else's.** Only the administrator
@@ -257,6 +295,11 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
   child tasks until each has one clear outcome. Each child should state its parent, owner,
   dependencies, source/design links, acceptance criteria, and required evidence — keep new scope
   visible rather than silently expanding or dropping it mid-task.
+- When decomposing a feature/screen that has a known reference implementation, explicitly list
+  every adjacent piece the reference has for it — detail views reached from a list, secondary
+  sections/rows, empty/error states, settings that feed the screen — not just the obvious
+  top-level page, so a correctly-built slice doesn't ship with a sibling gap next to it. See
+  "Reference fidelity verification" below; this is not optional for that kind of work.
 - When a task moves to in-progress, exactly one owner actively implements it; others may review or
   advise but shouldn't work the same task in parallel. If parallel work is genuinely needed, split
   it into non-overlapping child tasks with one owner each. Hand off ownership explicitly — record
@@ -266,7 +309,51 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
   plainly rather than guessing at commands, and add the real ones here the moment a slice creates
   them.
 - A work package isn't done because its PR merged. Its issue needs actual acceptance evidence —
-  including the relevant failure/recovery path, not just the happy path — before it's closed.
+  including the relevant failure/recovery path, not just the happy path, and, for anything with a
+  known reference implementation, the fidelity evidence described below — before it's closed.
+
+## Reference fidelity verification
+
+This project got burned early by shipping screens and behavior that were structurally correct but
+built from memory of what the reference app looks like, rather than from actually looking at it —
+then having to redo the work once gaps surfaced in real use:
+[`2ee41a6`](https://github.com/Fouchger/Castrarium/commit/2ee41a6) rebuilt the brand identity
+because the first pass was "an invented theme" instead of the real one;
+[`2d0fb45`](https://github.com/Fouchger/Castrarium/commit/2d0fb45) rebuilt Discover & Browse "to
+actually match Seerr's real layout" because the first pass (#89) didn't; #122 added the admin
+per-user detail page that #94 shipped without; #123 added the Discover rows that #89/#97 shipped
+without. Each of those was extra work that a few minutes of looking at the real thing up front
+would have avoided — rework like this is the actual time sink, not the extra minute spent
+checking. The following is mandatory, not optional, for anything that recreates known behavior
+from Radarr/Sonarr/Lidarr/Prowlarr/Bazarr/Overseerr/Jellyseerr/Seerr, or from the prior
+`Castrarium_dev` (V2) effort:
+
+1. **Look before you build.** Before writing acceptance criteria or code for a screen, endpoint,
+   or behavior that has a real precedent, actually open that precedent in this session — the live
+   reference app, a screenshot of it, or the specific V2 source file — and note in the issue what
+   you looked at (URL, file path, or screenshot). Writing acceptance criteria from recollection of
+   "what Seerr roughly looks like" is exactly what produced the rebuilds above; it is not
+   acceptable for anything the user will actually look at or click.
+2. **Enumerate siblings when you slice.** Per the task-breakdown rule above: list every adjacent
+   piece of the reference for that feature at decomposition time, not after the user notices one
+   is missing. If you're deliberately deferring a piece the reference has, say so on the issue
+   instead of silently omitting it — a stated, tracked gap is fine; a silent one is what we're
+   trying to stop.
+3. **Close with fidelity evidence, not just passing tests.** For any issue covered by this
+   section, the acceptance evidence recorded on the issue must include a side-by-side note: what
+   was compared against the reference, what matches, and what is intentionally different (and
+   why). A PR description that only says "implements X" with no mention of what it was checked
+   against does not meet this bar.
+4. **Don't let velocity outrun verification.** It's fine to move fast through a backlog of
+   well-scoped issues; it is not fine to open several broad screen/feature epics at once without
+   fidelity-checking each against its reference before moving to the next — that's how structural
+   gaps compound across many screens before anyone looks at the running app. Especially while
+   there's still a lot of rewrite and integration ahead, finish and fidelity-check one broad epic
+   before starting the next one, rather than racing ahead and patching gaps later.
+
+This does not relax the license-porting rules above — looking at upstream behavior for fidelity is
+not the same as copying its code, text, or assets, and the attribution rules in "License and
+attribution" still apply if you copy anything, not just look at it.
 
 ## Engineering discipline
 
@@ -287,6 +374,11 @@ Full policy: [`docs/project-board.md`](docs/project-board.md). The short version
 - Add tests when behavior, contracts, migrations, recovery, or permissions change. For
   documentation, formatting, or other low-impact changes, use an appropriate (not artificial)
   verification step instead, and say in the PR what was actually run and what remains unverified.
+- For any `web/` change, run the app and exercise the actual screen in a browser — type checks
+  and unit tests verify code correctness, not that the screen matches what was asked for or its
+  reference. If you can't run it in this session, say so plainly in the PR instead of reporting
+  the task complete. See "Reference fidelity verification" above for screens/behavior with a known
+  precedent.
 
 ## Go conventions
 
