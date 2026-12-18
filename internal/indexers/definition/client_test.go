@@ -2,10 +2,13 @@ package definition
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Fouchger/Castrarium/internal/indexers/challengesolver"
 )
 
 const publicSearchYAML = `
@@ -775,5 +778,97 @@ func TestClient_Search_AndMatchFiltersRowsByKeyword(t *testing.T) {
 	}
 	if len(all) != 3 {
 		t.Fatalf("Search() with no keywords returned %d results, want 3 (no filtering applied)", len(all))
+	}
+}
+
+// cloudflareBypassYAML is a minimal site flagged Definition.CloudflareBypass, used to test that
+// Client routes through a configured challenge solver instead of its own http.Client (#238).
+const cloudflareBypassYAML = `
+id: cfbypasstest
+name: Cloudflare Bypass Test
+description: a test site that requires a challenge solver
+language: en-US
+type: public
+cloudflareBypass: true
+links:
+  - %s
+caps:
+  categorymappings: []
+search:
+  paths:
+    - path: /search
+  rows:
+    selector: "div.row"
+  fields:
+    title:
+      selector: ".title"
+`
+
+func TestClient_Search_RequiresChallengeSolverWhenFlaggedButNotConfigured(t *testing.T) {
+	def, err := Load(strings.NewReader(renderFixture(cloudflareBypassYAML, "https://example.invalid")))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+
+	_, err = client.Search(context.Background(), Query{Keywords: "x"})
+	if err == nil {
+		t.Fatal("Search() returned no error, want ErrChallengeSolverRequired")
+	}
+	if !strings.Contains(err.Error(), "requires a Cloudflare challenge solver") {
+		t.Errorf("error = %v, want a clear challenge-solver-required message", err)
+	}
+}
+
+func TestClient_Search_RoutesThroughChallengeSolverWhenConfigured(t *testing.T) {
+	solverSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Cmd string `json:"cmd"`
+			URL string `json:"url"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		if req.Cmd != "request.get" || !strings.Contains(req.URL, "/search") {
+			t.Errorf("solver received cmd=%q url=%q, want request.get for /search", req.Cmd, req.URL)
+		}
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"status": "ok",
+			"solution": map[string]interface{}{
+				"url":    req.URL,
+				"status": 200,
+				"response": `<html><body>
+					<div class="row"><span class="title">Solved Result</span></div>
+				</body></html>`,
+				"cookies": []map[string]string{{"name": "cf_clearance", "value": "abc"}},
+			},
+		})
+	}))
+	defer solverSrv.Close()
+
+	// siteSrv never needs to actually be reached by Search (the whole point is the request goes
+	// through the solver instead) -- only its URL is used as the definition's own base link.
+	siteSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("site received a direct request %s %s; want it routed through the solver instead", r.Method, r.URL)
+	}))
+	defer siteSrv.Close()
+
+	def, err := Load(strings.NewReader(renderFixture(cloudflareBypassYAML, siteSrv.URL)))
+	if err != nil {
+		t.Fatalf("Load() returned error: %v", err)
+	}
+	client, err := NewClient(def, nil, "")
+	if err != nil {
+		t.Fatalf("NewClient() returned error: %v", err)
+	}
+	client.SetChallengeSolver(challengesolver.NewClient(solverSrv.URL, nil))
+
+	results, err := client.Search(context.Background(), Query{Keywords: "x"})
+	if err != nil {
+		t.Fatalf("Search() returned error: %v", err)
+	}
+	if len(results) != 1 || results[0].Title != "Solved Result" {
+		t.Fatalf("results = %+v, want one result titled \"Solved Result\"", results)
 	}
 }

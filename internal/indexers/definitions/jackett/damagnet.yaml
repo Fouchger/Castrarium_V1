@@ -8,11 +8,15 @@
 # (internal/indexers/definition). ".Today.Year" became Castrarium's own currentYear template
 # function; the grab-time infohash/magnet resolution step is out of scope for this batch (see
 # #239) -- "download" here is the details page URL, same two-phase model upstream itself uses.
+# cloudflareBypass: true added (#238): this site puts every request behind a Cloudflare
+# JS challenge Jackett itself flags advisory-only via "info_flaresolverr" -- promoted here into a
+# real structural flag this engine enforces (internal/indexers/challengesolver).
 id: damagnet
 name: DaMagNet
 description: "DaMagNet is a Public DHT Crawler"
 language: en-US
 type: public
+cloudflareBypass: true
 encoding: UTF-8
 links:
   - https://damag.net/

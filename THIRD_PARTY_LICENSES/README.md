@@ -23,6 +23,8 @@ holds the per-project detail and the full, canonical license texts.
 | qBittorrent | [qbittorrent/qBittorrent](https://github.com/qbittorrent/qBittorrent) | GPL-2.0-or-later (source) / GPL-3.0-or-later (binary distribution), OpenSSL exception | Unmodified official binary/Docker image run alongside Castrarium; integration is via its WebUI API only — see [`qbittorrent/NOTICE.md`](qbittorrent/NOTICE.md) |
 | Gluetun | [qdm12/gluetun](https://github.com/qdm12/gluetun) | MIT | Unmodified official Docker image run alongside Castrarium; integration is via its control server API and config generation only — see [`gluetun/NOTICE.md`](gluetun/NOTICE.md) |
 | Jackett | [Jackett/Jackett](https://github.com/Jackett/Jackett) | GPL-2.0 (version 2 only stated; ported here under its §9 "no version specified" fallback) | Per-site indexer definitions (login flow, search params, category mappings, parsing rules) ported/translated to Go, batch by batch — see [`jackett/NOTICE.md`](jackett/NOTICE.md) and [ADR 0003](../docs/adr/0003-jackett-definitions-ported-under-gpl2-section9.md) for the full basis |
+| FlareSolverr | [FlareSolverr/FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) | MIT | Unmodified official Docker image run alongside Castrarium (optional); integration is via its `/v1` challenge-solving API only — see [`flaresolverr/NOTICE.md`](flaresolverr/NOTICE.md) |
+| ByParr | [ThePhaseless/Byparr](https://github.com/ThePhaseless/Byparr) | GPL-3.0 | Unmodified official Docker image run alongside Castrarium (optional, drop-in alternative to FlareSolverr); integration is via the same `/v1` API only — see [`byparr/NOTICE.md`](byparr/NOTICE.md) |
 
 ## Library dependencies (not ported code)
 
