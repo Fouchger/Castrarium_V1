@@ -14,11 +14,14 @@ import type {
   NotificationAgentType,
   PlexSettingsInfo,
   RadarrServer,
+  RadarrTestResult,
   SonarrServer,
+  SonarrTestResult,
   StatusInfo,
   TautulliSettingsInfo,
   TestResult,
 } from '../api/types'
+import { Modal } from '../components/Modal'
 import { PermissionToggles } from '../components/PermissionToggles'
 import { useApiGet } from '../hooks/useApiGet'
 
@@ -340,23 +343,36 @@ function ServerList({ kind, servers, onDeleted }: { kind: ServerKind; servers: S
   )
 }
 
-/** Add a Radarr or Sonarr server (#95), with a test-before-save connection check -- the same
- * posture the backend's own POST /settings/{radarr,sonarr}/test endpoints are built for. */
-function ServerForm({ kind, onCreated }: { kind: ServerKind; onCreated: (s: Server) => void }) {
+const RADARR_MINIMUM_AVAILABILITY = [
+  { value: 'announced', label: 'Announced' },
+  { value: 'inCinemas', label: 'In Cinemas' },
+  { value: 'released', label: 'Released' },
+]
+const SONARR_SERIES_TYPE = [
+  { value: 'standard', label: 'Standard' },
+  { value: 'daily', label: 'Daily' },
+]
+
+/** Add a Radarr or Sonarr server (#95, #266), as a modal matching Seerr's real RadarrModal/
+ * SonarrModal: Quality Profile/Root Folder/Tags are real dropdowns, disabled until Test
+ * Connection succeeds and populates them from the live server -- an admin never has to already
+ * know Radarr/Sonarr's internal numeric IDs or exact path strings. */
+function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated: (s: Server) => void; onClose: () => void }) {
   const [name, setName] = useState('')
   const [hostname, setHostname] = useState('')
   const [port, setPort] = useState(kind === 'radarr' ? '7878' : '8989')
   const [useSsl, setUseSsl] = useState(false)
   const [urlBase, setUrlBase] = useState('')
   const [apiKey, setApiKey] = useState('')
-  const [qualityProfileId, setQualityProfileId] = useState('1')
+  const [qualityProfileId, setQualityProfileId] = useState('')
   const [rootFolder, setRootFolder] = useState('')
   const [is4k, setIs4k] = useState(false)
   const [isDefault, setIsDefault] = useState(false)
   const [minimumAvailability, setMinimumAvailability] = useState('released')
   const [seriesType, setSeriesType] = useState('standard')
   const [seasonFolder, setSeasonFolder] = useState(true)
-  const [testResult, setTestResult] = useState<TestResult | null>(null)
+  const [selectedTags, setSelectedTags] = useState<number[]>([])
+  const [testResult, setTestResult] = useState<RadarrTestResult | SonarrTestResult | null>(null)
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -369,7 +385,14 @@ function ServerForm({ kind, onCreated }: { kind: ServerKind; onCreated: (s: Serv
     setTesting(true)
     setTestResult(null)
     try {
-      setTestResult(await apiPost<TestResult>(`/settings/${kind}/test`, connectionFields()))
+      const result = await apiPost<RadarrTestResult | SonarrTestResult>(`/settings/${kind}/test`, connectionFields())
+      setTestResult(result)
+      if (result.ok && result.rootFolders && result.rootFolders.length > 0 && !rootFolder) {
+        setRootFolder(result.rootFolders[0].path)
+      }
+      if (result.ok && result.profiles && result.profiles.length > 0 && !qualityProfileId) {
+        setQualityProfileId(String(result.profiles[0].id))
+      }
     } catch (err) {
       setTestResult({ ok: false, error: err instanceof ApiError ? err.message : 'something went wrong' })
     } finally {
@@ -377,8 +400,11 @@ function ServerForm({ kind, onCreated }: { kind: ServerKind; onCreated: (s: Serv
     }
   }
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
+  function toggleTag(id: number) {
+    setSelectedTags((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]))
+  }
+
+  async function submit() {
     setSaving(true)
     setError(null)
     try {
@@ -386,19 +412,15 @@ function ServerForm({ kind, onCreated }: { kind: ServerKind; onCreated: (s: Serv
         kind === 'radarr'
           ? {
               name, ...connectionFields(), is4k, isDefault,
-              qualityProfileId: Number(qualityProfileId), rootFolder, minimumAvailability,
+              qualityProfileId: Number(qualityProfileId), rootFolder, minimumAvailability, tags: selectedTags,
             }
           : {
               name, ...connectionFields(), is4k, isDefault,
-              qualityProfileId: Number(qualityProfileId), rootFolder, seriesType, seasonFolder,
+              qualityProfileId: Number(qualityProfileId), rootFolder, seriesType, seasonFolder, tags: selectedTags,
             }
       const created = await apiPost<Server>(`/settings/${kind}`, body)
       onCreated(created)
-      setName('')
-      setHostname('')
-      setApiKey('')
-      setRootFolder('')
-      setTestResult(null)
+      onClose()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'something went wrong')
     } finally {
@@ -406,33 +428,23 @@ function ServerForm({ kind, onCreated }: { kind: ServerKind; onCreated: (s: Serv
     }
   }
 
+  const validated = testResult?.ok === true
+  const okDisabled = saving || testing || !validated || !qualityProfileId || !rootFolder || !name || !hostname
+
   return (
-    <form className="server-form" onSubmit={submit}>
+    <Modal
+      title={`Add ${kind === 'radarr' ? 'Radarr' : 'Sonarr'} Server`}
+      onCancel={onClose}
+      onOk={submit}
+      okText={saving ? 'Adding…' : 'Add Server'}
+      okDisabled={okDisabled}
+    >
       <div className="server-form-grid">
         <input className="text-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
         <input className="text-input" placeholder="Hostname" value={hostname} onChange={(e) => setHostname(e.target.value)} required />
         <input className="text-input" type="number" placeholder="Port" value={port} onChange={(e) => setPort(e.target.value)} required />
         <input className="text-input" placeholder="URL Base (optional)" value={urlBase} onChange={(e) => setUrlBase(e.target.value)} />
         <input className="text-input" placeholder="API Key" value={apiKey} onChange={(e) => setApiKey(e.target.value)} required />
-        <input
-          className="text-input"
-          type="number"
-          placeholder="Quality Profile ID"
-          value={qualityProfileId}
-          onChange={(e) => setQualityProfileId(e.target.value)}
-          required
-        />
-        <input className="text-input" placeholder="Root Folder" value={rootFolder} onChange={(e) => setRootFolder(e.target.value)} required />
-        {kind === 'radarr' ? (
-          <input
-            className="text-input"
-            placeholder="Minimum Availability"
-            value={minimumAvailability}
-            onChange={(e) => setMinimumAvailability(e.target.value)}
-          />
-        ) : (
-          <input className="text-input" placeholder="Series Type" value={seriesType} onChange={(e) => setSeriesType(e.target.value)} />
-        )}
       </div>
       <div className="permission-toggles">
         <label className="permission-toggle">
@@ -455,20 +467,77 @@ function ServerForm({ kind, onCreated }: { kind: ServerKind; onCreated: (s: Serv
         )}
       </div>
       <div className="issue-report-form-actions">
-        <button className="btn" type="button" onClick={testConnection} disabled={testing}>
+        <button className="btn" type="button" onClick={testConnection} disabled={testing || !hostname || !port || !apiKey}>
           {testing ? 'Testing…' : 'Test Connection'}
         </button>
-        <button className="btn btn-primary" type="submit" disabled={saving}>
-          {saving ? 'Adding…' : `Add ${kind === 'radarr' ? 'Radarr' : 'Sonarr'} Server`}
-        </button>
+        {testResult && (
+          <p className={testResult.ok ? 'meta-text' : 'error-text'}>
+            {testResult.ok ? 'Connection OK.' : `Connection failed: ${testResult.error}`}
+          </p>
+        )}
       </div>
-      {testResult && (
-        <p className={testResult.ok ? 'meta-text' : 'error-text'}>
-          {testResult.ok ? 'Connection OK.' : `Connection failed: ${testResult.error}`}
-        </p>
+      <SettingRow label="Quality Profile">
+        <select
+          className="text-input"
+          value={qualityProfileId}
+          onChange={(e) => setQualityProfileId(e.target.value)}
+          disabled={!validated}
+        >
+          <option value="">{!validated ? 'Test connection to load quality profiles' : 'Select quality profile'}</option>
+          {testResult?.profiles?.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
+      <SettingRow label="Root Folder">
+        <select className="text-input" value={rootFolder} onChange={(e) => setRootFolder(e.target.value)} disabled={!validated}>
+          <option value="">{!validated ? 'Test connection to load root folders' : 'Select root folder'}</option>
+          {testResult?.rootFolders?.map((f) => (
+            <option key={f.id} value={f.path}>
+              {f.path}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
+      {kind === 'radarr' ? (
+        <SettingRow label="Minimum Availability">
+          <select className="text-input" value={minimumAvailability} onChange={(e) => setMinimumAvailability(e.target.value)}>
+            {RADARR_MINIMUM_AVAILABILITY.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+      ) : (
+        <SettingRow label="Series Type">
+          <select className="text-input" value={seriesType} onChange={(e) => setSeriesType(e.target.value)}>
+            {SONARR_SERIES_TYPE.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
       )}
+      <SettingRow label="Tags" help={!validated ? 'Test connection to load tags.' : undefined}>
+        {validated && testResult?.tags && testResult.tags.length > 0 ? (
+          <div className="permission-toggles">
+            {testResult.tags.map((tag) => (
+              <label className="permission-toggle" key={tag.id}>
+                <input type="checkbox" checked={selectedTags.includes(tag.id)} onChange={() => toggleTag(tag.id)} />
+                {tag.label}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <span className="meta-text">{validated ? 'No tags.' : ''}</span>
+        )}
+      </SettingRow>
       {error && <p className="error-text">{error}</p>}
-    </form>
+    </Modal>
   )
 }
 
@@ -477,6 +546,8 @@ function ServicesSettingsTab() {
   const sonarr = useApiGet<SonarrServer[]>('/settings/sonarr')
   const [radarrServers, setRadarrServers] = useState<RadarrServer[]>([])
   const [sonarrServers, setSonarrServers] = useState<SonarrServer[]>([])
+  const [showRadarrModal, setShowRadarrModal] = useState(false)
+  const [showSonarrModal, setShowSonarrModal] = useState(false)
 
   // radarrServers/sonarrServers start as a copy of the fetched data, then get mutated locally
   // (add/delete above) -- re-synced from render, not an effect, whenever a fetch actually
@@ -500,7 +571,16 @@ function ServicesSettingsTab() {
       {!radarr.loading && !radarr.error && (
         <ServerList kind="radarr" servers={radarrServers} onDeleted={(id) => setRadarrServers((prev) => prev.filter((s) => s.id !== id))} />
       )}
-      <ServerForm kind="radarr" onCreated={(s) => setRadarrServers((prev) => [...prev, s as RadarrServer])} />
+      <button className="btn btn-primary" type="button" onClick={() => setShowRadarrModal(true)}>
+        Add Radarr Server
+      </button>
+      {showRadarrModal && (
+        <ServerModal
+          kind="radarr"
+          onClose={() => setShowRadarrModal(false)}
+          onCreated={(s) => setRadarrServers((prev) => [...prev, s as RadarrServer])}
+        />
+      )}
 
       <h2>Sonarr</h2>
       {sonarr.loading && <p className="empty-state">Loading…</p>}
@@ -508,7 +588,16 @@ function ServicesSettingsTab() {
       {!sonarr.loading && !sonarr.error && (
         <ServerList kind="sonarr" servers={sonarrServers} onDeleted={(id) => setSonarrServers((prev) => prev.filter((s) => s.id !== id))} />
       )}
-      <ServerForm kind="sonarr" onCreated={(s) => setSonarrServers((prev) => [...prev, s as SonarrServer])} />
+      <button className="btn btn-primary" type="button" onClick={() => setShowSonarrModal(true)}>
+        Add Sonarr Server
+      </button>
+      {showSonarrModal && (
+        <ServerModal
+          kind="sonarr"
+          onClose={() => setShowSonarrModal(false)}
+          onCreated={(s) => setSonarrServers((prev) => [...prev, s as SonarrServer])}
+        />
+      )}
     </div>
   )
 }

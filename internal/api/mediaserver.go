@@ -107,8 +107,21 @@ func (req testConnectionRequest) serverConfig() mediaservers.ServerConfig {
 	return mediaservers.ServerConfig{Hostname: req.Hostname, Port: req.Port, UseSSL: req.UseSSL, URLBase: urlBase, APIKey: req.APIKey}
 }
 
+// radarrTestConnectionResult is what a successful TestRadarrConnection returns -- #266: the
+// admin's Add/Edit Radarr form uses these to populate its Quality Profile/Root Folder/Tags
+// dropdowns, matching Seerr's own RadarrTestResponse shape
+// (src/components/Settings/SettingsServices, read this session).
+type radarrTestConnectionResult struct {
+	OK          bool                                `json:"ok"`
+	Error       string                              `json:"error,omitempty"`
+	Profiles    []mediaservers.RadarrQualityProfile `json:"profiles,omitempty"`
+	RootFolders []mediaservers.RadarrRootFolder     `json:"rootFolders,omitempty"`
+	Tags        []mediaservers.RadarrTag            `json:"tags,omitempty"`
+}
+
 // TestRadarrConnection handles POST /settings/radarr/test -- validates a server's
-// reachability/API key before it's ever saved.
+// reachability/API key before it's ever saved, and (#266) returns its live quality
+// profiles/root folders/tags for the add-server form's dropdowns.
 func (h *MediaServerHandler) TestRadarrConnection(w http.ResponseWriter, r *http.Request) {
 	var req testConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -118,10 +131,26 @@ func (h *MediaServerHandler) TestRadarrConnection(w http.ResponseWriter, r *http
 
 	client := mediaservers.NewRadarrClient(req.serverConfig().BaseURL(), req.APIKey)
 	if err := client.GetSystemStatus(r.Context()); err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		writeJSON(w, http.StatusOK, radarrTestConnectionResult{OK: false, Error: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+
+	profiles, err := client.GetQualityProfiles(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, radarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	folders, err := client.GetRootFolders(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, radarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	tags, err := client.GetTags(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, radarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, radarrTestConnectionResult{OK: true, Profiles: profiles, RootFolders: folders, Tags: tags})
 }
 
 type sonarrServerRequest struct {
@@ -196,6 +225,17 @@ func (h *MediaServerHandler) DeleteSonarrServer(w http.ResponseWriter, r *http.R
 }
 
 // TestSonarrConnection handles POST /settings/sonarr/test.
+// sonarrTestConnectionResult is TestSonarrConnection's success shape -- see
+// radarrTestConnectionResult's own doc comment (#266).
+type sonarrTestConnectionResult struct {
+	OK                bool                                `json:"ok"`
+	Error             string                              `json:"error,omitempty"`
+	Profiles          []mediaservers.SonarrQualityProfile `json:"profiles,omitempty"`
+	LanguageProfiles  []mediaservers.SonarrLanguageProfile `json:"languageProfiles,omitempty"`
+	RootFolders       []mediaservers.SonarrRootFolder     `json:"rootFolders,omitempty"`
+	Tags              []mediaservers.SonarrTag            `json:"tags,omitempty"`
+}
+
 func (h *MediaServerHandler) TestSonarrConnection(w http.ResponseWriter, r *http.Request) {
 	var req testConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -205,8 +245,31 @@ func (h *MediaServerHandler) TestSonarrConnection(w http.ResponseWriter, r *http
 
 	client := mediaservers.NewSonarrClient(req.serverConfig().BaseURL(), req.APIKey)
 	if err := client.GetSystemStatus(r.Context()); err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		writeJSON(w, http.StatusOK, sonarrTestConnectionResult{OK: false, Error: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+
+	profiles, err := client.GetQualityProfiles(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, sonarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	languageProfiles, err := client.GetLanguageProfiles(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, sonarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	folders, err := client.GetRootFolders(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, sonarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	tags, err := client.GetTags(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusOK, sonarrTestConnectionResult{OK: false, Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, sonarrTestConnectionResult{
+		OK: true, Profiles: profiles, LanguageProfiles: languageProfiles, RootFolders: folders, Tags: tags,
+	})
 }
