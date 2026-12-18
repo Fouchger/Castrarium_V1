@@ -7,6 +7,7 @@ import type {
   GeneralSettings,
   GitHubRelease,
   JobStatus,
+  LogEntry,
   LogsResult,
   MetadataProvidersInfo,
   NetworkSettingsInfo,
@@ -942,21 +943,129 @@ function NetworkSettingsTab() {
 
 const LOG_LEVEL_FILTERS = ['debug', 'info', 'warn', 'error'] as const
 
-/** Logs (#133): the last ~1000 structured log lines, backed by a Redis capped list
+const LOGS_PAGE_SIZES = [10, 25, 50, 100]
+
+// Builds the same single-line log string Seerr's own copyLogString does (timestamp [level]
+// [label]: message {data}) -- #274. Castrarium's LogEntry has no label field (see #274's own
+// scope note on why that's deferred), so that bracketed segment never appears here.
+function logEntryToClipboardString(entry: LogEntry): string {
+  const attrs = entry.attrs && Object.keys(entry.attrs).length > 0 ? JSON.stringify(entry.attrs) : ''
+  return `${entry.timestamp} [${entry.level}]: ${entry.message}${attrs}`
+}
+
+/** Log details (#274): Time/Level/Message/Additional Data, plus a Copy to Clipboard action --
+ * matching Seerr's own SettingsLogs details modal, minus the Label row (no equivalent field,
+ * see #274). */
+function LogDetailsModal({ entry, onClose }: { entry: LogEntry; onClose: () => void }) {
+  const [copied, setCopied] = useState(false)
+
+  // navigator.clipboard is undefined outside a secure context (HTTPS or localhost) -- a plain
+  // HTTP LAN deployment, which self-hosted Castrarium instances commonly are, is exactly that.
+  // Fall back to the older execCommand('copy') path via a hidden, selected textarea, same
+  // technique the `copy-to-clipboard` package upstream Seerr itself depends on uses internally.
+  async function copyToClipboard() {
+    const text = logEntryToClipboardString(entry)
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      return
+    }
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    document.execCommand('copy')
+    document.body.removeChild(textarea)
+    setCopied(true)
+  }
+
+  return (
+    <Modal title="Log Details" onCancel={onClose} onOk={copyToClipboard} okText={copied ? 'Copied!' : 'Copy to Clipboard'}>
+      <SettingRow label="Time">
+        <span>{new Date(entry.timestamp).toLocaleString()}</span>
+      </SettingRow>
+      <SettingRow label="Level">
+        <span className={`log-level log-level-${entry.level}`}>{entry.level}</span>
+      </SettingRow>
+      <SettingRow label="Message">
+        <span>{entry.message}</span>
+      </SettingRow>
+      {entry.attrs && Object.keys(entry.attrs).length > 0 && (
+        <SettingRow label="Additional Data">
+          <pre className="log-details-data">{JSON.stringify(entry.attrs, null, 2)}</pre>
+        </SettingRow>
+      )}
+    </Modal>
+  )
+}
+
+/** Logs (#133, #274): the last ~1000 structured log lines, backed by a Redis capped list
  * (internal/cache.LogStore) -- see that file's own doc comment for why not a JSON log file like
  * real Seerr's own Logs tab. filter/search/pagination query params mirror Seerr's own endpoint
  * shape (take/skip/search/filter), including the cascading filter semantics ("warn" also shows
- * error). */
+ * error). Page-size selector, Pause/Resume auto-refresh, and a View Details modal match Seerr's
+ * real SettingsLogs component (read in full this session); its Label column is deferred -- see
+ * #274's own scope note (no logger call site anywhere sets one yet, so the column would always
+ * be empty). */
 function LogsSettingsTab() {
   const [filter, setFilter] = useState<string>('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
-  const pageSize = 25
+  const [pageSize, setPageSize] = useState(25)
+  // 0 means paused. A dedicated fetch effect (not useApiGet) keeps the previous page's rows on
+  // screen across a refresh tick instead of flashing back to "Loading…" every interval -- only
+  // an actual filter/search/page/pageSize change should do that.
+  const [refreshInterval, setRefreshInterval] = useState(5000)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [data, setData] = useState<LogsResult | null>(null)
+  const [activeLog, setActiveLog] = useState<LogEntry | null>(null)
 
   const params = new URLSearchParams({ take: String(pageSize), skip: String(page * pageSize) })
   if (filter) params.set('filter', filter)
   if (search) params.set('search', search)
-  const { loading, error, data } = useApiGet<LogsResult>(`/settings/logs?${params.toString()}`)
+  const path = `/settings/logs?${params.toString()}`
+
+  // Resetting loading/error when path changes happens during render (same pattern useApiGet.ts
+  // itself documents) -- the effect below is left to do only the actual fetch.
+  const [trackedPath, setTrackedPath] = useState(path)
+  if (path !== trackedPath) {
+    setTrackedPath(path)
+    setLoading(true)
+    setError(null)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    function load() {
+      apiGet<LogsResult>(path)
+        .then((result) => {
+          if (!cancelled) {
+            setData(result)
+            setLoading(false)
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setError(err instanceof ApiError ? err.message : 'something went wrong loading logs')
+            setLoading(false)
+          }
+        })
+    }
+    load()
+    if (refreshInterval <= 0) {
+      return () => {
+        cancelled = true
+      }
+    }
+    const id = setInterval(load, refreshInterval)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+    }
+  }, [path, refreshInterval])
 
   function submitSearch(e: FormEvent) {
     e.preventDefault()
@@ -965,6 +1074,7 @@ function LogsSettingsTab() {
 
   return (
     <div>
+      {activeLog && <LogDetailsModal entry={activeLog} onClose={() => setActiveLog(null)} />}
       <form className="logs-toolbar" onSubmit={submitSearch}>
         <div className="logs-filters">
           <button type="button" className={`settings-tab${filter === '' ? ' settings-tab-active' : ''}`} onClick={() => { setFilter(''); setPage(0) }}>
@@ -988,6 +1098,13 @@ function LogsSettingsTab() {
           onChange={(e) => setSearch(e.target.value)}
         />
         <button className="btn btn-primary" type="submit">Search</button>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => setRefreshInterval((r) => (r > 0 ? 0 : 5000))}
+        >
+          {refreshInterval > 0 ? 'Pause' : 'Resume'}
+        </button>
       </form>
 
       {loading && <p className="empty-state">Loading…</p>}
@@ -1000,6 +1117,7 @@ function LogsSettingsTab() {
                 <th>Time</th>
                 <th>Level</th>
                 <th>Message</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -1010,11 +1128,18 @@ function LogsSettingsTab() {
                     <span className={`log-level log-level-${entry.level}`}>{entry.level}</span>
                   </td>
                   <td>{entry.message}</td>
+                  <td>
+                    {entry.attrs && Object.keys(entry.attrs).length > 0 && (
+                      <button className="btn" type="button" onClick={() => setActiveLog(entry)}>
+                        View Details
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
               {data.results.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="empty-state">No log lines match.</td>
+                  <td colSpan={4} className="empty-state">No log lines match.</td>
                 </tr>
               )}
             </tbody>
@@ -1029,6 +1154,14 @@ function LogsSettingsTab() {
             <button className="btn" type="button" disabled={page + 1 >= data.pageInfo.pages} onClick={() => setPage((p) => p + 1)}>
               Next
             </button>
+            <label className="logs-page-size">
+              Per page
+              <select value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0) }}>
+                {LOGS_PAGE_SIZES.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+            </label>
           </div>
         </>
       )}
