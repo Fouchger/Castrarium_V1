@@ -381,6 +381,12 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
   const [externalUrl, setExternalUrl] = useState('')
   // #297: "Automatically add an additional tag with the requester's user ID & display name."
   const [tagRequests, setTagRequests] = useState(false)
+  // #298: Sonarr-only anime-specific overrides -- each falls back to the field above when unset.
+  const [animeSeriesType, setAnimeSeriesType] = useState('anime')
+  const [animeProfileId, setAnimeProfileId] = useState('')
+  const [animeRootFolder, setAnimeRootFolder] = useState('')
+  const [animeLanguageProfileId, setAnimeLanguageProfileId] = useState('')
+  const [selectedAnimeTags, setSelectedAnimeTags] = useState<number[]>([])
   const [testResult, setTestResult] = useState<RadarrTestResult | SonarrTestResult | null>(null)
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -413,6 +419,10 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
     setSelectedTags((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]))
   }
 
+  function toggleAnimeTag(id: number) {
+    setSelectedAnimeTags((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]))
+  }
+
   async function submit() {
     setSaving(true)
     setError(null)
@@ -428,6 +438,11 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, seriesType, seasonFolder, tags: selectedTags,
               preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests,
+              animeSeriesType,
+              activeAnimeProfileId: animeProfileId ? Number(animeProfileId) : undefined,
+              activeAnimeDirectory: animeRootFolder || undefined,
+              activeAnimeLanguageProfileId: animeLanguageProfileId ? Number(animeLanguageProfileId) : undefined,
+              animeTags: selectedAnimeTags,
             }
       const created = await apiPost<Server>(`/settings/${kind}`, body)
       onCreated(created)
@@ -547,6 +562,72 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
           <span className="meta-text">{validated ? 'No tags.' : ''}</span>
         )}
       </SettingRow>
+      {kind === 'sonarr' && (
+        <>
+          <SettingRow label="Anime Series Type">
+            <select className="text-input" value={animeSeriesType} onChange={(e) => setAnimeSeriesType(e.target.value)}>
+              <option value="anime">Anime</option>
+              <option value="standard">Standard</option>
+            </select>
+          </SettingRow>
+          <SettingRow label="Anime Quality Profile">
+            <select
+              className="text-input"
+              value={animeProfileId}
+              onChange={(e) => setAnimeProfileId(e.target.value)}
+              disabled={!validated}
+            >
+              <option value="">{!validated ? 'Test connection to load quality profiles' : 'Select quality profile'}</option>
+              {testResult?.profiles?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </SettingRow>
+          <SettingRow label="Anime Root Folder">
+            <select className="text-input" value={animeRootFolder} onChange={(e) => setAnimeRootFolder(e.target.value)} disabled={!validated}>
+              <option value="">{!validated ? 'Test connection to load root folders' : 'Select root folder'}</option>
+              {testResult?.rootFolders?.map((f) => (
+                <option key={f.id} value={f.path}>
+                  {f.path}
+                </option>
+              ))}
+            </select>
+          </SettingRow>
+          {(testResult as SonarrTestResult | null)?.languageProfiles && (
+            <SettingRow label="Anime Language Profile">
+              <select
+                className="text-input"
+                value={animeLanguageProfileId}
+                onChange={(e) => setAnimeLanguageProfileId(e.target.value)}
+                disabled={!validated}
+              >
+                <option value="">{!validated ? 'Test connection to load language profiles' : 'Select language profile'}</option>
+                {(testResult as SonarrTestResult | null)?.languageProfiles?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </SettingRow>
+          )}
+          <SettingRow label="Anime Tags" help={!validated ? 'Test connection to load tags.' : undefined}>
+            {validated && testResult?.tags && testResult.tags.length > 0 ? (
+              <div className="permission-toggles">
+                {testResult.tags.map((tag) => (
+                  <label className="permission-toggle" key={tag.id}>
+                    <input type="checkbox" checked={selectedAnimeTags.includes(tag.id)} onChange={() => toggleAnimeTag(tag.id)} />
+                    {tag.label}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <span className="meta-text">{validated ? 'No tags.' : ''}</span>
+            )}
+          </SettingRow>
+        </>
+      )}
       <SettingRow
         label="External URL"
         help="For clickable links on media pages when the hostname is not reachable from outside your network."

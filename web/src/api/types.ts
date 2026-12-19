@@ -484,6 +484,13 @@ export interface SonarrServer {
   preventSearch: boolean
   externalUrl?: string
   tagRequests: boolean
+  // #298: used in place of the fields above for a series matching TMDB's anime keyword, each
+  // falling back to its normal counterpart when unset.
+  activeAnimeProfileId?: number
+  activeAnimeLanguageProfileId?: number
+  activeAnimeDirectory?: string
+  animeSeriesType: string
+  animeTags?: number[]
 }
 
 // #266: internal/mediaservers.RadarrQualityProfile/RadarrRootFolder/RadarrTag, returned by a

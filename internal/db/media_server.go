@@ -57,11 +57,20 @@ type SonarrServer struct {
 	SeasonFolder      bool    `json:"seasonFolder"`
 	Tags              []int64 `json:"tags,omitempty"`
 	// See RadarrServer.PreventSearch/ExternalURL/TagRequests's own doc comments -- same fields.
-	PreventSearch bool      `json:"preventSearch"`
-	ExternalURL   *string   `json:"externalUrl,omitempty"`
-	TagRequests   bool      `json:"tagRequests"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	PreventSearch bool    `json:"preventSearch"`
+	ExternalURL   *string `json:"externalUrl,omitempty"`
+	TagRequests   bool    `json:"tagRequests"`
+	// ActiveAnimeProfileID/ActiveAnimeLanguageProfileID/ActiveAnimeDirectory/AnimeSeriesType/
+	// AnimeTags (#298): used in place of the fields above for a series matching TMDB's anime
+	// keyword, each falling back to its normal counterpart when unset. Resolved at grab time by
+	// internal/requests.sendSeriesToSonarr, not here.
+	ActiveAnimeProfileID         *int64    `json:"activeAnimeProfileId,omitempty"`
+	ActiveAnimeLanguageProfileID *int64    `json:"activeAnimeLanguageProfileId,omitempty"`
+	ActiveAnimeDirectory         *string   `json:"activeAnimeDirectory,omitempty"`
+	AnimeSeriesType              string    `json:"animeSeriesType"`
+	AnimeTags                    []int64   `json:"animeTags,omitempty"`
+	CreatedAt                    time.Time `json:"createdAt"`
+	UpdatedAt                    time.Time `json:"updatedAt"`
 }
 
 // ErrMediaServerNotFound is returned by MediaServerRepository's lookups when no row matches.
@@ -153,21 +162,26 @@ func (r *MediaServerRepository) DeleteRadarrServer(ctx context.Context, id int64
 
 const sonarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 	          quality_profile_id, language_profile_id, root_folder, series_type, season_folder,
-	          tags, prevent_search, external_url, tag_requests, created_at, updated_at`
+	          tags, prevent_search, external_url, tag_requests, active_anime_profile_id,
+	          active_anime_language_profile_id, active_anime_directory, anime_series_type,
+	          anime_tags, created_at, updated_at`
 
 // CreateSonarrServer inserts a new configured Sonarr instance.
 func (r *MediaServerRepository) CreateSonarrServer(ctx context.Context, s SonarrServer) (*SonarrServer, error) {
 	stmt := `INSERT INTO sonarr_servers
 		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 		 quality_profile_id, language_profile_id, root_folder, series_type, season_folder, tags,
-		 prevent_search, external_url, tag_requests)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		 prevent_search, external_url, tag_requests, active_anime_profile_id,
+		 active_anime_language_profile_id, active_anime_directory, anime_series_type, anime_tags)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
+		        $19, $20, $21, $22)
 		RETURNING ` + sonarrServerColumns
 
 	row := r.pool.QueryRow(ctx, stmt,
 		s.Name, s.Hostname, s.Port, s.UseSSL, s.URLBase, s.APIKey, s.Is4K, s.IsDefault,
 		s.QualityProfileID, s.LanguageProfileID, s.RootFolder, s.SeriesType, s.SeasonFolder, s.Tags,
-		s.PreventSearch, s.ExternalURL, s.TagRequests,
+		s.PreventSearch, s.ExternalURL, s.TagRequests, s.ActiveAnimeProfileID,
+		s.ActiveAnimeLanguageProfileID, s.ActiveAnimeDirectory, s.AnimeSeriesType, s.AnimeTags,
 	)
 	return scanSonarrServer(row)
 }
@@ -244,7 +258,9 @@ func scanSonarrServer(row pgx.Row) (*SonarrServer, error) {
 	err := row.Scan(
 		&s.ID, &s.Name, &s.Hostname, &s.Port, &s.UseSSL, &s.URLBase, &s.APIKey, &s.Is4K, &s.IsDefault,
 		&s.QualityProfileID, &s.LanguageProfileID, &s.RootFolder, &s.SeriesType, &s.SeasonFolder,
-		&s.Tags, &s.PreventSearch, &s.ExternalURL, &s.TagRequests, &s.CreatedAt, &s.UpdatedAt,
+		&s.Tags, &s.PreventSearch, &s.ExternalURL, &s.TagRequests, &s.ActiveAnimeProfileID,
+		&s.ActiveAnimeLanguageProfileID, &s.ActiveAnimeDirectory, &s.AnimeSeriesType, &s.AnimeTags,
+		&s.CreatedAt, &s.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMediaServerNotFound

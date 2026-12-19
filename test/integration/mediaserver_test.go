@@ -105,11 +105,16 @@ func TestMediaServerRepository_SonarrCRUD(t *testing.T) {
 
 	langProfile := int64(1)
 	externalURL := "https://sonarr.example.com"
+	animeProfile := int64(3)
+	animeLangProfile := int64(4)
+	animeDirectory := "/anime"
 	created, err := servers.CreateSonarrServer(ctx, db.SonarrServer{
 		Name: "Main Sonarr", Hostname: "sonarr.local", Port: 8989, UseSSL: true,
 		APIKey: "secret-key", QualityProfileID: 2, LanguageProfileID: &langProfile,
 		RootFolder: "/tv", SeriesType: "standard", SeasonFolder: true,
 		PreventSearch: true, ExternalURL: &externalURL, TagRequests: true,
+		ActiveAnimeProfileID: &animeProfile, ActiveAnimeLanguageProfileID: &animeLangProfile,
+		ActiveAnimeDirectory: &animeDirectory, AnimeSeriesType: "anime", AnimeTags: []int64{5, 6},
 	})
 	if err != nil {
 		t.Fatalf("CreateSonarrServer() returned error: %v", err)
@@ -125,6 +130,22 @@ func TestMediaServerRepository_SonarrCRUD(t *testing.T) {
 	}
 	if !created.TagRequests {
 		t.Errorf("CreateSonarrServer() TagRequests = false, want true")
+	}
+	// #298.
+	if created.ActiveAnimeProfileID == nil || *created.ActiveAnimeProfileID != animeProfile {
+		t.Errorf("CreateSonarrServer() ActiveAnimeProfileID = %v, want %d", created.ActiveAnimeProfileID, animeProfile)
+	}
+	if created.ActiveAnimeLanguageProfileID == nil || *created.ActiveAnimeLanguageProfileID != animeLangProfile {
+		t.Errorf("CreateSonarrServer() ActiveAnimeLanguageProfileID = %v, want %d", created.ActiveAnimeLanguageProfileID, animeLangProfile)
+	}
+	if created.ActiveAnimeDirectory == nil || *created.ActiveAnimeDirectory != animeDirectory {
+		t.Errorf("CreateSonarrServer() ActiveAnimeDirectory = %v, want %q", created.ActiveAnimeDirectory, animeDirectory)
+	}
+	if created.AnimeSeriesType != "anime" {
+		t.Errorf("CreateSonarrServer() AnimeSeriesType = %q, want %q", created.AnimeSeriesType, "anime")
+	}
+	if len(created.AnimeTags) != 2 || created.AnimeTags[0] != 5 || created.AnimeTags[1] != 6 {
+		t.Errorf("CreateSonarrServer() AnimeTags = %v, want [5 6]", created.AnimeTags)
 	}
 
 	byID, err := servers.GetSonarrServerByID(ctx, created.ID)

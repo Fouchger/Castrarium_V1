@@ -178,6 +178,12 @@ type sonarrServerRequest struct {
 	PreventSearch bool    `json:"preventSearch"`
 	ExternalURL   *string `json:"externalUrl"`
 	TagRequests   bool    `json:"tagRequests"`
+	// See db.SonarrServer.ActiveAnimeProfileID/etc.'s own doc comment -- same fields (#298).
+	ActiveAnimeProfileID         *int64  `json:"activeAnimeProfileId"`
+	ActiveAnimeLanguageProfileID *int64  `json:"activeAnimeLanguageProfileId"`
+	ActiveAnimeDirectory         *string `json:"activeAnimeDirectory"`
+	AnimeSeriesType              string  `json:"animeSeriesType"`
+	AnimeTags                    []int64 `json:"animeTags"`
 }
 
 // ListSonarrServers handles GET /settings/sonarr.
@@ -202,6 +208,10 @@ func (h *MediaServerHandler) CreateSonarrServer(w http.ResponseWriter, r *http.R
 	if seriesType == "" {
 		seriesType = "standard"
 	}
+	animeSeriesType := req.AnimeSeriesType
+	if animeSeriesType == "" {
+		animeSeriesType = "anime"
+	}
 
 	server, err := h.Servers.CreateSonarrServer(r.Context(), db.SonarrServer{
 		Name: req.Name, Hostname: req.Hostname, Port: req.Port, UseSSL: req.UseSSL,
@@ -209,6 +219,8 @@ func (h *MediaServerHandler) CreateSonarrServer(w http.ResponseWriter, r *http.R
 		QualityProfileID: req.QualityProfileID, LanguageProfileID: req.LanguageProfileID,
 		RootFolder: req.RootFolder, SeriesType: seriesType, SeasonFolder: req.SeasonFolder, Tags: req.Tags,
 		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL, TagRequests: req.TagRequests,
+		ActiveAnimeProfileID: req.ActiveAnimeProfileID, ActiveAnimeLanguageProfileID: req.ActiveAnimeLanguageProfileID,
+		ActiveAnimeDirectory: req.ActiveAnimeDirectory, AnimeSeriesType: animeSeriesType, AnimeTags: req.AnimeTags,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")

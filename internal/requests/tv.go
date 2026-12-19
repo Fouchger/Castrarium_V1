@@ -8,6 +8,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/auth"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
+	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
@@ -132,7 +133,10 @@ func (s *Service) CreateTVRequest(ctx context.Context, requester *db.User, in Cr
 	}
 
 	if status == db.MediaRequestStatusApproved {
-		if err := s.sendSeriesToSonarr(ctx, media, req, finalSeasons, detail.TVDBID); err != nil {
+		// #298: route anime (by TMDB keyword, see internal/metadata.IsAnime) through Sonarr's
+		// anime-specific profile/root-folder/language-profile/tags/series-type overrides.
+		isAnime := metadata.IsAnime(detail.Keywords)
+		if err := s.sendSeriesToSonarr(ctx, media, req, finalSeasons, detail.TVDBID, isAnime); err != nil {
 			return nil, err
 		}
 		s.notify(ctx, notifications.EventMediaAutoApproved, detail.Name)
@@ -234,28 +238,33 @@ func (s *Service) resolveTVTarget(ctx context.Context, requester *db.User, in Cr
 
 // sendSeriesToSonarr adds the series to its resolved Sonarr server, with the given seasons
 // monitored. tvdbID is passed in by the caller (rather than read from media.TVDBID) so this
-// works correctly even if the Media record's own TVDBID hasn't been backfilled yet.
-func (s *Service) sendSeriesToSonarr(ctx context.Context, media *db.Media, req *db.MediaRequest, seasons []int, tvdbID int64) error {
+// works correctly even if the Media record's own TVDBID hasn't been backfilled yet. isAnime
+// (#298) selects the server's anime-specific quality profile/root folder/language profile/
+// tags/series type in place of its normal ones, each falling back to the normal field when its
+// anime-specific override is unset -- see resolveSonarrAnimeOverrides.
+func (s *Service) sendSeriesToSonarr(ctx context.Context, media *db.Media, req *db.MediaRequest, seasons []int, tvdbID int64, isAnime bool) error {
 	server, err := s.sonarrServerForRequest(ctx, req)
 	if err != nil {
 		return err
 	}
 
-	profileID := server.QualityProfileID
+	profileID, languageProfileID, rootFolder, seriesType, baseTags := resolveSonarrAnimeOverrides(server, isAnime)
+
 	if req.ProfileID != nil {
 		profileID = *req.ProfileID
 	}
-	rootFolder := server.RootFolder
 	if req.RootFolder != nil {
 		rootFolder = *req.RootFolder
 	}
-	languageProfileID := server.LanguageProfileID
 	if req.LanguageProfileID != nil {
 		languageProfileID = req.LanguageProfileID
 	}
+	if req.Tags != nil {
+		baseTags = req.Tags
+	}
 
 	client := sonarrClientFor(server)
-	tags := s.withRequesterTag(ctx, server.TagRequests, req.RequestedByID, req.ID, req.Tags,
+	tags := s.withRequesterTag(ctx, server.TagRequests, req.RequestedByID, req.ID, baseTags,
 		func(ctx context.Context, userID int64, displayName string) (int64, error) {
 			return resolveOrCreateSonarrTag(ctx, client, userID, displayName)
 		})
@@ -263,7 +272,7 @@ func (s *Service) sendSeriesToSonarr(ctx context.Context, media *db.Media, req *
 	added, err := client.AddSeries(ctx, mediaservers.AddSeriesOptions{
 		TVDBID: tvdbID, QualityProfileID: profileID, LanguageProfileID: languageProfileID,
 		Seasons: seasons, SeasonFolder: server.SeasonFolder, RootFolderPath: rootFolder,
-		SeriesType: server.SeriesType, Tags: tags, Monitored: true, SearchNow: !server.PreventSearch,
+		SeriesType: seriesType, Tags: tags, Monitored: true, SearchNow: !server.PreventSearch,
 	})
 	if err != nil {
 		return fmt.Errorf("adding series to sonarr: %w", err)
