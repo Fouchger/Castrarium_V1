@@ -453,7 +453,7 @@ func TestImportFromPlex_CreatesAndLinksAccounts(t *testing.T) {
 	const machineID = "test-machine-id"
 	ownerEmail := uniqueEmail("plex-import-owner")
 	owner := createRawUser(t, users, ownerEmail, int64(auth.PermissionAdmin)) // id 1
-	if err := users.UpdatePlexToken(ctx, owner.ID, "", "owner-plex-token"); err != nil {
+	if err := users.UpdatePlexToken(ctx, owner.ID, "", "owner-plex-token", ""); err != nil {
 		t.Fatalf("UpdatePlexToken() seeding owner token returned error: %v", err)
 	}
 
@@ -508,7 +508,7 @@ func TestImportFromPlex_UsesConfiguredDefaultPermissions(t *testing.T) {
 
 	const machineID = "test-machine-id-default-perms"
 	owner := createRawUser(t, users, uniqueEmail("plex-import-defperm-owner"), int64(auth.PermissionAdmin)) // id 1
-	if err := users.UpdatePlexToken(ctx, owner.ID, "", "owner-plex-token"); err != nil {
+	if err := users.UpdatePlexToken(ctx, owner.ID, "", "owner-plex-token", ""); err != nil {
 		t.Fatalf("UpdatePlexToken() seeding owner token returned error: %v", err)
 	}
 
@@ -568,7 +568,7 @@ func TestImportFromJellyfin_CreatesOnlyRequestedUsers(t *testing.T) {
 
 	ownerEmail := uniqueEmail("jellyfin-import-owner")
 	owner := createRawUser(t, users, ownerEmail, int64(auth.PermissionAdmin)) // id 1
-	if err := users.UpdateJellyfinToken(ctx, owner.ID, "owner-device-id", "owner-api-token"); err != nil {
+	if err := users.UpdateJellyfinToken(ctx, owner.ID, "owner-device-id", "owner-api-token", ""); err != nil {
 		t.Fatalf("UpdateJellyfinToken() seeding owner credentials returned error: %v", err)
 	}
 

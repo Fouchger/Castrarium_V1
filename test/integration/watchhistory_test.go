@@ -78,7 +78,7 @@ func TestWatchHistory_TautulliNotConfiguredReturnsEmpty(t *testing.T) {
 	deps := newWatchHistoryTestDeps(t)
 	ctx := context.Background()
 
-	plexUser, err := deps.users.CreatePlexUser(ctx, uniqueEmail("watchhistory-noconfig"), "plex-id-1", "plex-token-1", 0)
+	plexUser, err := deps.users.CreatePlexUser(ctx, uniqueEmail("watchhistory-noconfig"), "plex-id-1", "plex-token-1", "", 0)
 	if err != nil {
 		t.Fatalf("CreatePlexUser() returned error: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestWatchHistory_ResolvesHistoryAgainstPlexAndMedia(t *testing.T) {
 	deps := newWatchHistoryTestDeps(t)
 	ctx := context.Background()
 
-	plexUser, err := deps.users.CreatePlexUser(ctx, uniqueEmail("watchhistory-resolve"), "plex-id-2", "plex-token-2", 0)
+	plexUser, err := deps.users.CreatePlexUser(ctx, uniqueEmail("watchhistory-resolve"), "plex-id-2", "plex-token-2", "", 0)
 	if err != nil {
 		t.Fatalf("CreatePlexUser() returned error: %v", err)
 	}

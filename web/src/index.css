@@ -281,6 +281,17 @@ input {
   font-size: 0.95rem;
 }
 
+/* #336: the shared Avatar component reuses .avatar's circular badge look for its generated-
+   initials fallback; img.avatar needs object-fit so a non-square source image still crops to a
+   circle instead of stretching. */
+img.avatar {
+  object-fit: cover;
+}
+
+.avatar-initials {
+  font-size: 0.75rem;
+}
+
 .avatar-lg {
   width: 2.75rem;
   height: 2.75rem;
@@ -863,6 +874,29 @@ input {
 .request-title {
   font-weight: 600;
   margin: 0 0 0.2rem;
+}
+
+/* #336: pairs a small Avatar with the "Requested/Modified by" line. */
+.request-attribution {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* #334: react-markdown output, restricted to p/em/strong/ul/ol/li -- reset default <p> margins
+   so a single-paragraph comment doesn't get extra vertical space, and indent lists normally. */
+.comment-body p {
+  margin: 0;
+}
+
+.comment-body p + p {
+  margin-top: 0.5rem;
+}
+
+.comment-body ul,
+.comment-body ol {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
 }
 
 .request-actions {

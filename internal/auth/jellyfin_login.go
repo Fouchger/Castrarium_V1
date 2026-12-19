@@ -75,6 +75,14 @@ func (c JellyfinServerConfig) baseURL() string {
 	return u
 }
 
+// jellyfinAvatarURL (#336) builds a Jellyfin server's per-user image URL. Reachable by the
+// browser only when the configured server is directly on the same network/host the browser can
+// resolve -- Castrarium has no separate "public Jellyfin URL" config to prefer over this one, a
+// disclosed simplification; the frontend falls back to generated initials if the image 404s.
+func jellyfinAvatarURL(cfg JellyfinServerConfig, userID string) string {
+	return cfg.baseURL() + "/Users/" + userID + "/Images/Primary"
+}
+
 func trimSlashes(s string) string {
 	for len(s) > 0 && s[0] == '/' {
 		s = s[1:]
@@ -119,7 +127,7 @@ func (s *Service) LoginWithJellyfin(ctx context.Context, username, password, ema
 	if bootstrap {
 		return s.bootstrapJellyfinAdmin(ctx, account, email, localPassword, serverCfg, deviceID)
 	}
-	return s.resolveJellyfinUser(ctx, account, email, localPassword, loginCfg, deviceID)
+	return s.resolveJellyfinUser(ctx, account, email, localPassword, serverCfg, loginCfg, deviceID)
 }
 
 func (s *Service) bootstrapJellyfinAdmin(ctx context.Context, account *JellyfinUser, email, localPassword string, serverCfg JellyfinServerConfig, deviceID string) (*db.User, string, error) {
@@ -141,7 +149,7 @@ func (s *Service) bootstrapJellyfinAdmin(ctx context.Context, account *JellyfinU
 		return nil, "", err
 	}
 
-	user, err := s.users.CreateJellyfinUser(ctx, email, account.ID, deviceID, apiToken, passwordHash, int64(PermissionAdmin))
+	user, err := s.users.CreateJellyfinUser(ctx, email, account.ID, deviceID, apiToken, jellyfinAvatarURL(serverCfg, account.ID), passwordHash, int64(PermissionAdmin))
 	if err != nil {
 		return nil, "", fmt.Errorf("creating admin user: %w", err)
 	}
@@ -153,14 +161,14 @@ func (s *Service) bootstrapJellyfinAdmin(ctx context.Context, account *JellyfinU
 	return user, sessionID, nil
 }
 
-func (s *Service) resolveJellyfinUser(ctx context.Context, account *JellyfinUser, email, localPassword string, loginCfg JellyfinLoginConfig, deviceID string) (*db.User, string, error) {
+func (s *Service) resolveJellyfinUser(ctx context.Context, account *JellyfinUser, email, localPassword string, serverCfg JellyfinServerConfig, loginCfg JellyfinLoginConfig, deviceID string) (*db.User, string, error) {
 	user, err := s.users.GetByJellyfinUserID(ctx, account.ID)
 	if err != nil && !errors.Is(err, db.ErrUserNotFound) {
 		return nil, "", fmt.Errorf("looking up user by jellyfin id: %w", err)
 	}
 
 	if err == nil {
-		if updateErr := s.users.UpdateJellyfinToken(ctx, user.ID, deviceID, account.AccessToken); updateErr != nil {
+		if updateErr := s.users.UpdateJellyfinToken(ctx, user.ID, deviceID, account.AccessToken, jellyfinAvatarURL(serverCfg, account.ID)); updateErr != nil {
 			return nil, "", fmt.Errorf("updating jellyfin token: %w", updateErr)
 		}
 	} else {
@@ -176,7 +184,7 @@ func (s *Service) resolveJellyfinUser(ctx context.Context, account *JellyfinUser
 			return nil, "", hashErr
 		}
 
-		user, err = s.users.CreateJellyfinUser(ctx, email, account.ID, deviceID, account.AccessToken, passwordHash, loginCfg.DefaultPermissions)
+		user, err = s.users.CreateJellyfinUser(ctx, email, account.ID, deviceID, account.AccessToken, jellyfinAvatarURL(serverCfg, account.ID), passwordHash, loginCfg.DefaultPermissions)
 		if err != nil {
 			return nil, "", fmt.Errorf("creating user: %w", err)
 		}
@@ -244,5 +252,5 @@ func (s *Service) AuthenticateJellyfinQuickConnect(ctx context.Context, secret, 
 		return nil, "", fmt.Errorf("quick connect authentication failed: %w", err)
 	}
 
-	return s.resolveJellyfinUser(ctx, account, email, localPassword, loginCfg, deviceID)
+	return s.resolveJellyfinUser(ctx, account, email, localPassword, serverCfg, loginCfg, deviceID)
 }

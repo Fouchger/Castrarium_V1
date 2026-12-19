@@ -5,6 +5,7 @@ import { RequestStatus, type RequestsResult, type RequestView, type UserSummary 
 import { useAuth } from '../auth/authCtx'
 import { hasAnyPermission, PermissionManageRequests } from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
+import { Avatar } from '../components/Avatar'
 
 function requestTitle(req: RequestView): string {
   return req.media.title || req.media.name || 'Untitled'
@@ -245,11 +246,13 @@ export function RequestsPage() {
                     </p>
                     <p className="meta-text">{req.mediaType === 'movie' ? 'Movie' : 'Series'}</p>
                     {req.profileName && <p className="meta-text">Profile: {req.profileName}</p>}
-                    <p className="meta-text">
+                    <p className="meta-text request-attribution">
+                      <Avatar name={req.requestedBy.displayName} avatarUrl={req.requestedBy.avatarUrl} size={18} />
                       Requested {timeAgo(req.createdAt)} by {req.requestedBy.displayName}
                     </p>
                     {req.modifiedBy && (
-                      <p className="meta-text">
+                      <p className="meta-text request-attribution">
+                        <Avatar name={req.modifiedBy.displayName} avatarUrl={req.modifiedBy.avatarUrl} size={18} />
                         Modified {timeAgo(req.updatedAt)} by {req.modifiedBy.displayName}
                       </p>
                     )}

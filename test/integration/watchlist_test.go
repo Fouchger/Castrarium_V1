@@ -99,7 +99,7 @@ func TestWatchlist_PlexUserGetsOverlaidResults(t *testing.T) {
 	}
 
 	plexToken := "plex-test-token"
-	plexUser, err := users.CreatePlexUser(ctx, uniqueEmail("watchlist-plex"), "plex-id-1", plexToken, 0)
+	plexUser, err := users.CreatePlexUser(ctx, uniqueEmail("watchlist-plex"), "plex-id-1", plexToken, "", 0)
 	if err != nil {
 		t.Fatalf("CreatePlexUser() returned error: %v", err)
 	}
