@@ -18,7 +18,7 @@ holds the per-project detail and the full, canonical license texts.
 | Lidarr | [Lidarr/Lidarr](https://github.com/Lidarr/Lidarr) | GPL-3.0 | Logic ported/translated to Go (music domain) — see [`lidarr/NOTICE.md`](lidarr/NOTICE.md) |
 | Prowlarr | [Prowlarr/Prowlarr](https://github.com/Prowlarr/Prowlarr) | GPL-3.0 | Logic ported/translated to Go (indexer management domain) — see [`prowlarr/NOTICE.md`](prowlarr/NOTICE.md) |
 | Bazarr | [morpheus65535/bazarr](https://github.com/morpheus65535/bazarr) | GPL-3.0 | Logic ported/translated to Go (subtitle domain) — see [`bazarr/NOTICE.md`](bazarr/NOTICE.md) |
-| Overseerr / Jellyseerr / Seerr | [sct/overseerr](https://github.com/sct/overseerr), [Fallenbagel/jellyseerr](https://github.com/Fallenbagel/jellyseerr), [seerr-team/seerr](https://github.com/seerr-team/seerr) | MIT | Logic ported/translated to Go (media request domain) — see [`seerr/NOTICE.md`](seerr/NOTICE.md) |
+| seerr-team/seerr | [sct/overseerr](https://github.com/sct/overseerr), [Fallenbagel/jellyseerr](https://github.com/Fallenbagel/jellyseerr), [seerr-team/seerr](https://github.com/seerr-team/seerr) | MIT | Logic ported/translated to Go (media request domain) — see [`seerr/NOTICE.md`](seerr/NOTICE.md) |
 | autobrr | [autobrr/autobrr](https://github.com/autobrr/autobrr) | GPL-2.0-or-later | Logic ported/translated to Go (real-time announce-automation domain, scope reserved by #240) — see [`autobrr/NOTICE.md`](autobrr/NOTICE.md) |
 | qBittorrent | [qbittorrent/qBittorrent](https://github.com/qbittorrent/qBittorrent) | GPL-2.0-or-later (source) / GPL-3.0-or-later (binary distribution), OpenSSL exception | Unmodified official binary/Docker image run alongside Castrarium; integration is via its WebUI API only — see [`qbittorrent/NOTICE.md`](qbittorrent/NOTICE.md) |
 | Gluetun | [qdm12/gluetun](https://github.com/qdm12/gluetun) | MIT | Unmodified official Docker image run alongside Castrarium; integration is via its control server API and config generation only — see [`gluetun/NOTICE.md`](gluetun/NOTICE.md) |
@@ -37,7 +37,7 @@ from -- a first-pass manual license review, per `AGENTS.md` §7.
 - [`GPL-3.0.txt`](GPL-3.0.txt) — full text of the GNU General Public License v3.0, as published by the
   Free Software Foundation (https://www.gnu.org/licenses/gpl-3.0.txt). Governs Radarr, Sonarr,
   Lidarr, Prowlarr and Bazarr.
-- [`MIT.txt`](MIT.txt) — the standard MIT License template. Governs Overseerr/Jellyseerr/Seerr and
+- [`MIT.txt`](MIT.txt) — the standard MIT License template. Governs seerr-team/seerr and
   Gluetun.
 
 ## Attribution rule for ported code
@@ -53,7 +53,7 @@ keeping this ledger current, etc.).
 
 Castrarium as a whole is licensed under GPL-3.0 (see [`/LICENSE`](../LICENSE)). This matches the
 license of the project it draws the most ported code from (the Radarr/Sonarr/Lidarr/Prowlarr/
-Bazarr family), and GPL-3.0 is compatible with incorporating MIT-licensed code (Overseerr/
-Jellyseerr/Seerr) into a combined GPL-3.0 work, provided the original MIT copyright notice is
+Bazarr family), and GPL-3.0 is compatible with incorporating MIT-licensed code (seerr-team/seerr)
+into a combined GPL-3.0 work, provided the original MIT copyright notice is
 preserved for the ported portions (done in each project's `NOTICE.md` below and in the relevant
 file headers).

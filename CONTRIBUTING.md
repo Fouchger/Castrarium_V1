@@ -5,7 +5,7 @@
 Read [`AGENTS.md`](AGENTS.md) for the repository layout, Go conventions, and — most importantly —
 the license/attribution rules that apply whenever you port or adapt logic from one of the upstream
 projects listed in [`NOTICE.md`](NOTICE.md) (Radarr, Sonarr, Lidarr, Prowlarr, Bazarr,
-Overseerr/Jellyseerr/Seerr). Those rules are not optional style guidance; they are how this project
+seerr-team/seerr). Those rules are not optional style guidance; they are how this project
 stays license-compliant while reusing ideas and logic from GPL-3.0 and MIT projects.
 
 ## Find or file the issue first

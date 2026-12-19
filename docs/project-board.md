@@ -29,7 +29,7 @@ surface anything nobody has claimed yet — if you're picking up new work, start
 | **Linked pull requests** | automatic, once your PR references the issue | when you open the PR |
 | **Reviewers** | administrator | when reviewing |
 | **Sub-issues progress** | automatic | continuously |
-| **Compliance-sensitive** | whoever files the issue | at creation — set **Yes** if the work involves porting/adapting code from one of the projects in [`NOTICE.md`](../NOTICE.md) (Radarr, Sonarr, Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr), so it's easy to find everything `AGENTS.md`'s attribution rules apply to |
+| **Compliance-sensitive** | whoever files the issue | at creation — set **Yes** if the work involves porting/adapting code from one of the projects in [`NOTICE.md`](../NOTICE.md) (Radarr, Sonarr, Lidarr, Prowlarr, Bazarr, seerr-team/seerr), so it's easy to find everything `AGENTS.md`'s attribution rules apply to |
 
 ### Castrarium ID format
 
@@ -70,7 +70,7 @@ above. Set an issue's Milestone to whichever of these it belongs to:
 | # | Milestone | Covers | Castrarium package | Modeled on | License / attribution |
 |---|---|---|---|---|---|
 | 1 | **Admin** | Accounts, roles and permissions, first-run setup, application-wide settings | `internal/auth/`, `internal/config/` | Original Castrarium scope — no single upstream equivalent | — |
-| 2 | **Login & Search** | Signing in and finding what you want: the discovery/request-portal experience. Also covers Release & Deployment work (Dockerfile/compose hardening, CI, SBOM/license review, versioning, the production image itself) — folded into this milestone's sequence rather than tracked as its own, see "Phase 0 / ungrouped work" above | `internal/requests/`, `internal/auth/` | Overseerr/Jellyseerr/Seerr-equivalent domain | [`THIRD_PARTY_LICENSES/seerr`](../THIRD_PARTY_LICENSES/seerr/NOTICE.md) — MIT |
+| 2 | **Login & Search** | Signing in and finding what you want: the discovery/request-portal experience. Also covers Release & Deployment work (Dockerfile/compose hardening, CI, SBOM/license review, versioning, the production image itself) — folded into this milestone's sequence rather than tracked as its own, see "Phase 0 / ungrouped work" above | `internal/requests/`, `internal/auth/` | seerr-team/seerr-equivalent domain | [`THIRD_PARTY_LICENSES/seerr`](../THIRD_PARTY_LICENSES/seerr/NOTICE.md) — MIT |
 | 3 | **Indexers** | Indexer configuration, Torznab/Newznab clients, cross-indexer search aggregation | `internal/indexers/` | Prowlarr-equivalent domain | [`THIRD_PARTY_LICENSES/prowlarr`](../THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) — GPL-3.0 |
 | 4 | **Movies** | Movie library management, quality profiles, release grabbing/renaming | `internal/movies/` | Radarr-equivalent domain | [`THIRD_PARTY_LICENSES/radarr`](../THIRD_PARTY_LICENSES/radarr/NOTICE.md) — GPL-3.0 |
 | 5 | **TV Series** | Series/season/episode tracking, release grabbing/renaming | `internal/series/` | Sonarr-equivalent domain | [`THIRD_PARTY_LICENSES/sonarr`](../THIRD_PARTY_LICENSES/sonarr/NOTICE.md) — GPL-3.0 |
