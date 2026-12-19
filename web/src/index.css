@@ -875,6 +875,16 @@ input {
   margin: 0;
 }
 
+/* #159: the infinite-scroll trigger at the bottom of the grid -- needs real height so the
+   IntersectionObserver has something to actually intersect with before the user scrolls into it. */
+.browse-load-more-sentinel {
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
 /* Media detail pages (/movie/:id, /tv/:id, #90): a backdrop banner behind a poster + info hero,
    then cast and (for TV) season rows below -- matching Seerr's own real detail-page layout
    (verified against its live UI), not an invented one. */
