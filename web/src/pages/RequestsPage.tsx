@@ -280,6 +280,17 @@ export function RequestsPage() {
                       </button>
                     </div>
                   )}
+                  {/* #361: the requester themselves may cancel their own request while it's
+                      still Pending, matching Seerr's own self-service "Cancel Request" -- a
+                      separate, narrower affordance from the manager actions above, so a plain
+                      user (never a manager) sees this instead, not both. */}
+                  {!canManage && req.status === RequestStatus.Pending && user !== null && req.requestedBy.id === user.id && (
+                    <div className="request-actions">
+                      <button className="btn btn-danger" disabled={busy} onClick={() => remove(req.id)}>
+                        Cancel Request
+                      </button>
+                    </div>
+                  )}
                 </div>
               )
             })}

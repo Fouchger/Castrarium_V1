@@ -848,6 +848,12 @@ img.avatar {
   border-color: var(--color-accent);
 }
 
+/* #361: a request row gets its own card treatment (shadow), closer to Seerr's own RequestItem
+   card look, without changing .issue-row's shared base above. */
+.request-row {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
 .request-poster {
   width: 60px;
   height: 90px;
@@ -874,6 +880,7 @@ img.avatar {
 
 .request-title {
   font-weight: 600;
+  font-size: 1.05rem;
   margin: 0 0 0.2rem;
 }
 
