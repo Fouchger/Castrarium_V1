@@ -96,6 +96,10 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	)
 	authHandler := &api.AuthHandler{
 		Auth: authService,
+		// #307: mirrors newEmailSender's own condition below -- true only when SMTP and the
+		// app's own public URL are both set, i.e. password-reset emails can actually be sent
+		// and the link inside them actually resolves.
+		EmailConfigured: cfg.SMTPHost != "" && cfg.AppURL != "",
 		PlexLogin: auth.PlexLoginConfig{
 			MachineID: cfg.PlexMachineID,
 			// AutoCreateAccounts here is only the error-path fallback LoginJellyfin's own doc
@@ -143,6 +147,9 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	}
 	discoverService := discover.NewService(tmdbClient, db.NewMediaRepository(pool), discoverOpts...)
 	discoverHandler := &api.DiscoverHandler{Discover: discoverService}
+	// Public and unauthenticated (#310) -- the login page's backdrop fader needs this before any
+	// session exists, same posture as /auth/setup-status below.
+	mux.HandleFunc("GET /backdrops", discoverHandler.Backdrops)
 	mux.HandleFunc("GET /discover/movies", api.RequireAuth(authService, discoverHandler.Movies))
 	mux.HandleFunc("GET /discover/tv", api.RequireAuth(authService, discoverHandler.TV))
 	mux.HandleFunc("GET /discover/trending", api.RequireAuth(authService, discoverHandler.Trending))

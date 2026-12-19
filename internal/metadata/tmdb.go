@@ -53,6 +53,7 @@ type SearchResult struct {
 	Name         string    `json:"name,omitempty"`         // tv, person
 	Overview     string    `json:"overview,omitempty"`     // movie, tv
 	PosterPath   string    `json:"posterPath,omitempty"`   // movie, tv, person (profile image)
+	BackdropPath string    `json:"backdropPath,omitempty"` // movie, tv (#310's login backdrop fader)
 	ReleaseDate  string    `json:"releaseDate,omitempty"`  // movie
 	FirstAirDate string    `json:"firstAirDate,omitempty"` // tv
 	VoteAverage  float64   `json:"voteAverage,omitempty"`  // movie, tv
@@ -134,6 +135,7 @@ type tmdbMultiResultRaw struct {
 	Name         string  `json:"name"`
 	Overview     string  `json:"overview"`
 	PosterPath   string  `json:"poster_path"`
+	BackdropPath string  `json:"backdrop_path"`
 	ReleaseDate  string  `json:"release_date"`
 	FirstAirDate string  `json:"first_air_date"`
 	VoteAverage  float64 `json:"vote_average"`
@@ -152,6 +154,7 @@ func (r tmdbMultiResultRaw) toSearchResult(forcedMediaType MediaType) SearchResu
 		Name:         r.Name,
 		Overview:     r.Overview,
 		PosterPath:   r.PosterPath,
+		BackdropPath: r.BackdropPath,
 		ReleaseDate:  r.ReleaseDate,
 		FirstAirDate: r.FirstAirDate,
 		VoteAverage:  r.VoteAverage,
