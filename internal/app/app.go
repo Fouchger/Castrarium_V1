@@ -26,6 +26,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/media"
 	"github.com/Fouchger/Castrarium/internal/mediaservers"
+	"github.com/Fouchger/Castrarium/internal/mediasync"
 	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 	"github.com/Fouchger/Castrarium/internal/ratings"
@@ -381,6 +382,29 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	}); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("registering watchlist-sync job: %w", err)
+	}
+
+	// #299's library sync -- see the scoping note on that issue for what this does and doesn't
+	// cover yet. Default daily at 4am, the 5-field equivalent of Seerr's own '0 0 4 * * *'
+	// default for its radarr-scan/sonarr-scan jobs.
+	mediaSyncService := &mediasync.Service{Servers: mediaServers, Media: mediaRepo, Logger: logger}
+	if err := jobScheduler.Register(ctx, jobs.Job{
+		ID:              "radarr-scan",
+		Name:            "Radarr Scan",
+		DefaultSchedule: "0 4 * * *",
+		Run:             mediaSyncService.SyncRadarr,
+	}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering radarr-scan job: %w", err)
+	}
+	if err := jobScheduler.Register(ctx, jobs.Job{
+		ID:              "sonarr-scan",
+		Name:            "Sonarr Scan",
+		DefaultSchedule: "0 4 * * *",
+		Run:             mediaSyncService.SyncSonarr,
+	}); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("registering sonarr-scan job: %w", err)
 	}
 	jobScheduler.Start()
 

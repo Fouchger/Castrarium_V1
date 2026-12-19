@@ -34,7 +34,10 @@ type RadarrServer struct {
 	ExternalURL   *string `json:"externalUrl,omitempty"`
 	// TagRequests (#297): "Automatically add an additional tag with the requester's user ID &
 	// display name." Resolved/created at grab time by internal/requests, not here.
-	TagRequests bool      `json:"tagRequests"`
+	TagRequests bool `json:"tagRequests"`
+	// SyncEnabled (#299) gates internal/mediasync's radarr-scan job for this server: "Scan Radarr
+	// for existing media and request status so users cannot request content already available."
+	SyncEnabled bool      `json:"syncEnabled"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
@@ -64,13 +67,15 @@ type SonarrServer struct {
 	// AnimeTags (#298): used in place of the fields above for a series matching TMDB's anime
 	// keyword, each falling back to its normal counterpart when unset. Resolved at grab time by
 	// internal/requests.sendSeriesToSonarr, not here.
-	ActiveAnimeProfileID         *int64    `json:"activeAnimeProfileId,omitempty"`
-	ActiveAnimeLanguageProfileID *int64    `json:"activeAnimeLanguageProfileId,omitempty"`
-	ActiveAnimeDirectory         *string   `json:"activeAnimeDirectory,omitempty"`
-	AnimeSeriesType              string    `json:"animeSeriesType"`
-	AnimeTags                    []int64   `json:"animeTags,omitempty"`
-	CreatedAt                    time.Time `json:"createdAt"`
-	UpdatedAt                    time.Time `json:"updatedAt"`
+	ActiveAnimeProfileID         *int64  `json:"activeAnimeProfileId,omitempty"`
+	ActiveAnimeLanguageProfileID *int64  `json:"activeAnimeLanguageProfileId,omitempty"`
+	ActiveAnimeDirectory         *string `json:"activeAnimeDirectory,omitempty"`
+	AnimeSeriesType              string  `json:"animeSeriesType"`
+	AnimeTags                    []int64 `json:"animeTags,omitempty"`
+	// See RadarrServer.SyncEnabled's own doc comment -- same field, gating sonarr-scan instead.
+	SyncEnabled bool      `json:"syncEnabled"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // ErrMediaServerNotFound is returned by MediaServerRepository's lookups when no row matches.
@@ -89,21 +94,21 @@ func NewMediaServerRepository(pool *pgxpool.Pool) *MediaServerRepository {
 
 const radarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 	          quality_profile_id, root_folder, minimum_availability, tags, prevent_search,
-	          external_url, tag_requests, created_at, updated_at`
+	          external_url, tag_requests, sync_enabled, created_at, updated_at`
 
 // CreateRadarrServer inserts a new configured Radarr instance.
 func (r *MediaServerRepository) CreateRadarrServer(ctx context.Context, s RadarrServer) (*RadarrServer, error) {
 	stmt := `INSERT INTO radarr_servers
 		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 		 quality_profile_id, root_folder, minimum_availability, tags, prevent_search, external_url,
-		 tag_requests)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		 tag_requests, sync_enabled)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING ` + radarrServerColumns
 
 	row := r.pool.QueryRow(ctx, stmt,
 		s.Name, s.Hostname, s.Port, s.UseSSL, s.URLBase, s.APIKey, s.Is4K, s.IsDefault,
 		s.QualityProfileID, s.RootFolder, s.MinimumAvailability, s.Tags, s.PreventSearch, s.ExternalURL,
-		s.TagRequests,
+		s.TagRequests, s.SyncEnabled,
 	)
 	return scanRadarrServer(row)
 }
@@ -164,7 +169,7 @@ const sonarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_ke
 	          quality_profile_id, language_profile_id, root_folder, series_type, season_folder,
 	          tags, prevent_search, external_url, tag_requests, active_anime_profile_id,
 	          active_anime_language_profile_id, active_anime_directory, anime_series_type,
-	          anime_tags, created_at, updated_at`
+	          anime_tags, sync_enabled, created_at, updated_at`
 
 // CreateSonarrServer inserts a new configured Sonarr instance.
 func (r *MediaServerRepository) CreateSonarrServer(ctx context.Context, s SonarrServer) (*SonarrServer, error) {
@@ -172,9 +177,10 @@ func (r *MediaServerRepository) CreateSonarrServer(ctx context.Context, s Sonarr
 		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 		 quality_profile_id, language_profile_id, root_folder, series_type, season_folder, tags,
 		 prevent_search, external_url, tag_requests, active_anime_profile_id,
-		 active_anime_language_profile_id, active_anime_directory, anime_series_type, anime_tags)
+		 active_anime_language_profile_id, active_anime_directory, anime_series_type, anime_tags,
+		 sync_enabled)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-		        $19, $20, $21, $22)
+		        $19, $20, $21, $22, $23)
 		RETURNING ` + sonarrServerColumns
 
 	row := r.pool.QueryRow(ctx, stmt,
@@ -182,6 +188,7 @@ func (r *MediaServerRepository) CreateSonarrServer(ctx context.Context, s Sonarr
 		s.QualityProfileID, s.LanguageProfileID, s.RootFolder, s.SeriesType, s.SeasonFolder, s.Tags,
 		s.PreventSearch, s.ExternalURL, s.TagRequests, s.ActiveAnimeProfileID,
 		s.ActiveAnimeLanguageProfileID, s.ActiveAnimeDirectory, s.AnimeSeriesType, s.AnimeTags,
+		s.SyncEnabled,
 	)
 	return scanSonarrServer(row)
 }
@@ -242,7 +249,7 @@ func scanRadarrServer(row pgx.Row) (*RadarrServer, error) {
 	err := row.Scan(
 		&s.ID, &s.Name, &s.Hostname, &s.Port, &s.UseSSL, &s.URLBase, &s.APIKey, &s.Is4K, &s.IsDefault,
 		&s.QualityProfileID, &s.RootFolder, &s.MinimumAvailability, &s.Tags, &s.PreventSearch,
-		&s.ExternalURL, &s.TagRequests, &s.CreatedAt, &s.UpdatedAt,
+		&s.ExternalURL, &s.TagRequests, &s.SyncEnabled, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMediaServerNotFound
@@ -260,7 +267,7 @@ func scanSonarrServer(row pgx.Row) (*SonarrServer, error) {
 		&s.QualityProfileID, &s.LanguageProfileID, &s.RootFolder, &s.SeriesType, &s.SeasonFolder,
 		&s.Tags, &s.PreventSearch, &s.ExternalURL, &s.TagRequests, &s.ActiveAnimeProfileID,
 		&s.ActiveAnimeLanguageProfileID, &s.ActiveAnimeDirectory, &s.AnimeSeriesType, &s.AnimeTags,
-		&s.CreatedAt, &s.UpdatedAt,
+		&s.SyncEnabled, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMediaServerNotFound

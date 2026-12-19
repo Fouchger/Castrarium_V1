@@ -134,6 +134,15 @@ func (r *MediaRepository) GetMediaByTMDBID(ctx context.Context, tmdbID int64, me
 	return scanMedia(row)
 }
 
+// GetMediaByTVDBID looks up a TV Media row by its TVDB id -- #299's Sonarr library sync matches
+// this way (Sonarr's own series resource doesn't reliably report a TMDB id), rather than by
+// GetMediaByTMDBID. Returns ErrMediaNotFound if none matches.
+func (r *MediaRepository) GetMediaByTVDBID(ctx context.Context, tvdbID int64) (*Media, error) {
+	stmt := `SELECT ` + mediaColumns + ` FROM media WHERE tvdb_id = $1 AND media_type = 'tv'`
+	row := r.pool.QueryRow(ctx, stmt, tvdbID)
+	return scanMedia(row)
+}
+
 // GetMediaStatusBatch returns the status of every id in tmdbIDs that Castrarium actually tracks
 // for mediaType, keyed by tmdb id, in a single query regardless of how many ids are requested --
 // the batch lookup #89's discover/search/browse cards use for status badges, so a whole page of

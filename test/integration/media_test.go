@@ -90,6 +90,32 @@ func TestMediaRepository_CreateAndLookup(t *testing.T) {
 	}
 }
 
+// #299: GetMediaByTVDBID is how internal/mediasync matches a Sonarr library entry against an
+// existing Media row (Sonarr's own series resource has no reliable TMDB id).
+func TestMediaRepository_GetMediaByTVDBID(t *testing.T) {
+	_, mediaRepo, _ := newMediaTestDeps(t)
+	ctx := context.Background()
+
+	tmdbID := uniqueTMDBID()
+	tvdbID := uniqueTMDBID()
+	created, err := mediaRepo.CreateMedia(ctx, db.MediaTypeTV, tmdbID, &tvdbID, db.MediaStatusUnknown, db.MediaStatusUnknown)
+	if err != nil {
+		t.Fatalf("CreateMedia() returned error: %v", err)
+	}
+
+	byTVDB, err := mediaRepo.GetMediaByTVDBID(ctx, tvdbID)
+	if err != nil {
+		t.Fatalf("GetMediaByTVDBID() returned error: %v", err)
+	}
+	if byTVDB.ID != created.ID {
+		t.Errorf("GetMediaByTVDBID() = %+v, want id %d", byTVDB, created.ID)
+	}
+
+	if _, err := mediaRepo.GetMediaByTVDBID(ctx, tvdbID+1); !errors.Is(err, db.ErrMediaNotFound) {
+		t.Errorf("GetMediaByTVDBID() for an unused id = %v, want ErrMediaNotFound", err)
+	}
+}
+
 func TestMediaRepository_DuplicateTMDBIDAndTypeRejected(t *testing.T) {
 	_, mediaRepo, _ := newMediaTestDeps(t)
 	ctx := context.Background()

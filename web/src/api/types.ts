@@ -462,6 +462,9 @@ export interface RadarrServer {
   externalUrl?: string
   // #297: "Automatically add an additional tag with the requester's user ID & display name."
   tagRequests: boolean
+  // #299: "Scan Radarr for existing media and request status so users cannot request content
+  // already available." Gates the radarr-scan background job for this server.
+  syncEnabled: boolean
 }
 
 // GET/POST /settings/sonarr's shape (#95) -- internal/db.SonarrServer.
@@ -491,6 +494,9 @@ export interface SonarrServer {
   activeAnimeDirectory?: string
   animeSeriesType: string
   animeTags?: number[]
+  // #299: "Scan Sonarr for existing media and request status so users cannot request content
+  // already available." Gates the sonarr-scan background job for this server.
+  syncEnabled: boolean
 }
 
 // #266: internal/mediaservers.RadarrQualityProfile/RadarrRootFolder/RadarrTag, returned by a

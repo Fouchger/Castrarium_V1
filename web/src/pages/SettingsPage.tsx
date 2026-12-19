@@ -381,6 +381,9 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
   const [externalUrl, setExternalUrl] = useState('')
   // #297: "Automatically add an additional tag with the requester's user ID & display name."
   const [tagRequests, setTagRequests] = useState(false)
+  // #299: "Scan Radarr/Sonarr for existing media and request status so users cannot request
+  // content already available." Off by default, matching Seerr's own default.
+  const [syncEnabled, setSyncEnabled] = useState(false)
   // #298: Sonarr-only anime-specific overrides -- each falls back to the field above when unset.
   const [animeSeriesType, setAnimeSeriesType] = useState('anime')
   const [animeProfileId, setAnimeProfileId] = useState('')
@@ -432,12 +435,12 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
           ? {
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, minimumAvailability, tags: selectedTags,
-              preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests,
+              preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests, syncEnabled,
             }
           : {
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, seriesType, seasonFolder, tags: selectedTags,
-              preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests,
+              preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests, syncEnabled,
               animeSeriesType,
               activeAnimeProfileId: animeProfileId ? Number(animeProfileId) : undefined,
               activeAnimeDirectory: animeRootFolder || undefined,
@@ -656,6 +659,15 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
         </label>
         <p className="meta-text permission-toggle-description">
           Automatically add an additional tag with the requester's user ID &amp; display name.
+        </p>
+      </div>
+      <div>
+        <label className="permission-toggle">
+          <input type="checkbox" checked={syncEnabled} onChange={(e) => setSyncEnabled(e.target.checked)} />
+          Enable Scan
+        </label>
+        <p className="meta-text permission-toggle-description">
+          Scan {kind === 'radarr' ? 'Radarr' : 'Sonarr'} for existing media and request status so users cannot request content already available.
         </p>
       </div>
       {error && <p className="error-text">{error}</p>}
