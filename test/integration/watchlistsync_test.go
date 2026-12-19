@@ -59,7 +59,7 @@ func TestWatchlistSync_AutoRequestsMovieFromWatchlist(t *testing.T) {
 	ctx := context.Background()
 
 	plexUser := newRequestTestUser(t, deps, "sync-movie", int64(auth.PermissionRequestMovie|auth.PermissionAutoRequest|auth.PermissionAutoRequestMovie))
-	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-1", "plex-sync-token-1"); err != nil {
+	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-1", "plex-sync-token-1", ""); err != nil {
 		t.Fatalf("UpdatePlexToken() returned error: %v", err)
 	}
 	if _, err := deps.users.UpdateWatchlistSync(ctx, plexUser.ID, true, false); err != nil {
@@ -99,7 +99,7 @@ func TestWatchlistSync_SkipsUserWithoutAutoRequestPermission(t *testing.T) {
 	// AutoRequest* permission bits -- the sync job must still skip them (upstream's own
 	// permission gate, independent of both the settings toggle and the base Request permission).
 	plexUser := newRequestTestUser(t, deps, "sync-no-permission", int64(auth.PermissionRequestMovie))
-	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-2", "plex-sync-token-2"); err != nil {
+	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-2", "plex-sync-token-2", ""); err != nil {
 		t.Fatalf("UpdatePlexToken() returned error: %v", err)
 	}
 	if _, err := deps.users.UpdateWatchlistSync(ctx, plexUser.ID, true, true); err != nil {
@@ -130,7 +130,7 @@ func TestWatchlistSync_DeclinedAutoRequestNotRecreatedOnNextSync(t *testing.T) {
 	ctx := context.Background()
 
 	plexUser := newRequestTestUser(t, deps, "sync-re-sync", int64(auth.PermissionRequestMovie|auth.PermissionAutoRequest|auth.PermissionAutoRequestMovie))
-	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-3", "plex-sync-token-3"); err != nil {
+	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-3", "plex-sync-token-3", ""); err != nil {
 		t.Fatalf("UpdatePlexToken() returned error: %v", err)
 	}
 	if _, err := deps.users.UpdateWatchlistSync(ctx, plexUser.ID, true, false); err != nil {
@@ -188,7 +188,7 @@ func TestWatchlistSync_RequestsTVWithAllSeasons(t *testing.T) {
 	ctx := context.Background()
 
 	plexUser := newRequestTestUser(t, deps, "sync-tv", int64(auth.PermissionRequestTV|auth.PermissionAutoRequest|auth.PermissionAutoRequestTV))
-	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-4", "plex-sync-token-4"); err != nil {
+	if err := deps.users.UpdatePlexToken(ctx, plexUser.ID, "plex-sync-4", "plex-sync-token-4", ""); err != nil {
 		t.Fatalf("UpdatePlexToken() returned error: %v", err)
 	}
 	if _, err := deps.users.UpdateWatchlistSync(ctx, plexUser.ID, false, true); err != nil {
