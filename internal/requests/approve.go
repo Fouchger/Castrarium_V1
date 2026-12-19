@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/metadata"
 	"github.com/Fouchger/Castrarium/internal/notifications"
 )
 
@@ -61,7 +62,7 @@ func (s *Service) ApproveRequest(ctx context.Context, approverID, requestID int6
 		if err != nil {
 			return nil, fmt.Errorf("looking up tmdb tv show: %w", err)
 		}
-		if err := s.sendSeriesToSonarr(ctx, media, req, seasons, detail.TVDBID); err != nil {
+		if err := s.sendSeriesToSonarr(ctx, media, req, seasons, detail.TVDBID, metadata.IsAnime(detail.Keywords)); err != nil {
 			return nil, err
 		}
 		title = detail.Name
