@@ -281,15 +281,23 @@ img.avatar {
   object-fit: cover;
 }
 
-.avatar-initials {
-  font-size: 0.75rem;
+/* #359: the Profile page header, matching Seerr's own ProfileHeader layout -- a larger avatar
+   next to the name, with the email shown inline in parens rather than on its own line. */
+.profile-header-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
-.avatar-lg {
-  width: 2.75rem;
-  height: 2.75rem;
-  font-size: 1.1rem;
-  flex-shrink: 0;
+.profile-header-email {
+  margin-left: 0.5rem;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--color-fg-muted);
+}
+
+.avatar-initials {
+  font-size: 0.75rem;
 }
 
 .user-dropdown {

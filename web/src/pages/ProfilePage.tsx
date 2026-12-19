@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { apiPut, ApiError } from '../api/client'
 import type { QuotaStatus, RequestsResult, RequestView, SearchResult, User, UserQuota, WatchHistoryItem, WatchHistoryResponse, WatchlistItem, WatchlistPage } from '../api/types'
 import { useAuth } from '../auth/authCtx'
+import { Avatar } from '../components/Avatar'
 import { ProgressCircle } from '../components/ProgressCircle'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { useApiGet } from '../hooks/useApiGet'
@@ -105,8 +106,9 @@ function EditProfileForm({ user, onSaved, onCancel }: { user: User; onSaved: (u:
  *
  * Deliberately simplified from the issue's own "Real UI reference": no blurred-backdrop hero
  * (nothing in this app currently tracks a "recent activity" image to source one from -- purely
- * decorative, not a missing feature), no quota "Unlimited"/numeric display (no endpoint exposes
- * the configured request-quota limits to the frontend yet). */
+ * decorative, not a missing feature); the quota ring/"Unlimited" display landed later, in #169's
+ * own `QuotaCard` below. #359 added the header avatar (via the shared `Avatar` component, #336),
+ * matching Seerr's own `ProfileHeader` -- this page had none at all before. */
 export function UserProfileView({
   user,
   requestsPath,
@@ -152,12 +154,17 @@ export function UserProfileView({
   return (
     <div>
       <div className="browse-header">
-        <div>
-          <h1>{user.username || user.email}</h1>
-          <p className="meta-text">
-            {user.username ? `${user.email} · ` : ''}
-            Joined {new Date(user.createdAt).toLocaleDateString()} · User ID: {user.id}
-          </p>
+        <div className="profile-header-identity">
+          <Avatar name={user.username || user.email} avatarUrl={user.avatarUrl} size={80} />
+          <div>
+            <h1>
+              {user.username || user.email}
+              {user.username && <span className="profile-header-email">({user.email})</span>}
+            </h1>
+            <p className="meta-text">
+              Joined {new Date(user.createdAt).toLocaleDateString()} · User ID: {user.id}
+            </p>
+          </div>
         </div>
         {headerActions}
       </div>
