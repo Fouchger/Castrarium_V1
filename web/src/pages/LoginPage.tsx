@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { defineMessages, useIntl } from 'react-intl'
 import { ApiError, apiGet } from '../api/client'
 import { useAuth } from '../auth/authCtx'
 import { signInWithPlex } from '../auth/plexAuth'
 import { useJellyfinQuickConnect } from '../auth/jellyfinQuickConnect'
 import { BackdropFader } from '../components/BackdropFader'
+import { LanguagePicker } from '../components/LanguagePicker'
 import { Modal } from '../components/Modal'
 import { PasswordInput } from '../components/PasswordInput'
 
@@ -19,7 +21,56 @@ function hasTrailingWhitespace(value: string) {
   return /\s$/.test(value)
 }
 
+// #312: every user-facing string on this page goes through react-intl, matching Seerr's own
+// components.Login namespace convention (src/components/Login/*.tsx) -- the first page wired
+// this way, per that issue's own scope (plumbing, not a translation effort: only en/defaultMessage
+// exists today).
+const messages = defineMessages({
+  setupTitle: { id: 'login.setupTitle', defaultMessage: 'Set up Castrarium' },
+  signinTitle: { id: 'login.signinTitle', defaultMessage: 'Sign in to Castrarium' },
+  setupHint: {
+    id: 'login.setupHint',
+    defaultMessage:
+      'No admin account exists yet. Sign in with Plex or Jellyfin to use that account as the admin, or create a local admin account below.',
+  },
+  signinWithPlex: { id: 'login.signinWithPlex', defaultMessage: 'Sign in with Plex' },
+  waitingForPlex: { id: 'login.waitingForPlex', defaultMessage: 'Waiting for Plex…' },
+  signinWithJellyfin: { id: 'login.signinWithJellyfin', defaultMessage: 'Sign in with Jellyfin' },
+  or: { id: 'login.or', defaultMessage: 'or' },
+  emailPlaceholder: { id: 'login.emailPlaceholder', defaultMessage: 'Email' },
+  passwordPlaceholder: { id: 'login.passwordPlaceholder', defaultMessage: 'Password' },
+  confirmPasswordPlaceholder: { id: 'login.confirmPasswordPlaceholder', defaultMessage: 'Confirm password' },
+  emailRequired: { id: 'login.emailRequired', defaultMessage: 'an email is required' },
+  emailWhitespace: { id: 'login.emailWhitespace', defaultMessage: 'the email ends with whitespace' },
+  usernameRequired: { id: 'login.usernameRequired', defaultMessage: 'a username is required' },
+  usernameWhitespace: { id: 'login.usernameWhitespace', defaultMessage: 'the username ends with whitespace' },
+  creatingAdmin: { id: 'login.creatingAdmin', defaultMessage: 'Creating admin account…' },
+  signingIn: { id: 'login.signingIn', defaultMessage: 'Signing in…' },
+  createAdmin: { id: 'login.createAdmin', defaultMessage: 'Create admin account' },
+  signIn: { id: 'login.signIn', defaultMessage: 'Sign in' },
+  forgotPassword: { id: 'login.forgotPassword', defaultMessage: 'Forgot password?' },
+  jellyfinUsernamePlaceholder: { id: 'login.jellyfinUsernamePlaceholder', defaultMessage: 'Jellyfin username' },
+  jellyfinPasswordPlaceholder: { id: 'login.jellyfinPasswordPlaceholder', defaultMessage: 'Jellyfin password' },
+  jellyfinEmailPlaceholder: {
+    id: 'login.jellyfinEmailPlaceholder',
+    defaultMessage: 'Email (only needed the very first time, to create the admin account)',
+  },
+  quickConnect: { id: 'login.quickConnect', defaultMessage: 'Quick Connect' },
+  quickConnectSubtitle: {
+    id: 'login.quickConnectSubtitle',
+    defaultMessage: 'Enter this code in your Jellyfin app under Quick Connect, or approve it there.',
+  },
+  quickConnectStarting: { id: 'login.quickConnectStarting', defaultMessage: 'Starting Quick Connect…' },
+  passwordsDontMatch: { id: 'login.passwordsDontMatch', defaultMessage: "passwords don't match" },
+  somethingWentWrong: { id: 'login.somethingWentWrong', defaultMessage: 'something went wrong signing in' },
+  somethingWentWrongPlex: {
+    id: 'login.somethingWentWrongPlex',
+    defaultMessage: 'something went wrong signing in with Plex',
+  },
+})
+
 export function LoginPage() {
+  const intl = useIntl()
   const { user, loading, loginLocal, registerFirstAdmin, loginPlex, loginJellyfin, setUser } = useAuth()
   const [tab, setTab] = useState<Tab>('local')
   const [email, setEmail] = useState('')
@@ -75,7 +126,7 @@ export function LoginPage() {
     setError(null)
 
     if (needsSetup && password !== confirmPassword) {
-      setError("passwords don't match")
+      setError(intl.formatMessage(messages.passwordsDontMatch))
       return
     }
 
@@ -87,7 +138,7 @@ export function LoginPage() {
         await loginLocal(email, password)
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'something went wrong signing in')
+      setError(err instanceof ApiError ? err.message : intl.formatMessage(messages.somethingWentWrong))
     } finally {
       setSubmitting(false)
     }
@@ -100,7 +151,7 @@ export function LoginPage() {
     try {
       await loginJellyfin(jellyfinUsername, jellyfinPassword, jellyfinEmail || undefined)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'something went wrong signing in')
+      setError(err instanceof ApiError ? err.message : intl.formatMessage(messages.somethingWentWrong))
     } finally {
       setSubmitting(false)
     }
@@ -113,19 +164,20 @@ export function LoginPage() {
       const token = await signInWithPlex()
       await loginPlex(token)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'something went wrong signing in with Plex')
+      setError(err instanceof Error ? err.message : intl.formatMessage(messages.somethingWentWrongPlex))
     } finally {
       setPlexPending(false)
     }
   }
 
-  const emailRequiredError = emailTouched && !email ? 'an email is required' : null
-  const emailWhitespaceWarning = emailTouched && email && hasTrailingWhitespace(email) ? 'the email ends with whitespace' : null
+  const emailRequiredError = emailTouched && !email ? intl.formatMessage(messages.emailRequired) : null
+  const emailWhitespaceWarning =
+    emailTouched && email && hasTrailingWhitespace(email) ? intl.formatMessage(messages.emailWhitespace) : null
   const jellyfinUsernameRequiredError =
-    jellyfinUsernameTouched && !jellyfinUsername ? 'a username is required' : null
+    jellyfinUsernameTouched && !jellyfinUsername ? intl.formatMessage(messages.usernameRequired) : null
   const jellyfinUsernameWhitespaceWarning =
     jellyfinUsernameTouched && jellyfinUsername && hasTrailingWhitespace(jellyfinUsername)
-      ? 'the username ends with whitespace'
+      ? intl.formatMessage(messages.usernameWhitespace)
       : null
 
   // Trailing whitespace is a non-blocking tip, not a validation error -- matches Seerr's own
@@ -138,21 +190,19 @@ export function LoginPage() {
   return (
     <div className="login-page-wrapper">
       <BackdropFader backdrops={backdrops} />
+      <div className="login-page-corner">
+        <LanguagePicker />
+      </div>
       <div className="login-page">
         <div className="login-logo">
           <img src="/castrarium-logo.svg" alt="Castrarium" height={28} />
         </div>
-        <h1>{needsSetup ? 'Set up Castrarium' : 'Sign in to Castrarium'}</h1>
-        {needsSetup && (
-          <p className="setup-hint">
-            No admin account exists yet. Sign in with Plex or Jellyfin to use that account as the
-            admin, or create a local admin account below.
-          </p>
-        )}
+        <h1>{intl.formatMessage(needsSetup ? messages.setupTitle : messages.signinTitle)}</h1>
+        {needsSetup && <p className="setup-hint">{intl.formatMessage(messages.setupHint)}</p>}
 
         <div className="sso-buttons">
           <button className="btn" onClick={handlePlexClick} disabled={plexPending}>
-            {plexPending ? 'Waiting for Plex…' : 'Sign in with Plex'}
+            {intl.formatMessage(plexPending ? messages.waitingForPlex : messages.signinWithPlex)}
           </button>
           <button
             className="btn"
@@ -161,11 +211,11 @@ export function LoginPage() {
               setTab(tab === 'jellyfin' ? 'local' : 'jellyfin')
             }}
           >
-            Sign in with Jellyfin
+            {intl.formatMessage(messages.signinWithJellyfin)}
           </button>
         </div>
 
-        <div className="login-divider">or</div>
+        <div className="login-divider">{intl.formatMessage(messages.or)}</div>
 
         {error && <p className="error-text">{error}</p>}
 
@@ -183,7 +233,7 @@ export function LoginPage() {
                   // own LocalLogin.tsx field exactly for this reason, not by oversight.
                   type="text"
                   inputMode="email"
-                  placeholder="Email"
+                  placeholder={intl.formatMessage(messages.emailPlaceholder)}
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -195,7 +245,7 @@ export function LoginPage() {
               </div>
               <PasswordInput
                 className="text-input"
-                placeholder="Password"
+                placeholder={intl.formatMessage(messages.passwordPlaceholder)}
                 autoComplete={needsSetup ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -205,7 +255,7 @@ export function LoginPage() {
               {needsSetup && (
                 <PasswordInput
                   className="text-input"
-                  placeholder="Confirm password"
+                  placeholder={intl.formatMessage(messages.confirmPasswordPlaceholder)}
                   autoComplete="new-password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -213,11 +263,19 @@ export function LoginPage() {
                 />
               )}
               <button className="btn btn-primary" type="submit" disabled={submitting || !localFormValid}>
-                {submitting ? (needsSetup ? 'Creating admin account…' : 'Signing in…') : needsSetup ? 'Create admin account' : 'Sign in'}
+                {intl.formatMessage(
+                  submitting
+                    ? needsSetup
+                      ? messages.creatingAdmin
+                      : messages.signingIn
+                    : needsSetup
+                      ? messages.createAdmin
+                      : messages.signIn,
+                )}
               </button>
               {showForgotPassword && (
                 <p className="meta-text">
-                  <Link to="/forgot-password">Forgot password?</Link>
+                  <Link to="/forgot-password">{intl.formatMessage(messages.forgotPassword)}</Link>
                 </p>
               )}
             </form>
@@ -228,7 +286,7 @@ export function LoginPage() {
                   ref={firstFieldRef}
                   className="text-input"
                   type="text"
-                  placeholder="Jellyfin username"
+                  placeholder={intl.formatMessage(messages.jellyfinUsernamePlaceholder)}
                   autoComplete="username"
                   value={jellyfinUsername}
                   onChange={(e) => setJellyfinUsername(e.target.value)}
@@ -242,7 +300,7 @@ export function LoginPage() {
               </div>
               <PasswordInput
                 className="text-input"
-                placeholder="Jellyfin password"
+                placeholder={intl.formatMessage(messages.jellyfinPasswordPlaceholder)}
                 autoComplete="current-password"
                 value={jellyfinPassword}
                 onChange={(e) => setJellyfinPassword(e.target.value)}
@@ -251,13 +309,13 @@ export function LoginPage() {
               <input
                 className="text-input"
                 type="email"
-                placeholder="Email (only needed the very first time, to create the admin account)"
+                placeholder={intl.formatMessage(messages.jellyfinEmailPlaceholder)}
                 autoComplete="email"
                 value={jellyfinEmail}
                 onChange={(e) => setJellyfinEmail(e.target.value)}
               />
               <button className="btn btn-primary" type="submit" disabled={submitting || !jellyfinFormValid}>
-                {submitting ? 'Signing in…' : 'Sign in'}
+                {intl.formatMessage(submitting ? messages.signingIn : messages.signIn)}
               </button>
               {!needsSetup && (
                 <button
@@ -269,7 +327,7 @@ export function LoginPage() {
                     quickConnect.start(jellyfinEmail || undefined)
                   }}
                 >
-                  Quick Connect
+                  {intl.formatMessage(messages.quickConnect)}
                 </button>
               )}
             </form>
@@ -279,8 +337,8 @@ export function LoginPage() {
 
       {quickConnectOpen && (
         <Modal
-          title="Quick Connect"
-          subtitle="Enter this code in your Jellyfin app under Quick Connect, or approve it there."
+          title={intl.formatMessage(messages.quickConnect)}
+          subtitle={intl.formatMessage(messages.quickConnectSubtitle)}
           onCancel={() => {
             quickConnect.cancel()
             setQuickConnectOpen(false)
@@ -291,7 +349,7 @@ export function LoginPage() {
           ) : quickConnect.code ? (
             <p className="quick-connect-code">{quickConnect.code}</p>
           ) : (
-            <p className="meta-text">Starting Quick Connect…</p>
+            <p className="meta-text">{intl.formatMessage(messages.quickConnectStarting)}</p>
           )}
         </Modal>
       )}
