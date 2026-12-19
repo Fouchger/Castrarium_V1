@@ -456,6 +456,10 @@ export interface RadarrServer {
   rootFolder: string
   minimumAvailability: string
   tags?: number[]
+  // #267: inverse of the "Enable Automatic Search" checkbox (true -> search on approval,
+  // Seerr's own default) -- see internal/db.RadarrServer.PreventSearch's own doc comment.
+  preventSearch: boolean
+  externalUrl?: string
 }
 
 // GET/POST /settings/sonarr's shape (#95) -- internal/db.SonarrServer.
@@ -474,6 +478,9 @@ export interface SonarrServer {
   seriesType: string
   seasonFolder: boolean
   tags?: number[]
+  // See RadarrServer's own doc comment -- same two fields, same #267.
+  preventSearch: boolean
+  externalUrl?: string
 }
 
 // #266: internal/mediaservers.RadarrQualityProfile/RadarrRootFolder/RadarrTag, returned by a
