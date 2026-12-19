@@ -55,7 +55,7 @@ func (s *Service) LoginWithPlex(ctx context.Context, plexAuthToken string, cfg P
 	}
 
 	if user != nil {
-		if err := s.users.UpdatePlexToken(ctx, user.ID, plexID, account.AuthToken); err != nil {
+		if err := s.users.UpdatePlexToken(ctx, user.ID, plexID, account.AuthToken, account.Thumb); err != nil {
 			return nil, "", fmt.Errorf("updating plex token: %w", err)
 		}
 	} else {
@@ -100,7 +100,7 @@ func (s *Service) bootstrapOrCreatePlexUser(ctx context.Context, account *PlexUs
 	}
 
 	if count == 0 {
-		user, err := s.users.CreatePlexUser(ctx, account.Email, plexID, account.AuthToken, int64(PermissionAdmin))
+		user, err := s.users.CreatePlexUser(ctx, account.Email, plexID, account.AuthToken, account.Thumb, int64(PermissionAdmin))
 		if err != nil {
 			return nil, fmt.Errorf("creating admin user: %w", err)
 		}
@@ -115,7 +115,7 @@ func (s *Service) bootstrapOrCreatePlexUser(ctx context.Context, account *PlexUs
 		return nil, ErrPlexAccessDenied
 	}
 
-	user, err := s.users.CreatePlexUser(ctx, account.Email, plexID, account.AuthToken, cfg.DefaultPermissions)
+	user, err := s.users.CreatePlexUser(ctx, account.Email, plexID, account.AuthToken, account.Thumb, cfg.DefaultPermissions)
 	if err != nil {
 		return nil, fmt.Errorf("creating user: %w", err)
 	}

@@ -13,9 +13,11 @@ import (
 // password hash. Same shape as requests.UserSummary; kept separate rather than shared across
 // packages for now, matching this codebase's existing posture of one small, self-contained view
 // type per domain rather than a premature cross-domain abstraction.
+// AvatarURL (#336) is nil for a local account; the frontend falls back to generated initials.
 type UserSummary struct {
-	ID          int64  `json:"id"`
-	DisplayName string `json:"displayName"`
+	ID          int64   `json:"id"`
+	DisplayName string  `json:"displayName"`
+	AvatarURL   *string `json:"avatarUrl,omitempty"`
 }
 
 func userSummary(u *db.User) UserSummary {
@@ -23,7 +25,7 @@ func userSummary(u *db.User) UserSummary {
 	if u.Username != nil && *u.Username != "" {
 		name = *u.Username
 	}
-	return UserSummary{ID: u.ID, DisplayName: name}
+	return UserSummary{ID: u.ID, DisplayName: name, AvatarURL: u.AvatarURL}
 }
 
 // IssueView is one issue enriched with its underlying title/poster (the same shape discover/

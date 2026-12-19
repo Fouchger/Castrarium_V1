@@ -40,6 +40,7 @@ what the app actually imports, not the build tooling itself)
 | `react-intl` (#312's i18n framework, matching Seerr's own choice) | BSD-3-Clause | Yes -- permissive |
 | `intl-messageformat` (transitive, via react-intl) | BSD-3-Clause | Yes -- permissive |
 | `@formatjs/icu-messageformat-parser`, `@formatjs/icu-skeleton-parser`, `@formatjs/fast-memoize`, `@formatjs/intl` (transitive, via react-intl) | MIT | Yes -- permissive |
+| `react-markdown` (#334's Markdown rendering decision, restricted to a small element allowlist) + its full `unified`/`remark`/`mdast`/`hast` transitive ecosystem (`remark-parse`, `remark-rehype`, `mdast-util-to-hast`, `hast-util-to-jsx-runtime`, `unist-util-visit`, `vfile`, `devlop`, `html-url-attributes`, etc.) | MIT (every package checked individually via its own `package.json` `license` field, not assumed from the ecosystem's reputation -- confirmed 91 of the install's packages are MIT, the rest are pre-existing/build-tooling-only, e.g. Vite's own `lightningcss` dependency, MPL-2.0, never bundled into shipped JS) | Yes -- permissive |
 
 ## Conclusion
 

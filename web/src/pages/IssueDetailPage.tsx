@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
+import ReactMarkdown from 'react-markdown'
 import { apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE } from '../api/tmdb'
 import {
@@ -14,6 +15,12 @@ import {
 import { useAuth } from '../auth/authCtx'
 import { hasAnyPermission, PermissionManageIssues } from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
+import { Avatar } from '../components/Avatar'
+
+// #334: restricted to a small, safe element set (matching Seerr's own allowlist) -- anything
+// not listed here renders as plain text instead of its raw markup, so a comment can't inject
+// arbitrary HTML/links/images.
+const MARKDOWN_ALLOWED_TAGS = ['p', 'em', 'strong', 'ul', 'ol', 'li']
 
 function issueTitle(issue: IssueView): string {
   return issue.media.title || issue.media.name || 'Untitled'
@@ -148,8 +155,16 @@ export function IssueDetailPage() {
         )}
         <div className="request-info">
           <p className="meta-text">{issueTypeLabel(issue.issueType)} issue</p>
-          <p className="meta-text">Reported by {issue.reportedBy.displayName}</p>
-          {issue.modifiedBy && <p className="meta-text">Last updated by {issue.modifiedBy.displayName}</p>}
+          <p className="meta-text request-attribution">
+            <Avatar name={issue.reportedBy.displayName} avatarUrl={issue.reportedBy.avatarUrl} size={18} />
+            Reported by {issue.reportedBy.displayName}
+          </p>
+          {issue.modifiedBy && (
+            <p className="meta-text request-attribution">
+              <Avatar name={issue.modifiedBy.displayName} avatarUrl={issue.modifiedBy.avatarUrl} size={18} />
+              Last updated by {issue.modifiedBy.displayName}
+            </p>
+          )}
           <p className="meta-text">Last updated {new Date(issue.updatedAt).toLocaleString()}</p>
         </div>
         <span className={issue.status === IssueStatus.Resolved ? 'status-pill status-pill-available' : 'status-pill status-pill-requested'}>
@@ -186,9 +201,14 @@ export function IssueDetailPage() {
           <div className="request-list">
             {comments.map((c) => (
               <div className="request-row" key={c.id}>
+                <Avatar name={c.user.displayName} avatarUrl={c.user.avatarUrl} size={28} />
                 <div className="request-info">
                   <p className="request-title">{c.user.displayName}</p>
-                  <p>{c.message}</p>
+                  <div className="comment-body">
+                    <ReactMarkdown allowedElements={MARKDOWN_ALLOWED_TAGS} unwrapDisallowed>
+                      {c.message}
+                    </ReactMarkdown>
+                  </div>
                 </div>
               </div>
             ))}

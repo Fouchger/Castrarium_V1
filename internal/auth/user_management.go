@@ -330,7 +330,7 @@ func (s *Service) ImportFromPlex(ctx context.Context, plexIDs []string, machineI
 			continue
 		}
 
-		newUser, err := s.users.CreatePlexUser(ctx, pu.Email, plexIDStr, "", defaultPerms)
+		newUser, err := s.users.CreatePlexUser(ctx, pu.Email, plexIDStr, "", pu.Thumb, defaultPerms)
 		if err != nil {
 			return nil, 0, fmt.Errorf("creating plex user %s: %w", plexIDStr, err)
 		}
@@ -401,7 +401,7 @@ func (s *Service) ImportFromJellyfin(ctx context.Context, jellyfinUserIDs []stri
 		}
 
 		deviceID := jellyfinDeviceIDFor(ju.Name)
-		newUser, err := s.users.CreateJellyfinUser(ctx, ju.Name, wantID, deviceID, "", nil, defaultPerms)
+		newUser, err := s.users.CreateJellyfinUser(ctx, ju.Name, wantID, deviceID, "", jellyfinAvatarURL(serverCfg, wantID), nil, defaultPerms)
 		if err != nil {
 			return nil, fmt.Errorf("creating jellyfin user %s: %w", wantID, err)
 		}

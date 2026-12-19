@@ -13,6 +13,7 @@ export interface User {
   permissions: number
   plexId?: string
   jellyfinUserId?: string
+  avatarUrl?: string
   watchlistSyncMovies: boolean
   watchlistSyncTv: boolean
   createdAt: string
@@ -219,6 +220,7 @@ export type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus]
 export interface UserSummary {
   id: number
   displayName: string
+  avatarUrl?: string
 }
 
 // GET /request's own shape (#91) -- internal/requests.RequestView, a db.MediaRequest flattened

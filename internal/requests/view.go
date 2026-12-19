@@ -9,10 +9,12 @@ import (
 )
 
 // UserSummary is just enough about a user for a request list UI (#91) to show who requested or
-// approved/declined something -- never permissions, tokens, or a password hash.
+// approved/declined something -- never permissions, tokens, or a password hash. AvatarURL (#336)
+// is nil for a local account; the frontend falls back to generated initials.
 type UserSummary struct {
-	ID          int64  `json:"id"`
-	DisplayName string `json:"displayName"`
+	ID          int64   `json:"id"`
+	DisplayName string  `json:"displayName"`
+	AvatarURL   *string `json:"avatarUrl,omitempty"`
 }
 
 func userSummary(u *db.User) UserSummary {
@@ -20,7 +22,7 @@ func userSummary(u *db.User) UserSummary {
 	if u.Username != nil && *u.Username != "" {
 		name = *u.Username
 	}
-	return UserSummary{ID: u.ID, DisplayName: name}
+	return UserSummary{ID: u.ID, DisplayName: name, AvatarURL: u.AvatarURL}
 }
 
 // RequestView is one request enriched with its underlying title/poster (the same shape
