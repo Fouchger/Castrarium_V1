@@ -892,6 +892,118 @@ img.avatar {
   padding-left: 1.25rem;
 }
 
+/* #334: the comment thread's bubble layout -- avatar + speech bubble, own comments on the right,
+   others on the left, matching the general shape of Seerr's own IssueComment component (not its
+   exact markup/dependencies -- see IssueComment.tsx's own doc comment). */
+.comment-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.comment-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.comment-row-own {
+  flex-direction: row-reverse;
+}
+
+.comment-bubble-wrap {
+  flex: 1;
+  min-width: 0;
+  max-width: 32rem;
+}
+
+.comment-row-own .comment-bubble-wrap {
+  margin-left: auto;
+}
+
+.comment-bubble {
+  position: relative;
+  background: var(--color-bg-raised);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem 1rem;
+}
+
+/* the rotated-square "pointer" connecting the bubble to its avatar. */
+.comment-bubble::before {
+  content: '';
+  position: absolute;
+  top: 0.9rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  background: var(--color-bg-raised);
+  border-left: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  transform: rotate(45deg);
+  left: -0.31rem;
+}
+
+.comment-bubble-own::before {
+  left: auto;
+  right: -0.31rem;
+  border-left: none;
+  border-bottom: none;
+  border-right: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border);
+}
+
+.comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--color-fg-muted);
+}
+
+.comment-row-own .comment-meta {
+  flex-direction: row-reverse;
+}
+
+.comment-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.comment-action-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-fg-muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.comment-action-link:hover {
+  color: var(--color-fg);
+}
+
+.comment-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.comment-edit-textarea {
+  min-height: 5rem;
+  resize: vertical;
+  font: inherit;
+}
+
+.comment-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
 .request-actions {
   display: flex;
   gap: 0.5rem;

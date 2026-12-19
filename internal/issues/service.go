@@ -2,6 +2,11 @@
 // issue.ts and issueComment.ts (directory listing read this session; permission-boundary logic
 // adapted, not transliterated), commit a60e1da63d94d28c417141ce49eeb25faaaf4b5a. Originally
 // licensed under MIT. Ported/modified on 2026-12-15. See /THIRD_PARTY_LICENSES/seerr/NOTICE.md.
+//
+// #334 (2026-12-19): canEditComment/canDeleteComment ported from server/routes/issueComment.ts's
+// PUT/DELETE handlers specifically, read in full at commit
+// 66153957142510de2e3a79012322ae67f95c824a -- edit is author-only with no ManageIssues exception,
+// delete allows author or ManageIssues. See the same NOTICE.md for the full provenance record.
 package issues
 
 import (
@@ -103,6 +108,52 @@ func (s *Service) ListComments(ctx context.Context, requester *db.User, issueID 
 		return nil, ErrPermissionDenied
 	}
 	return s.issues.ListCommentsByIssueID(ctx, issueID)
+}
+
+// canEditComment matches Seerr's own server/routes/issueComment.ts PUT handler: strictly the
+// comment's own author, with no ManageIssues exception -- unlike delete below, Seerr never lets a
+// manager edit someone else's comment text (#334).
+func canEditComment(comment *db.IssueComment, requester *db.User) bool {
+	return comment.UserID == requester.ID
+}
+
+// canDeleteComment matches Seerr's own server/routes/issueComment.ts DELETE handler: the
+// comment's own author, or anyone holding ManageIssues -- not the issue's reporter, a distinct
+// person from the comment's author on someone else's issue thread (#334).
+func canDeleteComment(comment *db.IssueComment, requester *db.User) bool {
+	return comment.UserID == requester.ID || auth.HasAny(requester.Permissions, auth.PermissionManageIssues)
+}
+
+// EditComment replaces commentID's message, requiring the requester be its own author (#334).
+func (s *Service) EditComment(ctx context.Context, requester *db.User, commentID int64, message string) (*db.IssueComment, error) {
+	comment, err := s.issues.GetCommentByID(ctx, commentID)
+	if err != nil {
+		return nil, err
+	}
+	if !canEditComment(comment, requester) {
+		return nil, ErrPermissionDenied
+	}
+	updated, err := s.issues.UpdateComment(ctx, commentID, message)
+	if err != nil {
+		return nil, fmt.Errorf("editing comment: %w", err)
+	}
+	return updated, nil
+}
+
+// DeleteComment removes commentID, requiring the requester be its own author or hold
+// ManageIssues (#334).
+func (s *Service) DeleteComment(ctx context.Context, requester *db.User, commentID int64) error {
+	comment, err := s.issues.GetCommentByID(ctx, commentID)
+	if err != nil {
+		return err
+	}
+	if !canDeleteComment(comment, requester) {
+		return ErrPermissionDenied
+	}
+	if err := s.issues.DeleteComment(ctx, commentID); err != nil {
+		return fmt.Errorf("deleting comment: %w", err)
+	}
+	return nil
 }
 
 // ResolveIssue marks issueID resolved. Requires the resolver hold ManageIssues.

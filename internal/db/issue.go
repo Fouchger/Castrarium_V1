@@ -133,6 +133,45 @@ func (r *IssueRepository) CreateComment(ctx context.Context, issueID, userID int
 	return scanIssueComment(row)
 }
 
+// ErrCommentNotFound is returned by comment lookups/mutations when no row matches.
+var ErrCommentNotFound = errors.New("comment not found")
+
+// GetCommentByID looks up a single comment, needed by the service layer to check ownership
+// before allowing an edit/delete (#334).
+func (r *IssueRepository) GetCommentByID(ctx context.Context, id int64) (*IssueComment, error) {
+	stmt := `SELECT ` + issueCommentColumns + ` FROM issue_comments WHERE id = $1`
+	row := r.pool.QueryRow(ctx, stmt, id)
+	c, err := scanIssueComment(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrCommentNotFound
+	}
+	return c, err
+}
+
+// UpdateComment replaces id's message and bumps updated_at (#334) -- the frontend shows
+// "(Edited)" whenever updated_at differs from created_at, matching Seerr's own convention.
+func (r *IssueRepository) UpdateComment(ctx context.Context, id int64, message string) (*IssueComment, error) {
+	stmt := `UPDATE issue_comments SET message = $2, updated_at = now() WHERE id = $1 RETURNING ` + issueCommentColumns
+	row := r.pool.QueryRow(ctx, stmt, id, message)
+	c, err := scanIssueComment(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrCommentNotFound
+	}
+	return c, err
+}
+
+// DeleteComment removes id entirely (#334). Returns ErrCommentNotFound if no row matched.
+func (r *IssueRepository) DeleteComment(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, `DELETE FROM issue_comments WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("deleting comment: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrCommentNotFound
+	}
+	return nil
+}
+
 // ListCommentsByIssueID lists every comment on issueID's thread, oldest first.
 func (r *IssueRepository) ListCommentsByIssueID(ctx context.Context, issueID int64) ([]*IssueComment, error) {
 	stmt := `SELECT ` + issueCommentColumns + ` FROM issue_comments WHERE issue_id = $1 ORDER BY id`

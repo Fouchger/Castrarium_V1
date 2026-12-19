@@ -350,6 +350,7 @@ export interface CommentView {
   issueId: number
   message: string
   createdAt: string
+  updatedAt: string
   user: UserSummary
 }
 
