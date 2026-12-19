@@ -17,7 +17,7 @@ unmodified Docker image) live in [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/
 | Music | [Lidarr](https://github.com/Lidarr/Lidarr) | GPL-3.0 | [THIRD_PARTY_LICENSES/lidarr](THIRD_PARTY_LICENSES/lidarr/NOTICE.md) |
 | Indexer management | [Prowlarr](https://github.com/Prowlarr/Prowlarr) | GPL-3.0 | [THIRD_PARTY_LICENSES/prowlarr](THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) |
 | Subtitles | [Bazarr](https://github.com/morpheus65535/bazarr) | GPL-3.0 | [THIRD_PARTY_LICENSES/bazarr](THIRD_PARTY_LICENSES/bazarr/NOTICE.md) |
-| Media requests | [Overseerr](https://github.com/sct/overseerr) / [Jellyseerr](https://github.com/Fallenbagel/jellyseerr) / [Seerr](https://github.com/seerr-team/seerr) | MIT | [THIRD_PARTY_LICENSES/seerr](THIRD_PARTY_LICENSES/seerr/NOTICE.md) |
+| Media requests | [seerr-team/seerr](https://github.com/seerr-team/seerr) | MIT | [THIRD_PARTY_LICENSES/seerr](THIRD_PARTY_LICENSES/seerr/NOTICE.md) |
 | Indexer definitions (per-site scraping rules) | [Jackett](https://github.com/Jackett/Jackett) | GPL-2.0, ported under its §9 version fallback — see [`jackett/NOTICE.md`](THIRD_PARTY_LICENSES/jackett/NOTICE.md) for the full basis | [THIRD_PARTY_LICENSES/jackett](THIRD_PARTY_LICENSES/jackett/NOTICE.md) |
 | Real-time announce automation | [autobrr](https://github.com/autobrr/autobrr) | GPL-2.0-or-later | [THIRD_PARTY_LICENSES/autobrr](THIRD_PARTY_LICENSES/autobrr/NOTICE.md) |
 

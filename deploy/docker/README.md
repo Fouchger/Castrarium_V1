@@ -152,7 +152,7 @@ and pulls before starting). Your data is unaffected either way — it's on disk 
 ### First run: creating the admin account
 
 The very first account becomes the admin, whichever way you create it: sign in with **Plex**
-(this is also how real Overseerr/Seerr-style setups work), sign in with a **Jellyfin account that
+(this is also how real seerr-team/seerr-style setups work), sign in with a **Jellyfin account that
 is an administrator on its own server** (the login form also asks for an email the first time,
 since Castrarium needs one to create the account), or **create a local admin account directly**
 with just an email and password — a Castrarium-specific option real Seerr doesn't have, for anyone

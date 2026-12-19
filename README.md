@@ -2,7 +2,7 @@
 
 Castrarium is a single, unified media acquisition and management service — one Go application,
 one PostgreSQL database, one Redis cache, replacing the need to run a separate Radarr, Sonarr,
-Lidarr, Prowlarr, Bazarr and Overseerr/Jellyseerr/Seerr instance.
+Lidarr, Prowlarr, Bazarr and seerr-team/seerr instance.
 
 > **Status:** v0.1.6 — an early, testing-focused release. The request-portal domain (sign in,
 > search, request, issue reporting, watchlist sync, external Radarr/Sonarr integration) is
@@ -38,7 +38,7 @@ via Plex, a Jellyfin admin account, or a local email/password account created di
 
 | Domain | Replaces | Status |
 |---|---|---|
-| Media request portal | Overseerr / Jellyseerr / Seerr | **shipped (v0.1.0)** |
+| Media request portal | seerr-team/seerr | **shipped (v0.1.0)** |
 | External Radarr/Sonarr integration | — (talks to your own instances) | **shipped (v0.1.0)** |
 | Indexer management (Torznab/Newznab) | Prowlarr | planned, deferred past v1 |
 | Movie library management | Radarr | planned, deferred past v1 |

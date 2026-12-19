@@ -6,7 +6,7 @@ repository. Read this before writing code here.
 ## What Castrarium is
 
 Castrarium is a single Go service that replaces the need to run a separate Radarr, Sonarr,
-Lidarr, Prowlarr, Bazarr, Overseerr/Jellyseerr/Seerr and autobrr instance. One codebase, one
+Lidarr, Prowlarr, Bazarr, seerr-team/seerr and autobrr instance. One codebase, one
 module, one database, one UI, covering:
 
 - **Indexer management** (Prowlarr-equivalent) — Torznab/Newznab indexer config, search
@@ -15,7 +15,7 @@ module, one database, one UI, covering:
 - **TV series library management** (Sonarr-equivalent).
 - **Music library management** (Lidarr-equivalent).
 - **Subtitle management** (Bazarr-equivalent).
-- **Media request portal** (Overseerr/Jellyseerr/Seerr-equivalent) — the user-facing "please get
+- **Media request portal** (seerr-team/seerr-equivalent) — the user-facing "please get
   this" front end that queues into the domains above.
 - **Real-time announce automation** (autobrr-equivalent) — reacts to IRC announce/RSS feeds from
   trackers the instant a release posts, matches it against user-defined filters, and pushes
@@ -59,7 +59,7 @@ below are written to be followed mechanically — by an AI agent as much as a hu
 - Radarr, Sonarr, Lidarr, Prowlarr, Bazarr → **GPL-3.0**. Porting their code into Castrarium is
   fine; Castrarium's own license is already GPL-3.0, so this is a straightforward compatible
   derivative work.
-- Overseerr / Jellyseerr / Seerr → **MIT**. Porting is fine; MIT is permissive and
+- seerr-team/seerr → **MIT**. Porting is fine; MIT is permissive and
   GPL-compatible, but the original MIT copyright/permission notice must be preserved for the
   ported portion.
 - autobrr → **GPL-2.0-or-later** (confirmed via its own per-file SPDX headers, e.g.
@@ -188,8 +188,8 @@ record the decision (and any approved exception) in the relevant issue/PR.
 
 A license (GPL-3.0 or MIT) grants rights to code. It grants **no** right to an upstream project's
 name, logo, or branding. Castrarium's own UI, documentation, and marketing must not imply
-affiliation with or endorsement by Radarr, Sonarr, Lidarr, Prowlarr, Bazarr, Overseerr,
-Jellyseerr, Seerr, qBittorrent, or Gluetun. Describing a domain as "Radarr-equivalent" in internal
+affiliation with or endorsement by Radarr, Sonarr, Lidarr, Prowlarr, Bazarr, seerr-team/seerr,
+qBittorrent, or Gluetun. Describing a domain as "Radarr-equivalent" in internal
 docs/NOTICE is fine (that's what this file and `NOTICE.md` do); using their logo, name, or
 claiming to be an official fork/successor is not, and needs the user's explicit sign-off if it's
 ever considered.
@@ -223,7 +223,7 @@ internal/
   series/              Sonarr-equivalent domain: series/season/episode tracking.
   music/               Lidarr-equivalent domain: artist/album tracking.
   subtitles/           Bazarr-equivalent domain: subtitle provider search/scoring/sync.
-  requests/            Overseerr/Jellyseerr/Seerr-equivalent domain: user request workflow.
+  requests/            seerr-team/seerr-equivalent domain: user request workflow.
   autobrr/             autobrr-equivalent domain: IRC/RSS announce monitoring, filter matching,
                        real-time push to a download client or another domain above. Scope reserved
                        by #240; not yet implemented — see internal/autobrr/README.md.
@@ -325,7 +325,7 @@ per-user detail page that #94 shipped without; #123 added the Discover rows that
 without. Each of those was extra work that a few minutes of looking at the real thing up front
 would have avoided — rework like this is the actual time sink, not the extra minute spent
 checking. The following is mandatory, not optional, for anything that recreates known behavior
-from Radarr/Sonarr/Lidarr/Prowlarr/Bazarr/Overseerr/Jellyseerr/Seerr, or from the prior
+from Radarr/Sonarr/Lidarr/Prowlarr/Bazarr/seerr-team/seerr, or from the prior
 `Castrarium_dev` (V2) effort:
 
 1. **Look before you build.** Before writing acceptance criteria or code for a screen, endpoint,

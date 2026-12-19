@@ -1,4 +1,4 @@
-# Overseerr / Jellyseerr / Seerr
+# seerr-team/seerr
 
 - **Upstream:**
   - https://github.com/sct/overseerr (original project; the upstream README now states it is
@@ -7,13 +7,13 @@
   - https://github.com/seerr-team/seerr (the current, unified successor merging Overseerr and
     Jellyseerr)
 - **License:** MIT License — full text at [`../MIT.txt`](../MIT.txt)
-- **Copyright:** Overseerr/Jellyseerr/Seerr contributors (see each upstream repository's own
+- **Copyright:** seerr-team/seerr contributors (see each upstream repository's own
   `LICENSE` file for the authoritative copyright holders — originally attributed to the Overseerr
   author "sct")
 
 ## How Castrarium uses this project
 
-Castrarium's media-request domain (`internal/requests/`) reimplements Overseerr/Jellyseerr/Seerr's
+Castrarium's media-request domain (`internal/requests/`) reimplements seerr-team/seerr's
 functionality (a user-facing request portal for movies/series/music that queues approved requests
 into the movies/series/music domains) in Go. Where specific request-workflow logic, approval
 rules, or notification flows are translated or adapted from this TypeScript codebase rather than
@@ -25,7 +25,7 @@ into its overall GPL-3.0-licensed codebase, provided the original MIT copyright 
 permission notice are preserved. This NOTICE file, together with the required header on each
 ported file, satisfies that requirement.
 
-## Files containing ported/adapted Overseerr/Jellyseerr/Seerr code
+## Files containing ported/adapted seerr-team/seerr code
 
 Updated as ported code lands, with a full provenance record per file (format required by
 [`/AGENTS.md`](../../AGENTS.md) §4):
