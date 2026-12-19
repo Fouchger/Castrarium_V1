@@ -257,7 +257,7 @@ func (s *Service) sendSeriesToSonarr(ctx context.Context, media *db.Media, req *
 	added, err := sonarrClientFor(server).AddSeries(ctx, mediaservers.AddSeriesOptions{
 		TVDBID: tvdbID, QualityProfileID: profileID, LanguageProfileID: languageProfileID,
 		Seasons: seasons, SeasonFolder: server.SeasonFolder, RootFolderPath: rootFolder,
-		SeriesType: server.SeriesType, Tags: req.Tags, Monitored: true, SearchNow: true,
+		SeriesType: server.SeriesType, Tags: req.Tags, Monitored: true, SearchNow: !server.PreventSearch,
 	})
 	if err != nil {
 		return fmt.Errorf("adding series to sonarr: %w", err)

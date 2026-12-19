@@ -375,6 +375,10 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
   const [seriesType, setSeriesType] = useState('standard')
   const [seasonFolder, setSeasonFolder] = useState(true)
   const [selectedTags, setSelectedTags] = useState<number[]>([])
+  // #267: "Enable Automatic Search" is Seerr's own label and default (checked) -- stored
+  // inverted as preventSearch, same double-negative the backend/Radarr/Sonarr APIs use.
+  const [enableSearch, setEnableSearch] = useState(true)
+  const [externalUrl, setExternalUrl] = useState('')
   const [testResult, setTestResult] = useState<RadarrTestResult | SonarrTestResult | null>(null)
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -416,10 +420,12 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
           ? {
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, minimumAvailability, tags: selectedTags,
+              preventSearch: !enableSearch, externalUrl: externalUrl || undefined,
             }
           : {
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, seriesType, seasonFolder, tags: selectedTags,
+              preventSearch: !enableSearch, externalUrl: externalUrl || undefined,
             }
       const created = await apiPost<Server>(`/settings/${kind}`, body)
       onCreated(created)
@@ -539,6 +545,27 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
           <span className="meta-text">{validated ? 'No tags.' : ''}</span>
         )}
       </SettingRow>
+      <SettingRow
+        label="External URL"
+        help="For clickable links on media pages when the hostname is not reachable from outside your network."
+      >
+        <input
+          className="text-input"
+          type="url"
+          placeholder={`https://${kind}.example.com`}
+          value={externalUrl}
+          onChange={(e) => setExternalUrl(e.target.value)}
+        />
+      </SettingRow>
+      <div>
+        <label className="permission-toggle">
+          <input type="checkbox" checked={enableSearch} onChange={(e) => setEnableSearch(e.target.checked)} />
+          Enable Automatic Search
+        </label>
+        <p className="meta-text permission-toggle-description">
+          Automatically trigger a search in {kind === 'radarr' ? 'Radarr' : 'Sonarr'} when a request is approved.
+        </p>
+      </div>
       {error && <p className="error-text">{error}</p>}
     </Modal>
   )

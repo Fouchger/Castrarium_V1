@@ -35,6 +35,10 @@ type radarrServerRequest struct {
 	RootFolder          string  `json:"rootFolder"`
 	MinimumAvailability string  `json:"minimumAvailability"`
 	Tags                []int64 `json:"tags"`
+	// #267: both default false/nil on the Go zero value, matching Seerr's own
+	// preventSearch-off/externalUrl-unset defaults when a request body omits them.
+	PreventSearch bool    `json:"preventSearch"`
+	ExternalURL   *string `json:"externalUrl"`
 }
 
 // ListRadarrServers handles GET /settings/radarr.
@@ -65,6 +69,7 @@ func (h *MediaServerHandler) CreateRadarrServer(w http.ResponseWriter, r *http.R
 		URLBase: req.URLBase, APIKey: req.APIKey, Is4K: req.Is4K, IsDefault: req.IsDefault,
 		QualityProfileID: req.QualityProfileID, RootFolder: req.RootFolder,
 		MinimumAvailability: minAvailability, Tags: req.Tags,
+		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
@@ -168,6 +173,9 @@ type sonarrServerRequest struct {
 	SeriesType        string  `json:"seriesType"`
 	SeasonFolder      bool    `json:"seasonFolder"`
 	Tags              []int64 `json:"tags"`
+	// See radarrServerRequest's own doc comment -- same two fields, same #267.
+	PreventSearch bool    `json:"preventSearch"`
+	ExternalURL   *string `json:"externalUrl"`
 }
 
 // ListSonarrServers handles GET /settings/sonarr.
@@ -198,6 +206,7 @@ func (h *MediaServerHandler) CreateSonarrServer(w http.ResponseWriter, r *http.R
 		URLBase: req.URLBase, APIKey: req.APIKey, Is4K: req.Is4K, IsDefault: req.IsDefault,
 		QualityProfileID: req.QualityProfileID, LanguageProfileID: req.LanguageProfileID,
 		RootFolder: req.RootFolder, SeriesType: seriesType, SeasonFolder: req.SeasonFolder, Tags: req.Tags,
+		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
@@ -228,12 +237,12 @@ func (h *MediaServerHandler) DeleteSonarrServer(w http.ResponseWriter, r *http.R
 // sonarrTestConnectionResult is TestSonarrConnection's success shape -- see
 // radarrTestConnectionResult's own doc comment (#266).
 type sonarrTestConnectionResult struct {
-	OK                bool                                `json:"ok"`
-	Error             string                              `json:"error,omitempty"`
-	Profiles          []mediaservers.SonarrQualityProfile `json:"profiles,omitempty"`
-	LanguageProfiles  []mediaservers.SonarrLanguageProfile `json:"languageProfiles,omitempty"`
-	RootFolders       []mediaservers.SonarrRootFolder     `json:"rootFolders,omitempty"`
-	Tags              []mediaservers.SonarrTag            `json:"tags,omitempty"`
+	OK               bool                                 `json:"ok"`
+	Error            string                               `json:"error,omitempty"`
+	Profiles         []mediaservers.SonarrQualityProfile  `json:"profiles,omitempty"`
+	LanguageProfiles []mediaservers.SonarrLanguageProfile `json:"languageProfiles,omitempty"`
+	RootFolders      []mediaservers.SonarrRootFolder      `json:"rootFolders,omitempty"`
+	Tags             []mediaservers.SonarrTag             `json:"tags,omitempty"`
 }
 
 func (h *MediaServerHandler) TestSonarrConnection(w http.ResponseWriter, r *http.Request) {
