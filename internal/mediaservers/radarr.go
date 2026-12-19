@@ -136,6 +136,20 @@ func (c *RadarrClient) GetTags(ctx context.Context) ([]RadarrTag, error) {
 	return tags, nil
 }
 
+// CreateTag creates a new tag on the instance (#297, "Tag Requests" -- the requester's
+// per-user tag, created the first time they have a request grabbed). POST /api/v3/tag.
+func (c *RadarrClient) CreateTag(ctx context.Context, label string) (*RadarrTag, error) {
+	body, err := c.httpClient.post(ctx, c.baseURL, "/api/v3/tag", c.apiKey, map[string]any{"label": label})
+	if err != nil {
+		return nil, fmt.Errorf("creating radarr tag: %w", err)
+	}
+	var tag RadarrTag
+	if err := json.Unmarshal(body, &tag); err != nil {
+		return nil, fmt.Errorf("decoding radarr create-tag response: %w", err)
+	}
+	return &tag, nil
+}
+
 // GetMovieByTMDBID looks up a movie by its TMDB id, whether or not it's already in Radarr's own
 // library -- matching upstream's getMovieByTmdbId (the /movie/lookup "term=tmdb:<id>" search).
 // GET /api/v3/movie/lookup?term=tmdb:<id>.

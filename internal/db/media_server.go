@@ -30,10 +30,13 @@ type RadarrServer struct {
 	Tags                []int64 `json:"tags,omitempty"`
 	// PreventSearch mirrors Seerr's own inverse-stored field (#267) -- its UI shows "Enable
 	// Automatic Search", checked by default; false here means search-on-approval stays on.
-	PreventSearch bool      `json:"preventSearch"`
-	ExternalURL   *string   `json:"externalUrl,omitempty"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	PreventSearch bool    `json:"preventSearch"`
+	ExternalURL   *string `json:"externalUrl,omitempty"`
+	// TagRequests (#297): "Automatically add an additional tag with the requester's user ID &
+	// display name." Resolved/created at grab time by internal/requests, not here.
+	TagRequests bool      `json:"tagRequests"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // SonarrServer is one configured external Sonarr instance.
@@ -53,9 +56,10 @@ type SonarrServer struct {
 	SeriesType        string  `json:"seriesType"`
 	SeasonFolder      bool    `json:"seasonFolder"`
 	Tags              []int64 `json:"tags,omitempty"`
-	// See RadarrServer.PreventSearch/ExternalURL's own doc comments -- same fields, same #267.
+	// See RadarrServer.PreventSearch/ExternalURL/TagRequests's own doc comments -- same fields.
 	PreventSearch bool      `json:"preventSearch"`
 	ExternalURL   *string   `json:"externalUrl,omitempty"`
+	TagRequests   bool      `json:"tagRequests"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
 }
@@ -76,19 +80,21 @@ func NewMediaServerRepository(pool *pgxpool.Pool) *MediaServerRepository {
 
 const radarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 	          quality_profile_id, root_folder, minimum_availability, tags, prevent_search,
-	          external_url, created_at, updated_at`
+	          external_url, tag_requests, created_at, updated_at`
 
 // CreateRadarrServer inserts a new configured Radarr instance.
 func (r *MediaServerRepository) CreateRadarrServer(ctx context.Context, s RadarrServer) (*RadarrServer, error) {
 	stmt := `INSERT INTO radarr_servers
 		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
-		 quality_profile_id, root_folder, minimum_availability, tags, prevent_search, external_url)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+		 quality_profile_id, root_folder, minimum_availability, tags, prevent_search, external_url,
+		 tag_requests)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 		RETURNING ` + radarrServerColumns
 
 	row := r.pool.QueryRow(ctx, stmt,
 		s.Name, s.Hostname, s.Port, s.UseSSL, s.URLBase, s.APIKey, s.Is4K, s.IsDefault,
 		s.QualityProfileID, s.RootFolder, s.MinimumAvailability, s.Tags, s.PreventSearch, s.ExternalURL,
+		s.TagRequests,
 	)
 	return scanRadarrServer(row)
 }
@@ -147,21 +153,21 @@ func (r *MediaServerRepository) DeleteRadarrServer(ctx context.Context, id int64
 
 const sonarrServerColumns = `id, name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 	          quality_profile_id, language_profile_id, root_folder, series_type, season_folder,
-	          tags, prevent_search, external_url, created_at, updated_at`
+	          tags, prevent_search, external_url, tag_requests, created_at, updated_at`
 
 // CreateSonarrServer inserts a new configured Sonarr instance.
 func (r *MediaServerRepository) CreateSonarrServer(ctx context.Context, s SonarrServer) (*SonarrServer, error) {
 	stmt := `INSERT INTO sonarr_servers
 		(name, hostname, port, use_ssl, url_base, api_key, is_4k, is_default,
 		 quality_profile_id, language_profile_id, root_folder, series_type, season_folder, tags,
-		 prevent_search, external_url)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		 prevent_search, external_url, tag_requests)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING ` + sonarrServerColumns
 
 	row := r.pool.QueryRow(ctx, stmt,
 		s.Name, s.Hostname, s.Port, s.UseSSL, s.URLBase, s.APIKey, s.Is4K, s.IsDefault,
 		s.QualityProfileID, s.LanguageProfileID, s.RootFolder, s.SeriesType, s.SeasonFolder, s.Tags,
-		s.PreventSearch, s.ExternalURL,
+		s.PreventSearch, s.ExternalURL, s.TagRequests,
 	)
 	return scanSonarrServer(row)
 }
@@ -222,7 +228,7 @@ func scanRadarrServer(row pgx.Row) (*RadarrServer, error) {
 	err := row.Scan(
 		&s.ID, &s.Name, &s.Hostname, &s.Port, &s.UseSSL, &s.URLBase, &s.APIKey, &s.Is4K, &s.IsDefault,
 		&s.QualityProfileID, &s.RootFolder, &s.MinimumAvailability, &s.Tags, &s.PreventSearch,
-		&s.ExternalURL, &s.CreatedAt, &s.UpdatedAt,
+		&s.ExternalURL, &s.TagRequests, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMediaServerNotFound
@@ -238,7 +244,7 @@ func scanSonarrServer(row pgx.Row) (*SonarrServer, error) {
 	err := row.Scan(
 		&s.ID, &s.Name, &s.Hostname, &s.Port, &s.UseSSL, &s.URLBase, &s.APIKey, &s.Is4K, &s.IsDefault,
 		&s.QualityProfileID, &s.LanguageProfileID, &s.RootFolder, &s.SeriesType, &s.SeasonFolder,
-		&s.Tags, &s.PreventSearch, &s.ExternalURL, &s.CreatedAt, &s.UpdatedAt,
+		&s.Tags, &s.PreventSearch, &s.ExternalURL, &s.TagRequests, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMediaServerNotFound

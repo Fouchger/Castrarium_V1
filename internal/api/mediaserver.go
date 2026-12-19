@@ -39,6 +39,7 @@ type radarrServerRequest struct {
 	// preventSearch-off/externalUrl-unset defaults when a request body omits them.
 	PreventSearch bool    `json:"preventSearch"`
 	ExternalURL   *string `json:"externalUrl"`
+	TagRequests   bool    `json:"tagRequests"`
 }
 
 // ListRadarrServers handles GET /settings/radarr.
@@ -69,7 +70,7 @@ func (h *MediaServerHandler) CreateRadarrServer(w http.ResponseWriter, r *http.R
 		URLBase: req.URLBase, APIKey: req.APIKey, Is4K: req.Is4K, IsDefault: req.IsDefault,
 		QualityProfileID: req.QualityProfileID, RootFolder: req.RootFolder,
 		MinimumAvailability: minAvailability, Tags: req.Tags,
-		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL,
+		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL, TagRequests: req.TagRequests,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
@@ -173,9 +174,10 @@ type sonarrServerRequest struct {
 	SeriesType        string  `json:"seriesType"`
 	SeasonFolder      bool    `json:"seasonFolder"`
 	Tags              []int64 `json:"tags"`
-	// See radarrServerRequest's own doc comment -- same two fields, same #267.
+	// See radarrServerRequest's own doc comment -- same fields.
 	PreventSearch bool    `json:"preventSearch"`
 	ExternalURL   *string `json:"externalUrl"`
+	TagRequests   bool    `json:"tagRequests"`
 }
 
 // ListSonarrServers handles GET /settings/sonarr.
@@ -206,7 +208,7 @@ func (h *MediaServerHandler) CreateSonarrServer(w http.ResponseWriter, r *http.R
 		URLBase: req.URLBase, APIKey: req.APIKey, Is4K: req.Is4K, IsDefault: req.IsDefault,
 		QualityProfileID: req.QualityProfileID, LanguageProfileID: req.LanguageProfileID,
 		RootFolder: req.RootFolder, SeriesType: seriesType, SeasonFolder: req.SeasonFolder, Tags: req.Tags,
-		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL,
+		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL, TagRequests: req.TagRequests,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")

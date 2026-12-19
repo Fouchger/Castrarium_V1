@@ -460,6 +460,8 @@ export interface RadarrServer {
   // Seerr's own default) -- see internal/db.RadarrServer.PreventSearch's own doc comment.
   preventSearch: boolean
   externalUrl?: string
+  // #297: "Automatically add an additional tag with the requester's user ID & display name."
+  tagRequests: boolean
 }
 
 // GET/POST /settings/sonarr's shape (#95) -- internal/db.SonarrServer.
@@ -478,9 +480,10 @@ export interface SonarrServer {
   seriesType: string
   seasonFolder: boolean
   tags?: number[]
-  // See RadarrServer's own doc comment -- same two fields, same #267.
+  // See RadarrServer's own doc comment -- same fields.
   preventSearch: boolean
   externalUrl?: string
+  tagRequests: boolean
 }
 
 // #266: internal/mediaservers.RadarrQualityProfile/RadarrRootFolder/RadarrTag, returned by a

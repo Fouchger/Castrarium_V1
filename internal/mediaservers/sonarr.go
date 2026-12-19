@@ -157,6 +157,19 @@ func (c *SonarrClient) GetTags(ctx context.Context) ([]SonarrTag, error) {
 	return tags, nil
 }
 
+// CreateTag creates a new tag on the instance (#297, "Tag Requests"). POST /api/v3/tag.
+func (c *SonarrClient) CreateTag(ctx context.Context, label string) (*SonarrTag, error) {
+	body, err := c.httpClient.post(ctx, c.baseURL, "/api/v3/tag", c.apiKey, map[string]any{"label": label})
+	if err != nil {
+		return nil, fmt.Errorf("creating sonarr tag: %w", err)
+	}
+	var tag SonarrTag
+	if err := json.Unmarshal(body, &tag); err != nil {
+		return nil, fmt.Errorf("decoding sonarr create-tag response: %w", err)
+	}
+	return &tag, nil
+}
+
 // GetSeriesByTVDBID looks up a series by its TVDB id, whether or not it's already in Sonarr's
 // own library -- matching upstream's getSeriesByTvdbId (the /series/lookup "term=tvdb:<id>"
 // search). GET /api/v3/series/lookup?term=tvdb:<id>.

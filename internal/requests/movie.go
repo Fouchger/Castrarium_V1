@@ -163,10 +163,16 @@ func (s *Service) sendMovieToRadarr(ctx context.Context, media *db.Media, req *d
 		rootFolder = *req.RootFolder
 	}
 
-	added, err := radarrClientFor(server).AddMovie(ctx, mediaservers.AddMovieOptions{
+	client := radarrClientFor(server)
+	tags := s.withRequesterTag(ctx, server.TagRequests, req.RequestedByID, req.ID, req.Tags,
+		func(ctx context.Context, userID int64, displayName string) (int64, error) {
+			return resolveOrCreateRadarrTag(ctx, client, userID, displayName)
+		})
+
+	added, err := client.AddMovie(ctx, mediaservers.AddMovieOptions{
 		Title: title, TMDBID: media.TMDBID, Year: year, QualityProfileID: profileID,
 		RootFolderPath: rootFolder, MinimumAvailability: server.MinimumAvailability,
-		Tags: req.Tags, Monitored: true, SearchNow: !server.PreventSearch,
+		Tags: tags, Monitored: true, SearchNow: !server.PreventSearch,
 	})
 	if err != nil {
 		return fmt.Errorf("adding movie to radarr: %w", err)
