@@ -177,6 +177,8 @@ func New(ctx context.Context, logger *slog.Logger, version string) (*App, error)
 	mux.HandleFunc("PUT /issue/{id}/reopen", api.RequireAuth(authService, issueHandler.Reopen))
 	mux.HandleFunc("POST /issue/{id}/comment", api.RequireAuth(authService, issueHandler.AddComment))
 	mux.HandleFunc("GET /issue/{id}/comment", api.RequireAuth(authService, issueHandler.ListComments))
+	mux.HandleFunc("PUT /issuecomment/{id}", api.RequireAuth(authService, issueHandler.EditComment))
+	mux.HandleFunc("DELETE /issuecomment/{id}", api.RequireAuth(authService, issueHandler.DeleteComment))
 
 	watchlistService := watchlist.NewService(db.NewMediaRepository(pool))
 	watchlistHandler := &api.WatchlistHandler{Watchlist: watchlistService, Auth: authService}

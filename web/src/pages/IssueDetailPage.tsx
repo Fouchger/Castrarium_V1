@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import ReactMarkdown from 'react-markdown'
 import { apiGet, apiPost, apiPut, ApiError } from '../api/client'
 import { TMDB_BACKDROP_BASE, TMDB_POSTER_BASE } from '../api/tmdb'
 import {
@@ -16,11 +15,7 @@ import { useAuth } from '../auth/authCtx'
 import { hasAnyPermission, PermissionManageIssues } from '../auth/permissions'
 import { useApiGet } from '../hooks/useApiGet'
 import { Avatar } from '../components/Avatar'
-
-// #334: restricted to a small, safe element set (matching Seerr's own allowlist) -- anything
-// not listed here renders as plain text instead of its raw markup, so a comment can't inject
-// arbitrary HTML/links/images.
-const MARKDOWN_ALLOWED_TAGS = ['p', 'em', 'strong', 'ul', 'ol', 'li']
+import { IssueComment } from '../components/IssueComment'
 
 function issueTitle(issue: IssueView): string {
   return issue.media.title || issue.media.name || 'Untitled'
@@ -198,19 +193,16 @@ export function IssueDetailPage() {
           <p className="empty-state">No comments yet.</p>
         )}
         {!commentsState.loading && comments.length > 0 && (
-          <div className="request-list">
+          <div className="comment-thread">
             {comments.map((c) => (
-              <div className="request-row" key={c.id}>
-                <Avatar name={c.user.displayName} avatarUrl={c.user.avatarUrl} size={28} />
-                <div className="request-info">
-                  <p className="request-title">{c.user.displayName}</p>
-                  <div className="comment-body">
-                    <ReactMarkdown allowedElements={MARKDOWN_ALLOWED_TAGS} unwrapDisallowed>
-                      {c.message}
-                    </ReactMarkdown>
-                  </div>
-                </div>
-              </div>
+              <IssueComment
+                key={c.id}
+                comment={c}
+                isOwn={user !== null && c.user.id === user.id}
+                canManage={canManage}
+                onUpdated={(updated) => setComments((prev) => prev.map((existing) => (existing.id === updated.id ? updated : existing)))}
+                onDeleted={(deletedId) => setComments((prev) => prev.filter((existing) => existing.id !== deletedId))}
+              />
             ))}
           </div>
         )}

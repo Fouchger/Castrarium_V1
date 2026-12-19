@@ -160,6 +160,73 @@ func (h *IssueHandler) ListComments(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type editCommentRequest struct {
+	Message string `json:"message"`
+}
+
+// EditComment handles PUT /issuecomment/{id} (#334).
+func (h *IssueHandler) EditComment(w http.ResponseWriter, r *http.Request) {
+	requester, commentID, ok := h.requesterAndCommentID(w, r)
+	if !ok {
+		return
+	}
+	var req editCommentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Message == "" {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	comment, err := h.Issues.EditComment(r.Context(), requester, commentID, req.Message)
+	switch {
+	case errors.Is(err, issues.ErrPermissionDenied):
+		writeJSONError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, db.ErrCommentNotFound):
+		writeJSONError(w, http.StatusNotFound, "comment not found")
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		views, err := h.Issues.ViewComments(r.Context(), []*db.IssueComment{comment})
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "internal server error")
+			return
+		}
+		writeJSON(w, http.StatusOK, views[0])
+	}
+}
+
+// DeleteComment handles DELETE /issuecomment/{id} (#334).
+func (h *IssueHandler) DeleteComment(w http.ResponseWriter, r *http.Request) {
+	requester, commentID, ok := h.requesterAndCommentID(w, r)
+	if !ok {
+		return
+	}
+	err := h.Issues.DeleteComment(r.Context(), requester, commentID)
+	switch {
+	case errors.Is(err, issues.ErrPermissionDenied):
+		writeJSONError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, db.ErrCommentNotFound):
+		writeJSONError(w, http.StatusNotFound, "comment not found")
+	case err != nil:
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (h *IssueHandler) requesterAndCommentID(w http.ResponseWriter, r *http.Request) (*db.User, int64, bool) {
+	requester, ok := UserFromContext(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "not authenticated")
+		return nil, 0, false
+	}
+	commentID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid comment id")
+		return nil, 0, false
+	}
+	return requester, commentID, true
+}
+
 func (h *IssueHandler) requesterAndIssueID(w http.ResponseWriter, r *http.Request) (*db.User, int64, bool) {
 	requester, ok := UserFromContext(r.Context())
 	if !ok {
