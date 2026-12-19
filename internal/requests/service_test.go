@@ -93,3 +93,27 @@ func TestMediaStatusTrack(t *testing.T) {
 		t.Errorf("mediaStatusTrack(4k) = %v, want available", got)
 	}
 }
+
+// TestCanCancelOwnRequest pins Seerr's own RequestItem.tsx self-service "Cancel Request" rule
+// (verified at commit 66153957142510de2e3a79012322ae67f95c824a, #361): own author, Pending only.
+func TestCanCancelOwnRequest(t *testing.T) {
+	tests := []struct {
+		name   string
+		req    *db.MediaRequest
+		userID int64
+		want   bool
+	}{
+		{"own pending request", &db.MediaRequest{RequestedByID: 5, Status: db.MediaRequestStatusPending}, 5, true},
+		{"own approved request cannot be cancelled", &db.MediaRequest{RequestedByID: 5, Status: db.MediaRequestStatusApproved}, 5, false},
+		{"own declined request cannot be cancelled", &db.MediaRequest{RequestedByID: 5, Status: db.MediaRequestStatusDeclined}, 5, false},
+		{"someone else's pending request", &db.MediaRequest{RequestedByID: 5, Status: db.MediaRequestStatusPending}, 6, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requester := &db.User{ID: tt.userID}
+			if got := CanCancelOwnRequest(tt.req, requester); got != tt.want {
+				t.Errorf("CanCancelOwnRequest() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

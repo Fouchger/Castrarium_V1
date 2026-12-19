@@ -14,6 +14,14 @@ import (
 // been approved or declined -- the caller should treat this as "nothing to do," not retry.
 var ErrAlreadyDecided = errors.New("this request has already been approved or declined")
 
+// CanCancelOwnRequest matches Seerr's own RequestItem.tsx self-service "Cancel Request" rule,
+// read in full at commit 66153957142510de2e3a79012322ae67f95c824a (#361): the request's own
+// author may cancel it only while it's still Pending. A caller holding ManageRequests may delete
+// any request at any status regardless -- checked by the HTTP handler, not here.
+func CanCancelOwnRequest(req *db.MediaRequest, requester *db.User) bool {
+	return req.RequestedByID == requester.ID && req.Status == db.MediaRequestStatusPending
+}
+
 // ApproveRequest sends requestID to the resolved Radarr/Sonarr server and, only once that
 // succeeds, flips its status to Approved (modifiedByID recorded). Returns
 // db.ErrMediaRequestNotFound if requestID doesn't exist, or ErrAlreadyDecided if it's already
@@ -164,8 +172,15 @@ func (s *Service) ListRequests(ctx context.Context, opts ListRequestsOptions) (*
 	return &RequestsPage{Results: views, Total: total}, nil
 }
 
+// GetRequest looks up requestID's raw record -- used by the HTTP layer to check cancel/delete
+// permission (CanCancelOwnRequest, #361) before calling DeleteRequest below.
+func (s *Service) GetRequest(ctx context.Context, requestID int64) (*db.MediaRequest, error) {
+	return s.reqs.GetMediaRequestByID(ctx, requestID)
+}
+
 // DeleteRequest removes requestID entirely. The HTTP layer is responsible for checking the
-// caller holds ManageRequests before calling this; it isn't re-checked here. Returns
+// caller holds ManageRequests, or is the request's own author cancelling it while still Pending
+// (CanCancelOwnRequest, #361), before calling this; it isn't re-checked here. Returns
 // db.ErrMediaRequestNotFound if requestID doesn't exist.
 func (s *Service) DeleteRequest(ctx context.Context, requestID int64) error {
 	return s.reqs.DeleteMediaRequest(ctx, requestID)

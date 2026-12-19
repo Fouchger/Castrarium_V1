@@ -156,12 +156,32 @@ func (h *RequestHandler) Decline(w http.ResponseWriter, r *http.Request) {
 	writeRequestResult(w, http.StatusOK, req, err)
 }
 
-// Delete handles DELETE /request/{id} -- route-level gated to ManageRequests (see app.go), not
-// re-checked here.
+// Delete handles DELETE /request/{id}. Route-level gated to authentication only (see app.go);
+// the permission check itself happens here, since it isn't the usual single-permission gate --
+// a caller holding ManageRequests may delete any request at any status, and the request's own
+// author may additionally cancel it themselves while it's still Pending (CanCancelOwnRequest,
+// #361, matching Seerr's own self-service "Cancel Request").
 func (h *RequestHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	requester, ok := UserFromContext(r.Context())
+	if !ok {
+		writeJSONError(w, http.StatusUnauthorized, "not authenticated")
+		return
+	}
 	requestID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid request id")
+		return
+	}
+	req, err := h.Requests.GetRequest(r.Context(), requestID)
+	if errors.Is(err, db.ErrMediaRequestNotFound) {
+		writeJSONError(w, http.StatusNotFound, "request not found")
+		return
+	} else if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if !auth.HasAny(requester.Permissions, auth.PermissionManageRequests) && !requests.CanCancelOwnRequest(req, requester) {
+		writeJSONError(w, http.StatusForbidden, "you do not have permission to delete this request")
 		return
 	}
 	switch err := h.Requests.DeleteRequest(r.Context(), requestID); {
