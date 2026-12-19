@@ -37,6 +37,9 @@ what the app actually imports, not the build tooling itself)
 |---|---|---|
 | `react`, `react-dom` | MIT | Yes -- permissive |
 | `react-router-dom` | MIT | Yes -- permissive |
+| `react-intl` (#312's i18n framework, matching Seerr's own choice) | BSD-3-Clause | Yes -- permissive |
+| `intl-messageformat` (transitive, via react-intl) | BSD-3-Clause | Yes -- permissive |
+| `@formatjs/icu-messageformat-parser`, `@formatjs/icu-skeleton-parser`, `@formatjs/fast-memoize`, `@formatjs/intl` (transitive, via react-intl) | MIT | Yes -- permissive |
 
 ## Conclusion
 

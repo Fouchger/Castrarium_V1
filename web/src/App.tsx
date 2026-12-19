@@ -28,9 +28,11 @@ import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersPage } from './pages/UsersPage'
 import { WatchlistPage } from './pages/WatchlistPage'
 import { AuthProvider } from './auth/AuthContext'
+import { LocaleProvider } from './i18n/LocaleContext'
 
 export function App() {
   return (
+    <LocaleProvider>
     <BrowserRouter>
       <AuthProvider>
         <Routes>
@@ -127,5 +129,6 @@ export function App() {
         </Routes>
       </AuthProvider>
     </BrowserRouter>
+    </LocaleProvider>
   )
 }

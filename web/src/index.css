@@ -441,6 +441,23 @@ input {
   z-index: 0;
 }
 
+/* #312: matches Seerr's own LanguagePicker placement (top-right corner of the login page). */
+.login-page-corner {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  z-index: 2;
+}
+
+.language-picker {
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-bg-raised) 70%, transparent);
+  color: var(--color-fg);
+  font-size: 0.85rem;
+}
+
 .backdrop-fader::after {
   /* darken/tint toward --color-bg so the card stays readable over a busy image, same idea as
      Seerr's own bg-gray-900 page tint, using this app's own background color instead. */
