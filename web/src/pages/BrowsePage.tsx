@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import type { SearchResponse } from '../api/types'
+import { ApiError, apiGet } from '../api/client'
+import type { SearchResponse, SearchResult } from '../api/types'
 import { ResultsGrid } from '../components/ResultsGrid'
 import { TMDBAttribution } from '../components/TMDBAttribution'
-import { useApiGet } from '../hooks/useApiGet'
 
 // Release-date and title sort keys differ between TMDB's /discover/movie and /discover/tv (the
 // latter uses first_air_date/name, not release_date/title) -- #158, confirmed against the live
@@ -56,7 +56,79 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
   if (keyword) {
     query.set('keyword', keyword)
   }
-  const { loading, error, data } = useApiGet<SearchResponse>(`${endpoint}?${query.toString()}`)
+  // #159: Seerr infinite-scrolls Browse well past TMDB's first page of 20 -- this page used to
+  // never send `page` at all. Base query string (everything but `page` itself) identifies when
+  // the active filters/sort changed vs. just advancing to the next page, same distinction
+  // useApiGet's own trackedPath makes for a single fetch.
+  const baseQuery = `${endpoint}?${query.toString()}`
+  const [page, setPage] = useState(1)
+  const [results, setResults] = useState<SearchResult[]>([])
+  const [totalPages, setTotalPages] = useState(1)
+  const [attribution, setAttribution] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  // `settledKey` is the last `${baseQuery}&page=${page}` the effect below actually finished
+  // fetching (success or error) -- comparing it against the CURRENT target, during render, is
+  // how `loading` is derived, same "trackedPath" idiom useApiGet.ts already uses, rather than a
+  // separate loading flag set synchronously inside the effect (which just triggers an extra,
+  // unnecessary render).
+  const targetKey = `${baseQuery}&page=${page}`
+  const [settledKey, setSettledKey] = useState<string | null>(null)
+  const loading = targetKey !== settledKey
+  // A filter/sort change must drop whatever Browse had accumulated and start over at page 1 --
+  // derived during render (not an effect) so it lands in the same tick as the dependent fetch
+  // below picks up the new targetKey.
+  const [trackedQuery, setTrackedQuery] = useState(baseQuery)
+  if (baseQuery !== trackedQuery) {
+    setTrackedQuery(baseQuery)
+    setPage(1)
+    setResults([])
+    setError(null)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    apiGet<SearchResponse>(targetKey)
+      .then((data) => {
+        if (cancelled) return
+        setResults((prev) => (page === 1 ? data.results : [...prev, ...data.results]))
+        setTotalPages(data.totalPages)
+        setAttribution(data.attribution)
+        setError(null)
+        setSettledKey(targetKey)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(err instanceof ApiError ? err.message : 'something went wrong loading this')
+        setSettledKey(targetKey)
+      })
+    return () => {
+      cancelled = true
+    }
+    // page is covered by targetKey (it's part of the string); listing only targetKey keeps this
+    // from re-running on a `page` set that doesn't actually change targetKey (it always does).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey])
+
+  const initialLoading = loading && page === 1
+  const loadingMore = loading && page > 1
+  const canLoadMore = page < totalPages
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = sentinelRef.current
+    if (!el || !canLoadMore) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !loading) {
+          setPage((p) => p + 1)
+        }
+      },
+      { rootMargin: '600px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [canLoadMore, loading])
 
   const filterLabel = genreName ?? filterName
   const heading = filterLabel ? `${filterLabel} ${mediaType === 'movie' ? 'Movies' : 'Series'}` : mediaType === 'movie' ? 'Movies' : 'Series'
@@ -74,15 +146,18 @@ export function BrowsePage({ mediaType }: { mediaType: 'movie' | 'tv' }) {
         </select>
       </div>
 
-      {loading && <p className="empty-state">Loading…</p>}
+      {initialLoading && <p className="empty-state">Loading…</p>}
       {error && <p className="error-text">{error}</p>}
-      {!loading && !error && data && data.results.length === 0 && (
-        <p className="empty-state">Nothing found.</p>
-      )}
-      {!loading && !error && data && data.results.length > 0 && (
+      {!initialLoading && !error && results.length === 0 && <p className="empty-state">Nothing found.</p>}
+      {!initialLoading && !error && results.length > 0 && (
         <>
-          <ResultsGrid results={data.results} />
-          <TMDBAttribution notice={data.attribution} />
+          <ResultsGrid results={results} />
+          {canLoadMore && (
+            <div ref={sentinelRef} className="browse-load-more-sentinel">
+              {loadingMore && <p className="empty-state">Loading more…</p>}
+            </div>
+          )}
+          <TMDBAttribution notice={attribution} />
         </>
       )}
     </div>
