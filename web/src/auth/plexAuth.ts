@@ -134,22 +134,30 @@ function buildPlexAuthURL(clientId: string, code: string): string {
  * Opens Plex's own sign-in page in a popup and resolves with the resulting auth token once the
  * user approves it there. Rejects if the popup is blocked, the user closes it without approving
  * (after timeoutMs), or either plex.tv call fails.
+ *
+ * The popup is opened to `about:blank` synchronously, before any `await`, and only navigated to
+ * the real Plex URL once the pin request resolves -- not a port of Seerr's own `preparePopup()`/
+ * `login()` split (see this file's own header), but the same fix for the same bug: most browsers
+ * only treat `window.open()` as a genuine user-initiated popup when it happens synchronously
+ * within the click handler; calling it after an `await fetch(...)` (the pin request) loses that
+ * "user activation" window, and the browser blocks it exactly as it would an unsolicited popup --
+ * confirmed as the actual failure mode this fixes (reproduced live, not assumed), matching
+ * upstream's own comment on why it opens its popup to a loading placeholder route first
+ * ("so browser doesn't block popup"). Castrarium uses `about:blank` instead of a dedicated
+ * same-origin loading page, a disclosed simplification -- it has no such route to reuse.
  */
 export function signInWithPlex(timeoutMs = 2 * 60 * 1000): Promise<string> {
   const clientId = getOrCreatePlexClientId()
 
+  const popup = window.open('about:blank', 'castrarium-plex-auth', 'width=480,height=720')
+  if (!popup) {
+    return Promise.reject(new Error('the sign-in popup was blocked -- allow popups for this site and try again'))
+  }
+
   return requestPin(clientId).then(
     (pin) =>
       new Promise<string>((resolve, reject) => {
-        const popup = window.open(
-          buildPlexAuthURL(clientId, pin.code),
-          'castrarium-plex-auth',
-          'width=480,height=720',
-        )
-        if (!popup) {
-          reject(new Error('the sign-in popup was blocked -- allow popups for this site and try again'))
-          return
-        }
+        popup.location.href = buildPlexAuthURL(clientId, pin.code)
 
         const deadline = Date.now() + timeoutMs
         const interval = window.setInterval(() => {
@@ -178,5 +186,9 @@ export function signInWithPlex(timeoutMs = 2 * 60 * 1000): Promise<string> {
             })
         }, 1500)
       }),
+    (err) => {
+      popup.close()
+      throw err
+    },
   )
 }
