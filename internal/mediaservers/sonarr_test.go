@@ -148,6 +148,53 @@ func TestSonarrClient_AddSeries_ExistingMergesSeasons(t *testing.T) {
 	}
 }
 
+func TestSonarrClient_GetTags(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v3/tag" {
+			t.Errorf("path = %q, want /api/v3/tag", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":5,"label":"4k"}]`))
+	}))
+	defer srv.Close()
+
+	client := NewSonarrClient(srv.URL, "test-api-key")
+	tags, err := client.GetTags(context.Background())
+	if err != nil {
+		t.Fatalf("GetTags() returned error: %v", err)
+	}
+	if len(tags) != 1 || tags[0].Label != "4k" {
+		t.Errorf("GetTags() = %+v", tags)
+	}
+}
+
+func TestSonarrClient_CreateTag(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":7,"label":"42-jane"}`))
+	}))
+	defer srv.Close()
+
+	client := NewSonarrClient(srv.URL, "test-api-key")
+	tag, err := client.CreateTag(context.Background(), "42-jane")
+	if err != nil {
+		t.Fatalf("CreateTag() returned error: %v", err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/api/v3/tag" {
+		t.Errorf("request = %s %s, want POST /api/v3/tag", gotMethod, gotPath)
+	}
+	if gotBody["label"] != "42-jane" {
+		t.Errorf("request body label = %v, want %q", gotBody["label"], "42-jane")
+	}
+	if tag.ID != 7 || tag.Label != "42-jane" {
+		t.Errorf("CreateTag() = %+v", tag)
+	}
+}
+
 func TestBuildSeasonList_FromScratch(t *testing.T) {
 	got := buildSeasonList([]int{1, 3}, nil)
 	if len(got) != 2 || got[0].SeasonNumber != 1 || !got[0].Monitored || got[1].SeasonNumber != 3 || !got[1].Monitored {

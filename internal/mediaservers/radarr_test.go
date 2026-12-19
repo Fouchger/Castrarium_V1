@@ -98,6 +98,33 @@ func TestRadarrClient_GetTags(t *testing.T) {
 	}
 }
 
+func TestRadarrClient_CreateTag(t *testing.T) {
+	var gotMethod, gotPath string
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":7,"label":"42-jane"}`))
+	}))
+	defer srv.Close()
+
+	client := NewRadarrClient(srv.URL, "test-api-key")
+	tag, err := client.CreateTag(context.Background(), "42-jane")
+	if err != nil {
+		t.Fatalf("CreateTag() returned error: %v", err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/api/v3/tag" {
+		t.Errorf("request = %s %s, want POST /api/v3/tag", gotMethod, gotPath)
+	}
+	if gotBody["label"] != "42-jane" {
+		t.Errorf("request body label = %v, want %q", gotBody["label"], "42-jane")
+	}
+	if tag.ID != 7 || tag.Label != "42-jane" {
+		t.Errorf("CreateTag() = %+v", tag)
+	}
+}
+
 func TestRadarrClient_GetMovieByTMDBID(t *testing.T) {
 	var gotTerm string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -47,7 +47,7 @@ func TestMediaServerRepository_RadarrCRUD(t *testing.T) {
 		Name: "Main Radarr", Hostname: "radarr.local", Port: 7878, UseSSL: false, URLBase: &urlBase,
 		APIKey: "secret-key", QualityProfileID: 1, RootFolder: "/movies",
 		MinimumAvailability: "released", Tags: []int64{1, 2},
-		PreventSearch: true, ExternalURL: &externalURL,
+		PreventSearch: true, ExternalURL: &externalURL, TagRequests: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateRadarrServer() returned error: %v", err)
@@ -55,14 +55,18 @@ func TestMediaServerRepository_RadarrCRUD(t *testing.T) {
 	if created.Hostname != "radarr.local" || created.APIKey != "secret-key" {
 		t.Errorf("CreateRadarrServer() = %+v", created)
 	}
-	// #267: PreventSearch/ExternalURL round-trip through the same INSERT ... RETURNING the rest
-	// of this test already exercises -- a wrong column order here would silently scramble these
-	// two with an adjacent field instead of failing outright, so assert them explicitly.
+	// #267/#297: PreventSearch/ExternalURL/TagRequests round-trip through the same
+	// INSERT ... RETURNING the rest of this test already exercises -- a wrong column order here
+	// would silently scramble these with an adjacent field instead of failing outright, so
+	// assert them explicitly.
 	if !created.PreventSearch {
 		t.Errorf("CreateRadarrServer() PreventSearch = false, want true")
 	}
 	if created.ExternalURL == nil || *created.ExternalURL != externalURL {
 		t.Errorf("CreateRadarrServer() ExternalURL = %v, want %q", created.ExternalURL, externalURL)
+	}
+	if !created.TagRequests {
+		t.Errorf("CreateRadarrServer() TagRequests = false, want true")
 	}
 
 	byID, err := servers.GetRadarrServerByID(ctx, created.ID)
@@ -105,7 +109,7 @@ func TestMediaServerRepository_SonarrCRUD(t *testing.T) {
 		Name: "Main Sonarr", Hostname: "sonarr.local", Port: 8989, UseSSL: true,
 		APIKey: "secret-key", QualityProfileID: 2, LanguageProfileID: &langProfile,
 		RootFolder: "/tv", SeriesType: "standard", SeasonFolder: true,
-		PreventSearch: true, ExternalURL: &externalURL,
+		PreventSearch: true, ExternalURL: &externalURL, TagRequests: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateSonarrServer() returned error: %v", err)
@@ -118,6 +122,9 @@ func TestMediaServerRepository_SonarrCRUD(t *testing.T) {
 	}
 	if created.ExternalURL == nil || *created.ExternalURL != externalURL {
 		t.Errorf("CreateSonarrServer() ExternalURL = %v, want %q", created.ExternalURL, externalURL)
+	}
+	if !created.TagRequests {
+		t.Errorf("CreateSonarrServer() TagRequests = false, want true")
 	}
 
 	byID, err := servers.GetSonarrServerByID(ctx, created.ID)

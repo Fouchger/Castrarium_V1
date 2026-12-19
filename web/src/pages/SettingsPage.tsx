@@ -379,6 +379,8 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
   // inverted as preventSearch, same double-negative the backend/Radarr/Sonarr APIs use.
   const [enableSearch, setEnableSearch] = useState(true)
   const [externalUrl, setExternalUrl] = useState('')
+  // #297: "Automatically add an additional tag with the requester's user ID & display name."
+  const [tagRequests, setTagRequests] = useState(false)
   const [testResult, setTestResult] = useState<RadarrTestResult | SonarrTestResult | null>(null)
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -420,12 +422,12 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
           ? {
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, minimumAvailability, tags: selectedTags,
-              preventSearch: !enableSearch, externalUrl: externalUrl || undefined,
+              preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests,
             }
           : {
               name, ...connectionFields(), is4k, isDefault,
               qualityProfileId: Number(qualityProfileId), rootFolder, seriesType, seasonFolder, tags: selectedTags,
-              preventSearch: !enableSearch, externalUrl: externalUrl || undefined,
+              preventSearch: !enableSearch, externalUrl: externalUrl || undefined, tagRequests,
             }
       const created = await apiPost<Server>(`/settings/${kind}`, body)
       onCreated(created)
@@ -564,6 +566,15 @@ function ServerModal({ kind, onCreated, onClose }: { kind: ServerKind; onCreated
         </label>
         <p className="meta-text permission-toggle-description">
           Automatically trigger a search in {kind === 'radarr' ? 'Radarr' : 'Sonarr'} when a request is approved.
+        </p>
+      </div>
+      <div>
+        <label className="permission-toggle">
+          <input type="checkbox" checked={tagRequests} onChange={(e) => setTagRequests(e.target.checked)} />
+          Tag Requests
+        </label>
+        <p className="meta-text permission-toggle-description">
+          Automatically add an additional tag with the requester's user ID &amp; display name.
         </p>
       </div>
       {error && <p className="error-text">{error}</p>}
