@@ -10,6 +10,7 @@ import {
   PermissionManageSettings,
   PermissionViewBlocklist,
 } from '../auth/permissions'
+import { Avatar } from './Avatar'
 import { NAV_SECTIONS } from '../nav'
 
 /** The authenticated shell #40's acceptance criteria asks for: a persistent sidebar nav (matching
@@ -203,7 +204,6 @@ function UserMenu({ user, onLogout }: { user: User; onLogout: () => void }) {
   const rootRef = useRef<HTMLDivElement>(null)
   const displayName = user.username ?? user.email
   const showEmailSeparately = displayName !== user.email
-  const initial = displayName.charAt(0).toUpperCase()
 
   useEffect(() => {
     if (!open) return
@@ -232,12 +232,12 @@ function UserMenu({ user, onLogout }: { user: User; onLogout: () => void }) {
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="avatar">{initial}</span>
+        <Avatar name={displayName} avatarUrl={user.avatarUrl} size={36} />
       </button>
       {open && (
         <div className="user-dropdown" role="menu">
           <div className="user-dropdown-header">
-            <span className="avatar avatar-lg">{initial}</span>
+            <Avatar name={displayName} avatarUrl={user.avatarUrl} size={44} />
             <div className="user-dropdown-identity">
               <div className="user-dropdown-name">{displayName}</div>
               {showEmailSeparately && <div className="user-dropdown-email">{user.email}</div>}
