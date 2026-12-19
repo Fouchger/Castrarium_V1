@@ -29,6 +29,12 @@ type AuthHandler struct {
 	// into the PlexLogin/JellyfinLogin fields above at startup, so an admin's change here takes
 	// effect without a restart.
 	Settings *db.GeneralSettingsRepository
+	// EmailConfigured (#307) backs SetupStatus's emailConfigured field -- the frontend hides the
+	// login page's "Forgot password?" link when this is false, since the reset flow can't
+	// actually deliver a token without SMTP configured. Set once at startup from
+	// cfg.SMTPHost/cfg.AppURL (internal/app), matching Seerr's own
+	// applicationUrl-&&-emailEnabled gate on the same link.
+	EmailConfigured bool
 }
 
 type loginRequest struct {
@@ -129,7 +135,10 @@ func (h *AuthHandler) SetupStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"needsSetup": needsSetup})
+	writeJSON(w, http.StatusOK, map[string]bool{
+		"needsSetup":      needsSetup,
+		"emailConfigured": h.EmailConfigured,
+	})
 }
 
 // LoginPlex handles POST /auth/plex.

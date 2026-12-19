@@ -63,6 +63,29 @@ func (h *DiscoverHandler) TV(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// Backdrops handles GET /backdrops -- public and unauthenticated (shown on the login page,
+// before any session exists, per #310). Original Castrarium work, not a port: no code copied
+// from Seerr's own backdrops route, only the general idea of a rotating-backdrop login
+// background. Unlike upstream's cached/random selection from the user's own library, this is a
+// live, on-demand call against TMDB's own trending-this-week results -- the same
+// "no local cache/background job" posture internal/discover's RecentlyAdded and
+// internal/watchlist already use elsewhere in this codebase, not upstream's heavier approach.
+func (h *DiscoverHandler) Backdrops(w http.ResponseWriter, r *http.Request) {
+	resp, err := h.Discover.Trending(r.Context(), "all", "week", 1, "")
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	backdrops := make([]string, 0, len(resp.Results))
+	for _, result := range resp.Results {
+		if result.BackdropPath != "" {
+			backdrops = append(backdrops, result.BackdropPath)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string][]string{"backdrops": backdrops})
+}
+
 // Trending handles GET /discover/trending.
 func (h *DiscoverHandler) Trending(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()

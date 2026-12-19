@@ -423,11 +423,53 @@ input {
   border-color: #9e2226;
 }
 
+/* #310: full-bleed wrapper behind the login card, hosting the rotating backdrop -- the page's
+   own background shows through when there's no backdrop yet (first paint, or none available). */
+.login-page-wrapper {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 0;
+  overflow: hidden;
+}
+
+.backdrop-fader {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.backdrop-fader::after {
+  /* darken/tint toward --color-bg so the card stays readable over a busy image, same idea as
+     Seerr's own bg-gray-900 page tint, using this app's own background color instead. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg);
+  opacity: 0.72;
+}
+
+.backdrop-fader-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  transition: opacity 1.2s ease;
+}
+
 .login-page {
+  position: relative;
+  z-index: 1;
   max-width: 24rem;
-  margin: 4rem auto;
+  width: 100%;
+  margin: 0 1rem;
   padding: 2rem;
-  background: var(--color-bg-raised);
+  /* glass-card treatment (#310): translucent + blurred over the backdrop, same idea as Seerr's
+     bg-gray-800/50 + backdrop-filter, using this app's own surface color. */
+  background: color-mix(in srgb, var(--color-bg-raised) 70%, transparent);
+  backdrop-filter: blur(6px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
 }
@@ -448,6 +490,21 @@ input {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+/* #311: a light cross-fade whenever the form switches (local <-> Jellyfin), matching the key
+   change in LoginPage.tsx that remounts this element on every tab switch. */
+.login-form-switch {
+  animation: login-form-fade-in 220ms ease;
+}
+
+@keyframes login-form-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .login-divider {
@@ -479,10 +536,69 @@ input {
   margin: 0;
 }
 
+/* #308: a non-error inline hint (trailing-whitespace warning), distinct from .error-text. */
+.warning-text {
+  color: #c9a227;
+  font-size: 0.8rem;
+  margin: 0.25rem 0 0;
+}
+
 .setup-hint {
   color: var(--color-fg-muted);
   font-size: 0.85rem;
   margin: -0.5rem 0 1rem;
+}
+
+.form-input-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* #308: password show/hide toggle. */
+.password-input {
+  position: relative;
+  display: flex;
+}
+
+.password-input .text-input {
+  flex: 1;
+  padding-right: 2.25rem;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--color-fg-muted);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  color: var(--color-fg);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: var(--color-border);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-surface-hover);
+}
+
+/* #306: the Quick Connect code shown in the modal while polling. */
+.quick-connect-code {
+  font-size: 1.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-align: center;
+  margin: 0.5rem 0;
 }
 
 .results-grid {
