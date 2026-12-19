@@ -228,3 +228,29 @@ func TestRadarrClient_AddMovie_New(t *testing.T) {
 		t.Errorf("posted addOptions.searchForMovie = %v, want true", addOptions["searchForMovie"])
 	}
 }
+
+func TestRadarrClient_GetAllMovies(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v3/movie" {
+			t.Errorf("path = %q, want /api/v3/movie", r.URL.Path)
+		}
+		if r.URL.RawQuery != "" {
+			t.Errorf("query = %q, want empty (a full library listing, not a tmdbId filter)", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{"id":1,"title":"Movie A","tmdbId":100,"hasFile":true,"monitored":true},
+			{"id":2,"title":"Movie B","tmdbId":200,"hasFile":false,"monitored":true}
+		]`))
+	}))
+	defer srv.Close()
+
+	client := NewRadarrClient(srv.URL, "test-api-key")
+	movies, err := client.GetAllMovies(context.Background())
+	if err != nil {
+		t.Fatalf("GetAllMovies() returned error: %v", err)
+	}
+	if len(movies) != 2 || movies[0].TMDBID != 100 || movies[1].TMDBID != 200 {
+		t.Errorf("GetAllMovies() = %+v", movies)
+	}
+}

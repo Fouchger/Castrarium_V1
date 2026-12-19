@@ -234,3 +234,34 @@ func TestServerConfig_BaseURL(t *testing.T) {
 		})
 	}
 }
+
+func TestSonarrClient_GetAllSeries(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v3/series" {
+			t.Errorf("path = %q, want /api/v3/series", r.URL.Path)
+		}
+		if r.URL.RawQuery != "" {
+			t.Errorf("query = %q, want empty (a full library listing, not a tvdbId filter)", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{
+				"id":1,"title":"Show A","tvdbId":500,"monitored":true,
+				"seasons":[{"seasonNumber":1,"monitored":true,"statistics":{"episodeFileCount":10,"totalEpisodeCount":10}}]
+			}
+		]`))
+	}))
+	defer srv.Close()
+
+	client := NewSonarrClient(srv.URL, "test-api-key")
+	series, err := client.GetAllSeries(context.Background())
+	if err != nil {
+		t.Fatalf("GetAllSeries() returned error: %v", err)
+	}
+	if len(series) != 1 || series[0].TVDBID != 500 {
+		t.Errorf("GetAllSeries() = %+v", series)
+	}
+	if len(series[0].Seasons) != 1 || series[0].Seasons[0].Statistics.EpisodeFileCount != 10 {
+		t.Errorf("GetAllSeries() season statistics = %+v", series[0].Seasons)
+	}
+}

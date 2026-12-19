@@ -47,10 +47,21 @@ type SonarrTag struct {
 	Label string `json:"label"`
 }
 
-// SonarrSeason is one season's monitoring state within a SonarrSeries.
+// SonarrSeasonStatistics is Sonarr's own per-season episode-file-count summary -- #299's library
+// sync reads EpisodeFileCount/TotalEpisodeCount directly off this instead of making a separate
+// TMDB call to learn a season's episode count.
+type SonarrSeasonStatistics struct {
+	EpisodeFileCount  int `json:"episodeFileCount"`
+	TotalEpisodeCount int `json:"totalEpisodeCount"`
+}
+
+// SonarrSeason is one season's monitoring state within a SonarrSeries. Statistics is omitted
+// (zero value) on a lookup-only result (e.g. GetSeriesByTVDBID for a series not yet added) --
+// Sonarr only returns it for a series actually in the library.
 type SonarrSeason struct {
-	SeasonNumber int  `json:"seasonNumber"`
-	Monitored    bool `json:"monitored"`
+	SeasonNumber int                    `json:"seasonNumber"`
+	Monitored    bool                   `json:"monitored"`
+	Statistics   SonarrSeasonStatistics `json:"statistics"`
 }
 
 // SonarrSeries is Sonarr's own record of a series, whether or not it's actually in its library
@@ -63,6 +74,9 @@ type SonarrSeries struct {
 	QualityProfileID int64          `json:"qualityProfileId"`
 	Seasons          []SonarrSeason `json:"seasons"`
 	Tags             []int64        `json:"tags"`
+	// Monitored (#299) is the series-level monitor flag -- a season can only report "processing"
+	// (monitored, zero files) if the series itself is monitored too.
+	Monitored bool `json:"monitored"`
 }
 
 // AddSeriesOptions configures SonarrClient.AddSeries.
@@ -187,6 +201,22 @@ func (c *SonarrClient) GetSeriesByTVDBID(ctx context.Context, tvdbID int64) (*So
 		return nil, fmt.Errorf("series not found")
 	}
 	return &series[0], nil
+}
+
+// GetAllSeries lists every series currently in Sonarr's library, with per-season episode-file
+// statistics -- matching upstream's own getSeries. Used by #299's library sync, not by the
+// request-creation path (which looks up one series at a time via GetSeriesByTVDBID instead).
+// GET /api/v3/series.
+func (c *SonarrClient) GetAllSeries(ctx context.Context) ([]SonarrSeries, error) {
+	body, err := c.httpClient.get(ctx, c.baseURL, "/api/v3/series", c.apiKey)
+	if err != nil {
+		return nil, fmt.Errorf("listing sonarr series: %w", err)
+	}
+	var series []SonarrSeries
+	if err := json.Unmarshal(body, &series); err != nil {
+		return nil, fmt.Errorf("decoding sonarr series list: %w", err)
+	}
+	return series, nil
 }
 
 // AddSeries adds a series to Sonarr's library with the requested seasons monitored (triggering

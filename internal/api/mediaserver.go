@@ -40,6 +40,8 @@ type radarrServerRequest struct {
 	PreventSearch bool    `json:"preventSearch"`
 	ExternalURL   *string `json:"externalUrl"`
 	TagRequests   bool    `json:"tagRequests"`
+	// SyncEnabled (#299): gates internal/mediasync's radarr-scan job for this server.
+	SyncEnabled bool `json:"syncEnabled"`
 }
 
 // ListRadarrServers handles GET /settings/radarr.
@@ -71,6 +73,7 @@ func (h *MediaServerHandler) CreateRadarrServer(w http.ResponseWriter, r *http.R
 		QualityProfileID: req.QualityProfileID, RootFolder: req.RootFolder,
 		MinimumAvailability: minAvailability, Tags: req.Tags,
 		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL, TagRequests: req.TagRequests,
+		SyncEnabled: req.SyncEnabled,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")
@@ -184,6 +187,8 @@ type sonarrServerRequest struct {
 	ActiveAnimeDirectory         *string `json:"activeAnimeDirectory"`
 	AnimeSeriesType              string  `json:"animeSeriesType"`
 	AnimeTags                    []int64 `json:"animeTags"`
+	// SyncEnabled (#299): gates internal/mediasync's sonarr-scan job for this server.
+	SyncEnabled bool `json:"syncEnabled"`
 }
 
 // ListSonarrServers handles GET /settings/sonarr.
@@ -221,6 +226,7 @@ func (h *MediaServerHandler) CreateSonarrServer(w http.ResponseWriter, r *http.R
 		PreventSearch: req.PreventSearch, ExternalURL: req.ExternalURL, TagRequests: req.TagRequests,
 		ActiveAnimeProfileID: req.ActiveAnimeProfileID, ActiveAnimeLanguageProfileID: req.ActiveAnimeLanguageProfileID,
 		ActiveAnimeDirectory: req.ActiveAnimeDirectory, AnimeSeriesType: animeSeriesType, AnimeTags: req.AnimeTags,
+		SyncEnabled: req.SyncEnabled,
 	})
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "internal server error")

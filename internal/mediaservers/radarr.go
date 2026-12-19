@@ -169,6 +169,21 @@ func (c *RadarrClient) GetMovieByTMDBID(ctx context.Context, tmdbID int64) (*Rad
 	return &movies[0], nil
 }
 
+// GetAllMovies lists every movie currently in Radarr's library -- matching upstream's own
+// getMovies. Used by #299's library sync, not by the request-creation path (which looks up one
+// movie at a time via GetMovieByTMDBID instead). GET /api/v3/movie.
+func (c *RadarrClient) GetAllMovies(ctx context.Context) ([]RadarrMovie, error) {
+	body, err := c.httpClient.get(ctx, c.baseURL, "/api/v3/movie", c.apiKey)
+	if err != nil {
+		return nil, fmt.Errorf("listing radarr movies: %w", err)
+	}
+	var movies []RadarrMovie
+	if err := json.Unmarshal(body, &movies); err != nil {
+		return nil, fmt.Errorf("decoding radarr movie list: %w", err)
+	}
+	return movies, nil
+}
+
 // AddMovie adds a movie to Radarr's library (triggering a search if options.SearchNow), or
 // returns the existing entry unchanged if it's already in the library -- matching upstream's
 // idempotent "already exists" short-circuit. See this file's doc comment for the one upstream

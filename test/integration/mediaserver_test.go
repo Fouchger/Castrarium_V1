@@ -47,7 +47,7 @@ func TestMediaServerRepository_RadarrCRUD(t *testing.T) {
 		Name: "Main Radarr", Hostname: "radarr.local", Port: 7878, UseSSL: false, URLBase: &urlBase,
 		APIKey: "secret-key", QualityProfileID: 1, RootFolder: "/movies",
 		MinimumAvailability: "released", Tags: []int64{1, 2},
-		PreventSearch: true, ExternalURL: &externalURL, TagRequests: true,
+		PreventSearch: true, ExternalURL: &externalURL, TagRequests: true, SyncEnabled: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateRadarrServer() returned error: %v", err)
@@ -55,9 +55,9 @@ func TestMediaServerRepository_RadarrCRUD(t *testing.T) {
 	if created.Hostname != "radarr.local" || created.APIKey != "secret-key" {
 		t.Errorf("CreateRadarrServer() = %+v", created)
 	}
-	// #267/#297: PreventSearch/ExternalURL/TagRequests round-trip through the same
-	// INSERT ... RETURNING the rest of this test already exercises -- a wrong column order here
-	// would silently scramble these with an adjacent field instead of failing outright, so
+	// #267/#297/#299: PreventSearch/ExternalURL/TagRequests/SyncEnabled round-trip through the
+	// same INSERT ... RETURNING the rest of this test already exercises -- a wrong column order
+	// here would silently scramble these with an adjacent field instead of failing outright, so
 	// assert them explicitly.
 	if !created.PreventSearch {
 		t.Errorf("CreateRadarrServer() PreventSearch = false, want true")
@@ -67,6 +67,9 @@ func TestMediaServerRepository_RadarrCRUD(t *testing.T) {
 	}
 	if !created.TagRequests {
 		t.Errorf("CreateRadarrServer() TagRequests = false, want true")
+	}
+	if !created.SyncEnabled {
+		t.Errorf("CreateRadarrServer() SyncEnabled = false, want true")
 	}
 
 	byID, err := servers.GetRadarrServerByID(ctx, created.ID)
@@ -115,6 +118,7 @@ func TestMediaServerRepository_SonarrCRUD(t *testing.T) {
 		PreventSearch: true, ExternalURL: &externalURL, TagRequests: true,
 		ActiveAnimeProfileID: &animeProfile, ActiveAnimeLanguageProfileID: &animeLangProfile,
 		ActiveAnimeDirectory: &animeDirectory, AnimeSeriesType: "anime", AnimeTags: []int64{5, 6},
+		SyncEnabled: true,
 	})
 	if err != nil {
 		t.Fatalf("CreateSonarrServer() returned error: %v", err)
@@ -146,6 +150,10 @@ func TestMediaServerRepository_SonarrCRUD(t *testing.T) {
 	}
 	if len(created.AnimeTags) != 2 || created.AnimeTags[0] != 5 || created.AnimeTags[1] != 6 {
 		t.Errorf("CreateSonarrServer() AnimeTags = %v, want [5 6]", created.AnimeTags)
+	}
+	// #299.
+	if !created.SyncEnabled {
+		t.Errorf("CreateSonarrServer() SyncEnabled = false, want true")
 	}
 
 	byID, err := servers.GetSonarrServerByID(ctx, created.ID)
