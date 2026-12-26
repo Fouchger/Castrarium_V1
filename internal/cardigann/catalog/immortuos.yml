@@ -1,0 +1,83 @@
+# Ported from the Jackett project's own Immortuos definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# immortuos.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login with a hidden CSRF token read via login.selectorinputs
+# (#352 batch 10). The genre/description filter chain and poster-proxy
+# rewriting are dropped as cosmetic. Not verified against a live
+# account: no test account is available.
+id: immortuos
+name: Immortuos
+description: "Immortuos is a Private Torrent Tracker for MOVIES / TV"
+language: en-US
+type: private
+
+links:
+  - https://immortuos.life/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: 'form[action$="/login"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    remember: "on"
+  selectorinputs:
+    _token:
+      selector: 'input[name="_token"]'
+      attribute: value
+  error:
+    - selector: 'script[nonce]:contains("Error")'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: filterTorrents
+  inputs:
+    search: "{{ .Keywords }}"
+    qty: "100"
+    page: "0"
+    view: list
+  rows:
+    selector: "table > tbody > tr"
+  fields:
+    category:
+      selector: 'a[href*="/categories/"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/categories/.*?\\.(\\d+)"
+    title:
+      selector: a.view-torrent
+    download:
+      selector: 'a[href*="/download/"]'
+      attribute: href
+    details:
+      selector: a.view-torrent
+      attribute: href
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
