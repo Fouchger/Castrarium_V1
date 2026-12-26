@@ -256,8 +256,11 @@ func extractJSONRow(row map[string]any, fields map[string]Field) (map[string]str
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
 		}
-		if !found && !field.Optional {
-			return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+		if !found {
+			if !field.Optional {
+				return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+			}
+			raw = field.Default
 		}
 		val, err := applyFilters(raw, field.Filters)
 		if err != nil {
@@ -343,8 +346,11 @@ func extractRow(row *goquery.Selection, fields map[string]Field) (map[string]str
 			continue
 		}
 		raw, found := extractSelectorField(row, field)
-		if !found && !field.Optional {
-			return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+		if !found {
+			if !field.Optional {
+				return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+			}
+			raw = field.Default
 		}
 		val, err := applyFilters(raw, field.Filters)
 		if err != nil {

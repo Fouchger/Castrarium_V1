@@ -107,3 +107,30 @@ func TestSearchMissingRequiredFieldFails(t *testing.T) {
 		t.Fatal("expected error for missing required field (seeders has no match), got nil")
 	}
 }
+
+// An optional field with no match falls back to Default rather than an
+// empty string -- Jackett's own `default:` key, used throughout this
+// catalog for a field (seeders, size, ...) a site sometimes omits.
+func TestSearchOptionalFieldUsesDefault(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body><table><tr><td><a href="/torrent/1/x">X</a></td></tr></table></body></html>`))
+	}))
+	defer server.Close()
+
+	def := testDefinition(server.URL)
+	def.Search.Rows.Selector = "tr"
+	def.Search.Fields["seeders"] = Field{Selector: "td.seeds", Optional: true, Default: "0"}
+	def.Search.Fields["leechers"] = Field{Selector: "td.leechers", Optional: true, Default: "0"}
+	def.Search.Fields["size"] = Field{Selector: "td.size", Optional: true, Default: "0 B"}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "x"}, server.Client())
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+	if results[0].Seeders != 0 || results[0].Leechers != 0 || results[0].Size != "0 B" {
+		t.Errorf("unexpected result: %+v", results[0])
+	}
+}

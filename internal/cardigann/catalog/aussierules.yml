@@ -1,0 +1,74 @@
+# Ported from the Jackett project's own Aussierul.es definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# aussierules.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a TS
+# Special Edition tracker. The dateparse-based date filter is dropped,
+# left as raw, unparsed text. Not verified against a live account: no
+# test account is available.
+id: aussierules
+name: Aussierul.es
+description: "AussieRul.es is a Private Torrent Tracker for AUSTRALIAN RULES FOOTBALL"
+language: en-AU
+type: private
+
+links:
+  - https://aussierul.es/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  method: form
+  form: form
+  path: login.php
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'table:contains("An error has occured!")'
+  test:
+    path: browse.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: TV/Sport, desc: "Sport" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse.php?keywords={{ .Keywords }}&search_type=t_name&include_dead_torrents=yes"
+  rows:
+    selector: "table#sortabletable > tbody > tr:not(:first-child)"
+  fields:
+    category:
+      text: "1"
+    title:
+      selector: "td:nth-child(2) > div:nth-child(1) > a > strong"
+    details:
+      selector: "td:nth-child(2) > div:nth-child(1) > a"
+      attribute: href
+    download:
+      selector: 'a[href*="download.php?id="]'
+      attribute: href
+    date:
+      selector: "td:nth-child(2) > div:nth-child(2)"
+      optional: true
+    size:
+      selector: "td:nth-child(5)"
+    seeders:
+      selector: "td:nth-child(7)"
+    leechers:
+      selector: "td:nth-child(8)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
