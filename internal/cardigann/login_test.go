@@ -210,6 +210,53 @@ func TestParseJSONResults(t *testing.T) {
 	}
 }
 
+func TestFetchAuthenticated(t *testing.T) {
+	const fileBody = "d8:announce..." // stand-in for real .torrent bytes
+	server := loginTestServer(t)
+	mux, ok := server.Config.Handler.(*http.ServeMux)
+	if !ok {
+		t.Fatalf("test server handler is %T, want *http.ServeMux", server.Config.Handler)
+	}
+	mux.HandleFunc("/download/123/some.movie.torrent", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie("tlsession"); err != nil || c.Value != "valid" {
+			http.Error(w, "not logged in", http.StatusForbidden)
+			return
+		}
+		w.Write([]byte(fileBody))
+	})
+	defer server.Close()
+
+	def := jsonTestDefinition(server.URL)
+	data, err := FetchAuthenticated(context.Background(), def, map[string]string{"username": "gooduser", "password": "goodpass"}, server.URL+"/download/123/some.movie.torrent")
+	if err != nil {
+		t.Fatalf("FetchAuthenticated: %v", err)
+	}
+	if string(data) != fileBody {
+		t.Errorf("data = %q, want %q", data, fileBody)
+	}
+}
+
+func TestFetchAuthenticatedFailsWithoutSession(t *testing.T) {
+	server := loginTestServer(t)
+	mux, ok := server.Config.Handler.(*http.ServeMux)
+	if !ok {
+		t.Fatalf("test server handler is %T, want *http.ServeMux", server.Config.Handler)
+	}
+	mux.HandleFunc("/download/123/some.movie.torrent", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie("tlsession"); err != nil || c.Value != "valid" {
+			http.Error(w, "not logged in", http.StatusForbidden)
+			return
+		}
+		w.Write([]byte("ok"))
+	})
+	defer server.Close()
+
+	def := jsonTestDefinition(server.URL)
+	if _, err := FetchAuthenticated(context.Background(), def, map[string]string{"username": "nope", "password": "nope"}, server.URL+"/download/123/some.movie.torrent"); err == nil {
+		t.Fatal("expected error for bad credentials, got nil")
+	}
+}
+
 func TestParseJSONResultsRowsSelectorNotArray(t *testing.T) {
 	def := jsonTestDefinition("https://example.invalid")
 	if _, err := ParseJSONResults(def, []byte(`{"torrentList": "not an array"}`)); err == nil {
