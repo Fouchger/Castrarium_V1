@@ -1,0 +1,71 @@
+# Ported from the Jackett project's own BookVault (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bookvault-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# UNIT3D tracker. Same API-key login and JSON:API response shape as
+# aither-api.yml (#352 batch 8) -- see that file's header for the engine
+# capabilities this relies on and what's simplified away. Not verified
+# against a live account: no test API key is available.
+id: bookvault-api
+name: "BookVault (API)"
+description: "BookVault is a Private Torrent Tracker for EBOOKS / AUDIOBOOKS / COMICS"
+language: en-US
+type: private
+
+links:
+  - https://bookvault.cc/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/torrents
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Books/EBook, desc: "E-books" }
+    - { id: "2", cat: Audio/Audiobook, desc: "Audiobooks" }
+    - { id: "3", cat: Books/Comics, desc: "Comics & Graphic Novels" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents/filter?name={{ .Keywords }}&perPage=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data
+    attribute: attributes
+  fields:
+    category:
+      selector: category_id
+    title:
+      selector: name
+    details:
+      selector: details_link
+    download:
+      selector: download_link
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: created_at
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

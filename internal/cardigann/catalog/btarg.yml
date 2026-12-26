@@ -1,0 +1,94 @@
+# Ported from the Jackett project's own BTARG definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# btarg.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login form
+# has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). Upstream's
+# elaborate "Temporada N" (Spanish season-name) title-rewriting regex
+# chain, its keywordsfilters, and the nuked-torrent/title `default:`
+# fallback are all dropped for a single plain title selector; the
+# `case:` volume-factor mapping is hardcoded to upstream's own "*"
+# default. Not verified against a live account: no test account is
+# available.
+id: btarg
+name: BTARG
+description: "BTARG is an ARGENTINIAN Private Torrent Tracker for GENERAL"
+language: es-AR
+type: private
+
+links:
+  - https://www.btarg.com.ar/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: tracker/takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.embedded:has(h2:contains("fallado"))'
+  test:
+    path: tracker/browse.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: tracker/browse.php
+  inputs:
+    keywords: "{{ .Keywords }}"
+    type: "0"
+    incldead: "0"
+    list: "1"
+  rows:
+    selector: "table > tbody > tr:not(tr:first-child):not(tr.browse)"
+  fields:
+    categorydesc:
+      selector: 'a[href*="?cat="] img'
+      attribute: title
+    download:
+      selector: 'a[href^="download.php/"]'
+      attribute: href
+      optional: true
+    title:
+      selector: 'a[title][href^="details.php?id="]'
+      attribute: title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    date:
+      selector: "td:nth-child(5)"
+      optional: true
+    size:
+      selector: "td:nth-child(3)"
+    seeders:
+      selector: "td:nth-child(8)"
+      filters:
+        - name: regexp
+          args: "^(\\d+) /"
+    leechers:
+      selector: "td:nth-child(8)"
+      filters:
+        - name: regexp
+          args: "/ (\\d+)$"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 0.5

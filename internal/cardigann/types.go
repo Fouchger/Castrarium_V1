@@ -55,6 +55,11 @@ type LoginBlock struct {
 	Method string            `yaml:"method"`
 	Form   string            `yaml:"form"`
 	Inputs map[string]string `yaml:"inputs"`
+	// SubmitPath, if set, is where the credentials POST actually goes
+	// instead of the form's own `action` attribute (or the login page
+	// itself) -- an AJAX-submitted login form (bitturk.yml, #352 batch 10)
+	// that has no real `action` for a plain POST to follow.
+	SubmitPath string `yaml:"submitpath,omitempty"`
 	// SelectorInputs are additional form fields whose value is scraped off
 	// the login page itself (a CSRF-style hidden token, typically) rather
 	// than rendered from config -- see booktracker.yml for the first use.
@@ -75,6 +80,10 @@ type LoginBlock struct {
 type LoginSelectorInput struct {
 	Selector  string `yaml:"selector"`
 	Attribute string `yaml:"attribute,omitempty"`
+	// Filters post-processes the scraped value the same way a search Field's
+	// Filters do -- e.g. regexp-extracting a token out of a <script>
+	// element's text (bitturk.yml, #352 batch 10).
+	Filters []Filter `yaml:"filters,omitempty"`
 }
 
 // LoginError is one check run against the login response: if Selector
