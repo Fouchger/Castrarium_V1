@@ -16,7 +16,7 @@ import useSWR from 'swr';
 import * as Yup from 'yup';
 
 const messages = defineMessages('components.Settings.SettingsQbittorrentCategories', {
-  heading: 'Categories',
+  heading: '2. Categories',
   description:
     'Written directly to categories.json alongside qBittorrent.conf \u2014 qBittorrent\u2019s own WebUI API has no way to set a category\u2019s share limits, only its name and save path. Saving stops and restarts qBittorrent if it\u2019s running.',
   noCategories: "No categories found, to get started you'll want to add a new category.",

@@ -1,6 +1,8 @@
+import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PathField from '@app/components/Common/PathField';
+import type { ContainerStatus } from '@app/components/DownloaderControls';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -11,12 +13,17 @@ import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
 const messages = defineMessages('components.Settings.SettingsQbittorrentAdvanced', {
-  heading: 'Advanced WebUI & Paths',
+  heading: '3. Advanced WebUI & Paths',
   description:
     'Applied live to qBittorrent over its own WebUI API, so it must already be running with its WebUI username/password set above. Not written to .env or qBittorrent.conf directly.',
+  notRunning:
+    'qBittorrent isn\u2019t running yet. Start it in the Status panel above, then come back here \u2014 these settings can\u2019t be read or saved until it is.',
   authSubnetWhitelist: 'Auth Subnet Whitelist',
   authSubnetWhitelistDescription:
     'Comma-separated CIDR ranges (your own LAN) that skip WebUI login entirely when the toggle below is on.',
+  authSubnetWhitelistSuggestion:
+    'Recommended for this network: {subnet}',
+  authSubnetWhitelistAdd: 'Add',
   authSubnetWhitelistEnabled: 'Enable Auth Subnet Whitelist',
   localHostAuth: 'Require Login From Localhost',
   hostHeaderValidation: 'Enable Host Header Validation',
@@ -41,26 +48,42 @@ interface AdvancedSettings {
   torrentBackupDirectory: string;
 }
 
+interface AdvancedSettingsResponse extends AdvancedSettings {
+  suggestedAuthSubnet?: string;
+}
+
 const SettingsQbittorrentAdvanced = () => {
   const intl = useIntl();
   const { addToast } = useToasts();
-  const { data, mutate } = useSWR<AdvancedSettings>('/api/v1/settings/qbittorrent/advanced');
+  const { data, mutate } = useSWR<AdvancedSettingsResponse>(
+    '/api/v1/settings/qbittorrent/advanced'
+  );
+  const { data: status } = useSWR<ContainerStatus>('/api/v1/settings/qbittorrent/status', {
+    refreshInterval: 10000,
+  });
 
   if (!data) {
     return <LoadingSpinner />;
   }
+
+  const { suggestedAuthSubnet, ...initialValues } = data;
+  const isRunning = status?.exists && status?.running;
 
   return (
     <div className="section">
       <h4 className="text-lg font-medium">{intl.formatMessage(messages.heading)}</h4>
       <p className="description">{intl.formatMessage(messages.description)}</p>
 
+      {status && !isRunning && (
+        <Alert type="warning">{intl.formatMessage(messages.notRunning)}</Alert>
+      )}
+
       <Formik
-        initialValues={data}
+        initialValues={initialValues}
         onSubmit={async (values) => {
           try {
             await axios.post('/api/v1/settings/qbittorrent/advanced', values);
-            await mutate(values, false);
+            await mutate({ ...values, suggestedAuthSubnet }, false);
             addToast(intl.formatMessage(messages.saveSuccess), {
               appearance: 'success',
               autoDismiss: true,
@@ -74,7 +97,7 @@ const SettingsQbittorrentAdvanced = () => {
           }
         }}
       >
-        {({ isSubmitting }) => (
+        {({ isSubmitting, values, setFieldValue }) => (
           <Form className="section">
             <div className="form-row">
               <label htmlFor="authSubnetWhitelistEnabled" className="checkbox-label">
@@ -98,6 +121,30 @@ const SettingsQbittorrentAdvanced = () => {
               </label>
               <div className="form-input-area">
                 <Field type="text" id="authSubnetWhitelist" name="authSubnetWhitelist" />
+                {suggestedAuthSubnet && !values.authSubnetWhitelist.includes(suggestedAuthSubnet) && (
+                  <div className="mt-2 flex items-center gap-2 text-sm text-gray-400">
+                    <span>
+                      {intl.formatMessage(messages.authSubnetWhitelistSuggestion, {
+                        subnet: suggestedAuthSubnet,
+                      })}
+                    </span>
+                    <Button
+                      buttonType="default"
+                      buttonSize="sm"
+                      type="button"
+                      onClick={() =>
+                        setFieldValue(
+                          'authSubnetWhitelist',
+                          values.authSubnetWhitelist
+                            ? `${values.authSubnetWhitelist}, ${suggestedAuthSubnet}`
+                            : suggestedAuthSubnet
+                        )
+                      }
+                    >
+                      {intl.formatMessage(messages.authSubnetWhitelistAdd)}
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -164,7 +211,11 @@ const SettingsQbittorrentAdvanced = () => {
             <div className="actions">
               <div className="flex justify-end">
                 <span className="ml-3 inline-flex rounded-md shadow-sm">
-                  <Button buttonType="primary" type="submit" disabled={isSubmitting}>
+                  <Button
+                    buttonType="primary"
+                    type="submit"
+                    disabled={isSubmitting || !isRunning}
+                  >
                     <ArrowDownOnSquareIcon />
                     <span>
                       {isSubmitting
