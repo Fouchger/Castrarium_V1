@@ -42,23 +42,33 @@ type rssResponse struct {
 }
 
 type rssItem struct {
-	Title   string `xml:"title"`
-	Link    string `xml:"link"`
-	GUID    string `xml:"guid"`
-	PubDate string `xml:"pubDate"`
-	Size    int64  `xml:"size"`
-	Attrs   []struct {
+	Title    string `xml:"title"`
+	Link     string `xml:"link"`
+	GUID     string `xml:"guid"`
+	Comments string `xml:"comments"`
+	PubDate  string `xml:"pubDate"`
+	Size     int64  `xml:"size"`
+	Attrs    []struct {
 		Name  string `xml:"name,attr"`
 		Value string `xml:"value,attr"`
 	} `xml:"attr"`
 }
 
-// Release is one search result, trimmed to what the Search/History UI shows.
+// Release is one search result, trimmed to what the Search UI and the feed
+// show. The pointer fields are nil when the indexer doesn't report them.
 type Release struct {
 	Title       string    `json:"title"`
 	DownloadURL string    `json:"downloadUrl"`
 	Size        int64     `json:"size"`
 	PublishDate time.Time `json:"publishDate"`
+	GUID        string    `json:"guid,omitempty"`
+	InfoURL     string    `json:"infoUrl,omitempty"`
+	MagnetURL   string    `json:"magnetUrl,omitempty"`
+	Seeders     *int      `json:"seeders,omitempty"`
+	Leechers    *int      `json:"leechers,omitempty"`
+	Grabs       *int      `json:"grabs,omitempty"`
+	Files       *int      `json:"files,omitempty"`
+	Categories  []int     `json:"categories,omitempty"`
 }
 
 func (t Target) endpoint() (*url.URL, error) {
@@ -152,26 +162,79 @@ func Search(ctx context.Context, t Target, query string, categories []int) ([]Re
 
 	releases := make([]Release, 0, len(rss.Channel.Items))
 	for _, item := range rss.Channel.Items {
-		r := Release{
-			Title: item.Title,
-			Size:  item.Size,
-		}
-		for _, a := range item.Attrs {
-			if strings.EqualFold(a.Name, "size") {
-				if n, err := strconv.ParseInt(a.Value, 10, 64); err == nil {
-					r.Size = n
-				}
-			}
-		}
-		if item.Link != "" {
-			r.DownloadURL = item.Link
-		} else {
-			r.DownloadURL = item.GUID
-		}
-		if t, err := time.Parse(time.RFC1123Z, item.PubDate); err == nil {
-			r.PublishDate = t
-		}
-		releases = append(releases, r)
+		releases = append(releases, releaseFromItem(item))
 	}
 	return releases, nil
+}
+
+func releaseFromItem(item rssItem) Release {
+	r := Release{Title: item.Title, Size: item.Size, GUID: item.GUID, InfoURL: webURL(item.Comments)}
+	var peers *int
+	for _, a := range item.Attrs {
+		n, err := strconv.ParseInt(a.Value, 10, 64)
+		num := int(n)
+		switch strings.ToLower(a.Name) {
+		case "size":
+			if err == nil {
+				r.Size = n
+			}
+		case "seeders":
+			if err == nil {
+				r.Seeders = &num
+			}
+		case "peers":
+			if err == nil {
+				peers = &num
+			}
+		case "grabs":
+			if err == nil {
+				r.Grabs = &num
+			}
+		case "files":
+			if err == nil {
+				r.Files = &num
+			}
+		case "category":
+			if err == nil {
+				r.Categories = append(r.Categories, num)
+			}
+		case "magneturl":
+			if strings.HasPrefix(a.Value, "magnet:") {
+				r.MagnetURL = a.Value
+			}
+		}
+	}
+	if peers != nil && r.Seeders != nil {
+		leechers := max(*peers-*r.Seeders, 0)
+		r.Leechers = &leechers
+	}
+	if item.Link != "" {
+		r.DownloadURL = item.Link
+	} else {
+		r.DownloadURL = item.GUID
+	}
+	// A feed is third-party data: nothing but a web or magnet link may reach
+	// an href.
+	if strings.HasPrefix(r.DownloadURL, "magnet:") {
+		if r.MagnetURL == "" {
+			r.MagnetURL = r.DownloadURL
+		}
+	} else {
+		r.DownloadURL = webURL(r.DownloadURL)
+	}
+	if r.InfoURL == "" {
+		r.InfoURL = webURL(item.GUID)
+	}
+	if t, err := time.Parse(time.RFC1123Z, item.PubDate); err == nil {
+		r.PublishDate = t
+	}
+	return r
+}
+
+// webURL returns s only if it is a plain web link.
+func webURL(s string) string {
+	if strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://") {
+		return s
+	}
+	return ""
 }

@@ -1,976 +1,904 @@
-// Indexers list page: built against Prowlarr (https://github.com/Prowlarr/Prowlarr,
-// develop branch) as the reference implementation, but as a module inside
-// Castrarium rather than a separate app — it talks to this app's own
-// /api/v1/indexer backend, which supports two implementations: a generic
-// Torznab/Newznab client (internal/indexers) for sites with a native API,
-// and Cardigann (internal/cardigann), an HTML-scraping engine driven by a
-// bundled per-site catalog for sites with none (see #245). It reuses
-// Castrarium's existing Table/Modal/Button/Badge components, and sits
-// under the shared IndexersLayout sub-nav (see #75).
-//
-// Add Indexer is a two-step flow (#328), matching Prowlarr's own: a
-// searchable/filterable catalog browser (GET /api/v1/indexer/catalog, which
-// also carries two "Generic Torznab"/"Generic Newznab" pseudo-entries for
-// manually-configured API indexers, same as Prowlarr's own catalog), then a
-// per-site config dialog whose fields depend on what was picked. Editing an
-// existing indexer skips straight to that second step.
-import Badge from '@app/components/Common/Badge';
+// Indexers list page, following Prowlarr's (frontend/src/Indexer/Index in
+// https://github.com/Prowlarr/Prowlarr, GPL-3.0 -- see
+// THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) over Castrarium's own
+// /api/v1/indexer backend. Prowlarr's app sync and Sync Profile (#347),
+// custom filters (#348) and per-indexer download settings (#349) have
+// nothing behind them here, so their controls are left out.
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
-import Modal from '@app/components/Common/Modal';
-import SensitiveInput from '@app/components/Common/SensitiveInput';
-import Table from '@app/components/Common/Table';
+import {
+  AddIndexerModal,
+  ConfirmModal,
+  DeleteIndexerModal,
+  EditIndexerModal,
+  IndexerInfoModal,
+  useIndexerRefresh,
+} from '@app/components/Indexers/IndexerModals';
 import IndexersLayout from '@app/components/Indexers/IndexersLayout';
+import type { Column, Indexer, Sort } from '@app/components/Indexers/shared';
+import {
+  compare,
+  errorText,
+  feedUrl,
+  formatDateTime,
+  formatDay,
+  jumpCharacter,
+  mergeColumns,
+  useStored,
+} from '@app/components/Indexers/shared';
+import {
+  CategoryLabels,
+  cellClass,
+  DataTable,
+  FormRow,
+  iconClass,
+  JumpBar,
+  Label,
+  linkClass,
+  PModal,
+  PrivacyLabel,
+  ProtocolLabel,
+  rowClass,
+  SortHeader,
+  TableOptionsModal,
+  Toolbar,
+  ToolbarButton,
+  ToolbarMenu,
+  ToolbarSection,
+  ToolbarSeparator,
+} from '@app/components/Indexers/ui';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { Menu, MenuButton, MenuItem, MenuItems, Transition } from '@headlessui/react';
+import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react';
 import {
+  ArrowTopRightOnSquareIcon,
+  BeakerIcon,
   CheckCircleIcon,
+  CheckIcon,
+  ChevronUpDownIcon,
   Cog6ToothIcon,
-  MagnifyingGlassIcon,
+  ExclamationTriangleIcon,
+  FunnelIcon,
+  NoSymbolIcon,
   PlusIcon,
-  ServerStackIcon,
+  RssIcon,
+  TableCellsIcon,
+  WrenchIcon,
   XCircleIcon,
 } from '@heroicons/react/24/solid';
 import axios from 'axios';
-import { Field, Form, Formik } from 'formik';
-import { Fragment, useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
-import * as Yup from 'yup';
 
 const messages = defineMessages('components.Indexers', {
-  noIndexers: "No indexers found, to get started you'll want to add a new indexer.",
   addIndexer: 'Add Indexer',
-  editIndexer: 'Edit Indexer',
-  searchIndexers: 'Search indexers',
-  filterProtocol: 'Protocol',
-  filterLanguage: 'Language',
-  filterPrivacy: 'Privacy',
-  filterCategories: 'Categories',
-  noCatalogResults: 'No indexers match your search and filters.',
+  addNewIndexer: 'Add New Indexer',
+  testAll: 'Test All Indexers',
+  select: 'Select Indexers',
+  stopSelecting: 'Stop Selecting',
+  selectAll: 'Select All',
+  options: 'Options',
+  sort: 'Sort',
+  filter: 'Filter',
+  status: 'Status',
+  id: 'Id',
+  indexerName: 'Indexer Name',
   name: 'Name',
-  catalogInfo:
-    "Castrarium supports a growing catalog of indexer definitions, in addition to any indexer that uses the Torznab/Newznab standard using 'Generic Torznab' (for torrents) or 'Generic Newznab' (for usenet).",
-  useCfsolver: 'Route through Cloudflare bypass',
-  useCfsolverTip:
-    'Enable if this site shows a Cloudflare challenge page instead of results — see Settings for the cfsolver sidecar.',
   protocol: 'Protocol',
   privacy: 'Privacy',
-  privacyPublic: 'Public',
-  privacyPrivate: 'Private',
-  privacySemiPrivate: 'Semi-Private',
   priority: 'Priority',
-  categories: 'Categories',
-  categoriesTip: 'Comma-separated Torznab category IDs, e.g. 5000,5070',
   added: 'Added',
-  baseUrl: 'URL',
-  apiPath: 'API Path',
-  apiKey: 'API Key',
+  categories: 'Categories',
+  tags: 'Tags',
+  actions: 'Actions',
+  all: 'All',
   enabled: 'Enabled',
+  disabled: 'Disabled',
   torrent: 'Torrent',
   usenet: 'Usenet',
-  test: 'Test',
-  testing: 'Testing…',
-  testSuccess: 'Indexer test succeeded.',
-  testFailure: 'Indexer test failed: {error}',
-  saveSuccess: 'Indexer saved successfully!',
-  saveFailure: 'Something went wrong while saving the indexer.',
-  deleteIndexer: 'Delete Indexer',
-  deleteConfirm: 'Are you sure you want to delete this indexer?',
-  deleteSuccess: 'Indexer deleted successfully!',
-  deleteFailure: 'Something went wrong while deleting the indexer.',
-  validationName: 'You must provide a name',
-  validationBaseUrl: 'You must provide a URL',
+  error: 'Error',
+  indexers: 'Indexers',
+  rssFeed: 'RSS Feed',
+  website: 'Website',
+  editIndexer: 'Edit Indexer',
+  failureTitle: 'Indexer failures',
+  firstFailure: 'Initial failure: {date}',
+  lastFailure: 'Most recent failure: {date}',
+  noIndexers:
+    "No indexers found, to get started you'll want to add a new indexer.",
+  hidden: 'All indexers are hidden due to applied filter.',
+  loadFailed: 'Unable to load indexers',
+  testAllPassed: 'All indexers passed their test.',
+  testAllFailed: '{count} indexer(s) failed: {names}',
+  edit: 'Edit',
+  setTags: 'Set Tags',
+  delete: 'Delete',
+  selected: '{count} indexers selected',
+  editSelected: 'Edit Selected Indexers',
+  enable: 'Enable',
+  noChange: 'No Change',
+  applyChanges: 'Apply Changes',
+  applyTags: 'Apply Tags',
+  add: 'Add',
+  remove: 'Remove',
+  replace: 'Replace',
+  applyTagsHelp:
+    'How to apply tags to the selected indexers: add to, remove from, or replace their tags.',
+  tagsHelp: 'Comma-separated tags',
+  deleteSelected: 'Delete Selected Indexer(s)',
+  deleteSelectedConfirm:
+    'Are you sure you want to delete {count} selected indexer(s)?',
+  saveFailed: 'Unable to update the indexers: {error}',
 });
 
-interface IndexerItem {
-  id: number;
-  name: string;
-  enabled: boolean;
-  protocol: 'torrent' | 'usenet';
-  implementation: 'torznab' | 'cardigann';
-  baseUrl: string;
-  apiPath: string;
-  apiKey?: string;
-  categories: number[];
-  priority: number;
-  createdAt: string;
-  settings?: { catalogId?: string; useCfsolver?: boolean };
-}
+const defaultColumns: Column[] = [
+  { name: 'status', visible: true },
+  { name: 'id', visible: false },
+  { name: 'name', visible: true },
+  { name: 'protocol', visible: true },
+  { name: 'privacy', visible: true },
+  { name: 'priority', visible: true },
+  { name: 'added', visible: true },
+  { name: 'categories', visible: true },
+  { name: 'tags', visible: false },
+  { name: 'actions', visible: true },
+];
+const fixedColumns = ['status', 'actions'];
+const sortable = [
+  'status',
+  'id',
+  'name',
+  'added',
+  'priority',
+  'protocol',
+  'privacy',
+];
 
-interface CatalogEntry {
-  id: string;
-  name: string;
-  description: string;
-  language: string;
-  privacy: string;
-  protocol: 'torrent' | 'usenet';
-  categories: string[];
-  kind: 'cardigann' | 'generic';
-}
-
-interface GenericFormValues {
-  name: string;
-  enabled: boolean;
-  protocol: 'torrent' | 'usenet';
-  baseUrl: string;
-  apiPath: string;
-  apiKey: string;
-  categories: string;
-  priority: number;
-}
-
-interface CardigannFormValues {
-  name: string;
-  enabled: boolean;
-  useCfsolver: boolean;
-  priority: number;
-}
-
-type AddFlowState =
-  | { step: 'closed' }
-  | { step: 'catalog' }
-  | { step: 'configure'; entry: CatalogEntry; editing?: IndexerItem };
-
-const ALL_FILTER = '';
-
-const privacyMessage = (privacy: string) => {
-  switch (privacy) {
-    case 'private':
-      return messages.privacyPrivate;
-    case 'semi-private':
-      return messages.privacySemiPrivate;
+const sortValue = (ix: Indexer, key: string) => {
+  switch (key) {
+    case 'status':
+      return ix.enabled ? (ix.status ? 1 : 0) : 2;
+    case 'added':
+      return Date.parse(ix.createdAt);
+    case 'id':
+      return ix.id;
+    case 'priority':
+      return ix.priority;
+    case 'protocol':
+      return ix.protocol;
+    case 'privacy':
+      return ix.privacy;
     default:
-      return messages.privacyPublic;
+      return ix.name;
   }
 };
 
-const privacyBadgeType = (privacy: string) => {
-  switch (privacy) {
-    case 'private':
-      return 'danger' as const;
-    case 'semi-private':
-      return 'warning' as const;
-    default:
-      return 'success' as const;
-  }
+const filterPredicates: Record<string, (ix: Indexer) => boolean> = {
+  all: () => true,
+  enabled: (ix) => ix.enabled,
+  disabled: (ix) => !ix.enabled,
+  torrent: (ix) => ix.protocol === 'torrent',
+  usenet: (ix) => ix.protocol === 'usenet',
+  error: (ix) => !!ix.status,
 };
 
-// Synthesizes the catalog entry an existing indexer was configured from, so
-// editing it can reuse the same per-site config dialog the catalog-picker
-// flow opens, without a second round trip for one already-known entry.
-const entryForIndexer = (indexer: IndexerItem, catalog: CatalogEntry[]): CatalogEntry => {
-  if (indexer.implementation === 'cardigann') {
-    const catalogId = indexer.settings?.catalogId ?? '';
-    const found = catalog.find((entry) => entry.kind === 'cardigann' && entry.id === catalogId);
-    if (found) {
-      return found;
-    }
-    return {
-      id: catalogId,
-      name: indexer.name,
-      description: '',
-      language: '',
-      privacy: '',
-      protocol: 'torrent',
-      categories: [],
-      kind: 'cardigann',
-    };
-  }
-  const id = indexer.protocol === 'usenet' ? 'generic-newznab' : 'generic-torznab';
-  const found = catalog.find((entry) => entry.id === id);
+type Dialog =
+  | { type: 'add' | 'options' | 'bulkEdit' | 'tags' | 'bulkDelete' }
+  | { type: 'info' | 'edit' | 'delete'; id: number }
+  | null;
+
+const BulkEditModal = ({
+  onClose,
+  onSave,
+}: {
+  onClose: () => void;
+  onSave: (patch: Record<string, unknown>) => void;
+}) => {
+  const intl = useIntl();
+  const [enable, setEnable] = useState('noChange');
+  const [priority, setPriority] = useState('');
   return (
-    found ?? {
-      id,
-      name: indexer.protocol === 'usenet' ? 'Generic Newznab' : 'Generic Torznab',
-      description: '',
-      language: '',
-      privacy: '',
-      protocol: indexer.protocol,
-      categories: [],
-      kind: 'generic',
-    }
+    <PModal
+      title={intl.formatMessage(messages.editSelected)}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>
+            {intl.formatMessage(globalMessages.cancel)}
+          </Button>
+          <Button
+            buttonType="primary"
+            onClick={() => {
+              const patch: Record<string, unknown> = {};
+              if (enable !== 'noChange') {
+                patch.enabled = enable === 'true';
+              }
+              if (priority) {
+                patch.priority = Number(priority);
+              }
+              if (Object.keys(patch).length) {
+                onSave(patch);
+              } else {
+                onClose();
+              }
+            }}
+          >
+            {intl.formatMessage(messages.applyChanges)}
+          </Button>
+        </>
+      }
+    >
+      <FormRow
+        label={intl.formatMessage(messages.enable)}
+        htmlFor="bulkEnable"
+      >
+        <select
+          id="bulkEnable"
+          value={enable}
+          onChange={(e) => setEnable(e.target.value)}
+        >
+          <option value="noChange" disabled>
+            {intl.formatMessage(messages.noChange)}
+          </option>
+          <option value="true">{intl.formatMessage(messages.enabled)}</option>
+          <option value="false">
+            {intl.formatMessage(messages.disabled)}
+          </option>
+        </select>
+      </FormRow>
+      <FormRow
+        label={intl.formatMessage(messages.priority)}
+        htmlFor="bulkPriority"
+      >
+        <input
+          id="bulkPriority"
+          type="number"
+          min={1}
+          max={50}
+          placeholder={intl.formatMessage(messages.noChange)}
+          value={priority}
+          onChange={(e) => setPriority(e.target.value)}
+        />
+      </FormRow>
+    </PModal>
+  );
+};
+
+const TagsModal = ({
+  onClose,
+  onSave,
+}: {
+  onClose: () => void;
+  onSave: (patch: Record<string, unknown>) => void;
+}) => {
+  const intl = useIntl();
+  const [tags, setTags] = useState('');
+  const [applyTags, setApplyTags] = useState('add');
+  return (
+    <PModal
+      title={intl.formatMessage(messages.tags)}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>
+            {intl.formatMessage(globalMessages.cancel)}
+          </Button>
+          <Button
+            buttonType="primary"
+            onClick={() =>
+              onSave({
+                applyTags,
+                tags: tags
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+              })
+            }
+          >
+            {intl.formatMessage(messages.applyTags)}
+          </Button>
+        </>
+      }
+    >
+      <FormRow
+        label={intl.formatMessage(messages.tags)}
+        htmlFor="bulkTags"
+        help={intl.formatMessage(messages.tagsHelp)}
+      >
+        <input
+          id="bulkTags"
+          type="text"
+          value={tags}
+          onChange={(e) => setTags(e.target.value)}
+        />
+      </FormRow>
+      <FormRow
+        label={intl.formatMessage(messages.applyTags)}
+        htmlFor="applyTags"
+        help={intl.formatMessage(messages.applyTagsHelp)}
+      >
+        <select
+          id="applyTags"
+          value={applyTags}
+          onChange={(e) => setApplyTags(e.target.value)}
+        >
+          <option value="add">{intl.formatMessage(messages.add)}</option>
+          <option value="remove">{intl.formatMessage(messages.remove)}</option>
+          <option value="replace">
+            {intl.formatMessage(messages.replace)}
+          </option>
+        </select>
+      </FormRow>
+    </PModal>
   );
 };
 
 const Indexers = () => {
   const intl = useIntl();
   const { addToast } = useToasts();
-  const { data, error, mutate: revalidate } = useSWR<IndexerItem[]>('/api/v1/indexer');
-  const { data: catalogData } = useSWR<CatalogEntry[]>('/api/v1/indexer/catalog');
-  const catalog = useMemo(() => catalogData ?? [], [catalogData]);
-
-  const [addFlow, setAddFlow] = useState<AddFlowState>({ step: 'closed' });
-  const [deleteModal, setDeleteModal] = useState<{ isOpen: boolean; indexer?: IndexerItem }>({
-    isOpen: false,
+  const refresh = useIndexerRefresh();
+  const { data, error } = useSWR<Indexer[]>('/api/v1/indexer');
+  const { data: main } = useSWR<{ apiKey: string }>('/api/v1/settings/main');
+  const [savedColumns, setColumns] = useStored('columns', defaultColumns);
+  const [sort, setSort] = useStored<Sort>('sort', {
+    key: 'name',
+    ascending: true,
   });
-  const [isDeleting, setDeleting] = useState(false);
-  const [testingId, setTestingId] = useState<number | null>(null);
+  const [filter, setFilter] = useStored('filter', 'all');
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [testingAll, setTestingAll] = useState(false);
+  const lastSelected = useRef<number | null>(null);
+  const rows = useRef<Record<number, HTMLTableRowElement | null>>({});
 
-  const [catalogSearch, setCatalogSearch] = useState('');
-  const [protocolFilter, setProtocolFilter] = useState(ALL_FILTER);
-  const [languageFilter, setLanguageFilter] = useState(ALL_FILTER);
-  const [privacyFilter, setPrivacyFilter] = useState(ALL_FILTER);
-  const [categoryFilter, setCategoryFilter] = useState(ALL_FILTER);
+  const all = data ?? [];
+  const items = all
+    .filter(filterPredicates[filter] ?? filterPredicates.all)
+    .sort(
+      (a, b) =>
+        (compare(sortValue(a, sort.key), sortValue(b, sort.key)) ||
+          compare(a.name, b.name)) * (sort.ascending ? 1 : -1)
+    );
+  const columns = mergeColumns(savedColumns, defaultColumns);
+  const visible = columns.filter((c) => c.visible);
+  const characters =
+    sort.key === 'name'
+      ? Array.from(new Set(items.map((i) => jumpCharacter(i.name))))
+      : [];
+  const chosen = selected.filter((id) => items.some((i) => i.id === id));
+  const current =
+    dialog && 'id' in dialog ? all.find((i) => i.id === dialog.id) : undefined;
 
-  const languages = useMemo(
-    () => Array.from(new Set(catalog.map((e) => e.language).filter(Boolean))).sort(),
-    [catalog]
-  );
-  const privacies = useMemo(
-    () => Array.from(new Set(catalog.map((e) => e.privacy).filter(Boolean))).sort(),
-    [catalog]
-  );
-  const allCategories = useMemo(
-    () => Array.from(new Set(catalog.flatMap((e) => e.categories))).sort(),
-    [catalog]
-  );
-
-  const filteredCatalog = useMemo(() => {
-    const search = catalogSearch.trim().toLowerCase();
-    return catalog.filter((entry) => {
-      if (search && !entry.name.toLowerCase().includes(search)) {
-        return false;
-      }
-      if (protocolFilter && entry.protocol !== protocolFilter) {
-        return false;
-      }
-      if (languageFilter && entry.language !== languageFilter) {
-        return false;
-      }
-      if (privacyFilter && entry.privacy !== privacyFilter) {
-        return false;
-      }
-      if (categoryFilter && !entry.categories.includes(categoryFilter)) {
-        return false;
-      }
-      return true;
-    });
-  }, [catalog, catalogSearch, protocolFilter, languageFilter, privacyFilter, categoryFilter]);
-
-  const closeAddFlow = () => setAddFlow({ step: 'closed' });
-
-  const GenericIndexerSchema = Yup.object().shape({
-    name: Yup.string().required(intl.formatMessage(messages.validationName)),
-    baseUrl: Yup.string().required(intl.formatMessage(messages.validationBaseUrl)),
-  });
-
-  const CardigannIndexerSchema = Yup.object().shape({
-    name: Yup.string().required(intl.formatMessage(messages.validationName)),
-  });
-
-  const testIndexer = async (indexer: IndexerItem) => {
-    setTestingId(indexer.id);
-    try {
-      await axios.post(`/api/v1/indexer/${indexer.id}/test`);
-      addToast(intl.formatMessage(messages.testSuccess), {
-        appearance: 'success',
-        autoDismiss: true,
+  const onSort = (key: string) =>
+    setSort({ key, ascending: sort.key === key ? !sort.ascending : true });
+  const jump = (c: string) => {
+    const target = items.find((i) => jumpCharacter(i.name) === c);
+    if (target) {
+      rows.current[target.id]?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
       });
+    }
+  };
+  const close = () => setDialog(null);
+
+  const toggle = (id: number, shift: boolean) => {
+    const on = !selected.includes(id);
+    let ids = [id];
+    if (shift && lastSelected.current !== null) {
+      const from = items.findIndex((i) => i.id === lastSelected.current);
+      const to = items.findIndex((i) => i.id === id);
+      if (from >= 0) {
+        ids = items
+          .slice(Math.min(from, to), Math.max(from, to) + 1)
+          .map((i) => i.id);
+      }
+    }
+    lastSelected.current = id;
+    setSelected(
+      on
+        ? Array.from(new Set([...selected, ...ids]))
+        : selected.filter((s) => !ids.includes(s))
+    );
+  };
+
+  const testAll = async () => {
+    setTestingAll(true);
+    try {
+      const { data: results } = await axios.post<
+        { name: string; ok: boolean }[]
+      >('/api/v1/indexer/testall');
+      const failed = results.filter((r) => !r.ok);
+      addToast(
+        failed.length
+          ? intl.formatMessage(messages.testAllFailed, {
+              count: failed.length,
+              names: failed.map((r) => r.name).join(', '),
+            })
+          : intl.formatMessage(messages.testAllPassed),
+        {
+          appearance: failed.length ? 'error' : 'success',
+          autoDismiss: true,
+        }
+      );
+    } catch (e) {
+      addToast(errorText(e), { appearance: 'error', autoDismiss: true });
+    } finally {
+      setTestingAll(false);
+      refresh();
+    }
+  };
+
+  const bulk = async (method: 'put' | 'delete', patch: object) => {
+    close();
+    try {
+      await axios.request({
+        method,
+        url: '/api/v1/indexer/editor',
+        data: { ids: chosen, ...patch },
+      });
+      if (method === 'delete') {
+        setSelected([]);
+      }
     } catch (e) {
       addToast(
-        intl.formatMessage(messages.testFailure, {
-          error: e?.response?.data?.message ?? 'unknown error',
-        }),
+        intl.formatMessage(messages.saveFailed, { error: errorText(e) }),
         { appearance: 'error', autoDismiss: true }
       );
-    } finally {
-      setTestingId(null);
+    }
+    await refresh();
+  };
+
+  const columnLabels: Record<string, string> = {
+    status: intl.formatMessage(messages.status),
+    id: intl.formatMessage(messages.id),
+    name: intl.formatMessage(messages.indexerName),
+    protocol: intl.formatMessage(messages.protocol),
+    privacy: intl.formatMessage(messages.privacy),
+    priority: intl.formatMessage(messages.priority),
+    added: intl.formatMessage(messages.added),
+    categories: intl.formatMessage(messages.categories),
+    tags: intl.formatMessage(messages.tags),
+    actions: intl.formatMessage(messages.actions),
+  };
+
+  const cell = (ix: Indexer, column: string) => {
+    switch (column) {
+      case 'status':
+        return (
+          <span className="flex items-center gap-2">
+            {ix.enabled ? (
+              <CheckIcon
+                className="h-4 w-4 text-green-500"
+                title={intl.formatMessage(messages.enabled)}
+              />
+            ) : (
+              <NoSymbolIcon
+                className="h-4 w-4 text-gray-400"
+                title={intl.formatMessage(messages.disabled)}
+              />
+            )}
+            {ix.status && (
+              <Popover className="relative">
+                <PopoverButton
+                  className="flex"
+                  aria-label={intl.formatMessage(messages.failureTitle)}
+                >
+                  <ExclamationTriangleIcon className="h-4 w-4 text-red-500" />
+                </PopoverButton>
+                <PopoverPanel className="absolute left-0 z-20 mt-1 w-72 rounded-md bg-white p-3 shadow-lg ring-1 ring-gray-300 dark:bg-gray-700 dark:ring-gray-600">
+                  <div className="mb-1 font-bold">
+                    {intl.formatMessage(messages.failureTitle)}
+                  </div>
+                  <div>
+                    {intl.formatMessage(messages.firstFailure, {
+                      date: formatDateTime(ix.status.initialFailure),
+                    })}
+                  </div>
+                  <div>
+                    {intl.formatMessage(messages.lastFailure, {
+                      date: formatDateTime(ix.status.mostRecentFailure),
+                    })}
+                  </div>
+                  <div className="mt-1 break-words text-red-500">
+                    {ix.status.message}
+                  </div>
+                </PopoverPanel>
+              </Popover>
+            )}
+          </span>
+        );
+      case 'id':
+      case 'name':
+        return (
+          <button
+            type="button"
+            className={linkClass}
+            onClick={() => setDialog({ type: 'info', id: ix.id })}
+          >
+            {column === 'id' ? ix.id : ix.name}
+          </button>
+        );
+      case 'protocol':
+        return <ProtocolLabel protocol={ix.protocol} />;
+      case 'privacy':
+        return <PrivacyLabel privacy={ix.privacy} />;
+      case 'priority':
+        return ix.priority;
+      case 'added':
+        return (
+          <span
+            className="whitespace-nowrap"
+            title={formatDateTime(ix.createdAt)}
+          >
+            {formatDay(ix.createdAt)}
+          </span>
+        );
+      case 'categories':
+        return <CategoryLabels categories={ix.categoryTree} />;
+      case 'tags':
+        return ix.tags.map((t) => (
+          <Label key={t} tone="info">
+            {t}
+          </Label>
+        ));
+      case 'actions':
+        return (
+          <span className="flex justify-end">
+            <a
+              className={iconClass}
+              href={`${feedUrl(ix.id)}?apikey=${encodeURIComponent(
+                main?.apiKey ?? ''
+              )}&extended=1&t=search`}
+              target="_blank"
+              rel="noreferrer"
+              title={intl.formatMessage(messages.rssFeed)}
+              aria-label={intl.formatMessage(messages.rssFeed)}
+            >
+              <RssIcon className="h-4 w-4" />
+            </a>
+            <a
+              className={iconClass}
+              href={ix.siteUrl}
+              target="_blank"
+              rel="noreferrer"
+              title={intl.formatMessage(messages.website)}
+              aria-label={intl.formatMessage(messages.website)}
+            >
+              <ArrowTopRightOnSquareIcon className="h-4 w-4" />
+            </a>
+            <button
+              type="button"
+              className={iconClass}
+              title={intl.formatMessage(messages.editIndexer)}
+              aria-label={intl.formatMessage(messages.editIndexer)}
+              onClick={() => setDialog({ type: 'edit', id: ix.id })}
+            >
+              <WrenchIcon className="h-4 w-4" />
+            </button>
+          </span>
+        );
     }
   };
 
-  const deleteIndexer = async () => {
-    if (!deleteModal.indexer) {
-      return;
-    }
-    setDeleting(true);
-    try {
-      await axios.delete(`/api/v1/indexer/${deleteModal.indexer.id}`);
-      addToast(intl.formatMessage(messages.deleteSuccess), {
-        appearance: 'success',
-        autoDismiss: true,
-      });
-      setDeleteModal({ isOpen: false });
-    } catch {
-      addToast(intl.formatMessage(messages.deleteFailure), {
-        appearance: 'error',
-        autoDismiss: true,
-      });
-    } finally {
-      setDeleting(false);
-      revalidate();
-    }
-  };
-
-  const saveIndexer = async (body: Record<string, unknown>, editing?: IndexerItem) => {
-    try {
-      if (editing) {
-        await axios.put(`/api/v1/indexer/${editing.id}`, body);
-      } else {
-        await axios.post('/api/v1/indexer', body);
-      }
-      addToast(intl.formatMessage(messages.saveSuccess), {
-        appearance: 'success',
-        autoDismiss: true,
-      });
-      closeAddFlow();
-    } catch {
-      addToast(intl.formatMessage(messages.saveFailure), {
-        appearance: 'error',
-        autoDismiss: true,
-      });
-    } finally {
-      revalidate();
-    }
-  };
-
-  // The display name for a Cardigann-backed row's Categories/Privacy
-  // columns comes from its catalog entry (human names), not the raw
-  // Torznab category ids db.Indexer itself stores.
-  const catalogEntryFor = (indexer: IndexerItem) =>
-    indexer.implementation === 'cardigann'
-      ? catalog.find(
-          (entry) => entry.kind === 'cardigann' && entry.id === indexer.settings?.catalogId
-        )
-      : undefined;
-
-  if (!data && !error) {
-    return <LoadingSpinner />;
-  }
-
-  const indexers = data ?? [];
+  const enabledCount = items.filter((i) => i.enabled).length;
+  const torrentCount = items.filter((i) => i.protocol === 'torrent').length;
 
   return (
     <IndexersLayout>
-      <Transition
-        as="div"
-        enter="transition-opacity duration-300"
-        enterFrom="opacity-0"
-        enterTo="opacity-100"
-        leave="transition-opacity duration-300"
-        leaveFrom="opacity-100"
-        leaveTo="opacity-0"
-        show={addFlow.step === 'catalog'}
-      >
-        <Modal
-          title={intl.formatMessage(messages.addIndexer)}
-          dialogClass="sm:max-w-5xl"
-          onCancel={closeAddFlow}
-        >
-          <div className="mb-4 rounded-md border border-indigo-500/40 bg-indigo-500/10 p-3 text-sm text-gray-700 dark:text-gray-300">
-            {intl.formatMessage(messages.catalogInfo)}
-          </div>
-          <div className="mb-4 flex flex-col flex-wrap gap-2 sm:flex-row">
-            <div className="flex flex-grow">
-              <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-300 bg-gray-200 px-3 text-sm text-gray-700 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-100">
-                <MagnifyingGlassIcon className="h-5 w-5" />
-              </span>
-              <input
-                type="text"
-                className="rounded-r-only w-full"
-                placeholder={intl.formatMessage(messages.searchIndexers)}
-                value={catalogSearch}
-                onChange={(e) => setCatalogSearch(e.target.value)}
-              />
-            </div>
-            <select
-              value={protocolFilter}
-              onChange={(e) => setProtocolFilter(e.target.value)}
-              aria-label={intl.formatMessage(messages.filterProtocol)}
-            >
-              <option value={ALL_FILTER}>{intl.formatMessage(messages.filterProtocol)}</option>
-              <option value="torrent">{intl.formatMessage(messages.torrent)}</option>
-              <option value="usenet">{intl.formatMessage(messages.usenet)}</option>
-            </select>
-            <select
-              value={languageFilter}
-              onChange={(e) => setLanguageFilter(e.target.value)}
-              aria-label={intl.formatMessage(messages.filterLanguage)}
-            >
-              <option value={ALL_FILTER}>{intl.formatMessage(messages.filterLanguage)}</option>
-              {languages.map((language) => (
-                <option key={language} value={language}>
-                  {language}
-                </option>
-              ))}
-            </select>
-            <select
-              value={privacyFilter}
-              onChange={(e) => setPrivacyFilter(e.target.value)}
-              aria-label={intl.formatMessage(messages.filterPrivacy)}
-            >
-              <option value={ALL_FILTER}>{intl.formatMessage(messages.filterPrivacy)}</option>
-              {privacies.map((privacy) => (
-                <option key={privacy} value={privacy}>
-                  {intl.formatMessage(privacyMessage(privacy))}
-                </option>
-              ))}
-            </select>
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              aria-label={intl.formatMessage(messages.filterCategories)}
-            >
-              <option value={ALL_FILTER}>{intl.formatMessage(messages.filterCategories)}</option>
-              {allCategories.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </div>
-          {filteredCatalog.length === 0 ? (
-            <p className="py-8 text-center text-gray-600 dark:text-gray-400">
-              {intl.formatMessage(messages.noCatalogResults)}
-            </p>
-          ) : (
-            <div className="max-h-[28rem] overflow-y-auto rounded-md border border-gray-300 dark:border-gray-700">
-              {filteredCatalog.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => setAddFlow({ step: 'configure', entry })}
-                  className="flex w-full items-start justify-between gap-4 border-b border-gray-200 px-4 py-3 text-left last:border-b-0 hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-700"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-gray-900 dark:text-white">
-                        {entry.name}
-                      </span>
-                      {entry.privacy && (
-                        <Badge badgeType={privacyBadgeType(entry.privacy)}>
-                          {intl.formatMessage(privacyMessage(entry.privacy))}
-                        </Badge>
-                      )}
-                      {entry.language && <Badge badgeType="dark">{entry.language}</Badge>}
-                    </div>
-                    {entry.description && (
-                      <p className="mt-1 truncate text-sm text-gray-600 dark:text-gray-400">
-                        {entry.description}
-                      </p>
-                    )}
-                    {entry.categories.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {entry.categories.map((category) => (
-                          <Badge key={category} badgeType="light">
-                            {category}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <PlusIcon className="mt-1 h-5 w-5 flex-shrink-0 text-gray-400" />
-                </button>
-              ))}
-            </div>
+      <Toolbar>
+        <ToolbarSection>
+          <ToolbarButton
+            label={intl.formatMessage(messages.addIndexer)}
+            icon={PlusIcon}
+            onClick={() => setDialog({ type: 'add' })}
+          />
+          <ToolbarSeparator />
+          <ToolbarButton
+            label={intl.formatMessage(messages.testAll)}
+            icon={BeakerIcon}
+            spinning={testingAll}
+            disabled={!all.length || testingAll}
+            onClick={testAll}
+          />
+          <ToolbarSeparator />
+          <ToolbarButton
+            label={intl.formatMessage(
+              selecting ? messages.stopSelecting : messages.select
+            )}
+            icon={selecting ? XCircleIcon : CheckIcon}
+            onClick={() => {
+              setSelecting(!selecting);
+              setSelected([]);
+            }}
+          />
+          {selecting && (
+            <ToolbarButton
+              label={intl.formatMessage(messages.selectAll)}
+              icon={CheckCircleIcon}
+              onClick={() =>
+                setSelected(
+                  chosen.length === items.length ? [] : items.map((i) => i.id)
+                )
+              }
+            />
           )}
-        </Modal>
-      </Transition>
+        </ToolbarSection>
+        <ToolbarSection>
+          <ToolbarButton
+            label={intl.formatMessage(messages.options)}
+            icon={TableCellsIcon}
+            onClick={() => setDialog({ type: 'options' })}
+          />
+          <ToolbarSeparator />
+          <ToolbarMenu
+            label={intl.formatMessage(messages.sort)}
+            icon={ChevronUpDownIcon}
+            disabled={!all.length}
+            selected={sort.key}
+            ascending={sort.ascending}
+            onSelect={onSort}
+            options={sortable
+              .filter((k) => k !== 'id')
+              .map((key) => ({
+                key,
+                label:
+                  key === 'name'
+                    ? intl.formatMessage(messages.name)
+                    : columnLabels[key],
+              }))}
+          />
+          <ToolbarMenu
+            label={intl.formatMessage(messages.filter)}
+            icon={FunnelIcon}
+            disabled={!all.length}
+            selected={filter}
+            onSelect={setFilter}
+            options={(
+              [
+                'all',
+                'enabled',
+                'disabled',
+                'torrent',
+                'usenet',
+                'error',
+              ] as const
+            ).map((key) => ({
+              key,
+              label: intl.formatMessage(messages[key]),
+            }))}
+          />
+        </ToolbarSection>
+      </Toolbar>
 
-      <Transition
-        as="div"
-        enter="transition-opacity duration-300"
-        enterFrom="opacity-0"
-        enterTo="opacity-100"
-        leave="transition-opacity duration-300"
-        leaveFrom="opacity-100"
-        leaveTo="opacity-0"
-        show={addFlow.step === 'configure'}
-      >
-        {addFlow.step === 'configure' && addFlow.entry.kind === 'generic' && (
-          <Formik<GenericFormValues>
-            key={addFlow.editing?.id ?? addFlow.entry.id}
-            initialValues={
-              addFlow.editing
-                ? {
-                    name: addFlow.editing.name,
-                    enabled: addFlow.editing.enabled,
-                    protocol: addFlow.editing.protocol,
-                    baseUrl: addFlow.editing.baseUrl,
-                    apiPath: addFlow.editing.apiPath,
-                    apiKey: addFlow.editing.apiKey ?? '',
-                    categories: addFlow.editing.categories.join(','),
-                    priority: addFlow.editing.priority,
-                  }
-                : {
-                    name: addFlow.entry.name,
-                    enabled: true,
-                    protocol: addFlow.entry.protocol,
-                    baseUrl: '',
-                    apiPath: '/api',
-                    apiKey: '',
-                    categories: '',
-                    priority: 25,
-                  }
-            }
-            validationSchema={GenericIndexerSchema}
-            onSubmit={(values) =>
-              saveIndexer(
-                {
-                  ...values,
-                  implementation: 'torznab',
-                  priority: Number(values.priority) || 25,
-                  categories: values.categories
-                    .split(',')
-                    .map((c) => parseInt(c.trim(), 10))
-                    .filter((c) => !isNaN(c)),
-                },
-                addFlow.editing
-              )
-            }
-          >
-            {({ errors, touched, isSubmitting, isValid, values, setFieldValue, handleSubmit }) => (
-              <Modal
-                title={intl.formatMessage(
-                  addFlow.editing ? messages.editIndexer : messages.addIndexer
-                )}
-                subTitle={addFlow.entry.name}
-                onOk={() => handleSubmit()}
-                okText={
-                  isSubmitting
-                    ? intl.formatMessage(globalMessages.saving)
-                    : intl.formatMessage(globalMessages.save)
-                }
-                okDisabled={isSubmitting || !isValid}
-                okButtonType="primary"
-                cancelText={addFlow.editing ? undefined : intl.formatMessage(globalMessages.back)}
-                onCancel={() =>
-                  addFlow.editing ? closeAddFlow() : setAddFlow({ step: 'catalog' })
-                }
-                onSecondary={addFlow.editing ? undefined : closeAddFlow}
-                secondaryText={
-                  addFlow.editing ? undefined : intl.formatMessage(globalMessages.cancel)
-                }
-              >
-                <Form className="section">
-                  <div className="form-row">
-                    <label htmlFor="name" className="text-label">
-                      {intl.formatMessage(messages.name)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field id="name" name="name" type="text" />
-                      </div>
-                      {errors.name && touched.name && (
-                        <div className="error">{errors.name}</div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="protocol" className="text-label">
-                      {intl.formatMessage(messages.protocol)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field as="select" id="protocol" name="protocol">
-                          <option value="torrent">{intl.formatMessage(messages.torrent)}</option>
-                          <option value="usenet">{intl.formatMessage(messages.usenet)}</option>
-                        </Field>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="baseUrl" className="text-label">
-                      {intl.formatMessage(messages.baseUrl)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field id="baseUrl" name="baseUrl" type="text" inputMode="url" />
-                      </div>
-                      {errors.baseUrl && touched.baseUrl && (
-                        <div className="error">{errors.baseUrl}</div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="apiPath" className="text-label">
-                      {intl.formatMessage(messages.apiPath)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field id="apiPath" name="apiPath" type="text" />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="apiKey" className="text-label">
-                      {intl.formatMessage(messages.apiKey)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <SensitiveInput as="field" id="apiKey" name="apiKey" type="text" />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="categories" className="text-label">
-                      <span>{intl.formatMessage(messages.categories)}</span>
-                      <span className="label-tip">
-                        {intl.formatMessage(messages.categoriesTip)}
-                      </span>
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field id="categories" name="categories" type="text" />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="priority" className="text-label">
-                      {intl.formatMessage(messages.priority)}
-                    </label>
-                    <div className="form-input-area">
-                      <Field
-                        id="priority"
-                        name="priority"
-                        type="text"
-                        inputMode="numeric"
-                        className="short"
-                      />
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="enabled" className="checkbox-label">
-                      <span className="mr-2">{intl.formatMessage(messages.enabled)}</span>
-                    </label>
-                    <div className="form-input-area">
-                      <Field
-                        type="checkbox"
-                        id="enabled"
-                        name="enabled"
-                        onChange={() => setFieldValue('enabled', !values.enabled)}
-                      />
-                    </div>
-                  </div>
-                </Form>
-              </Modal>
+      {!data && !error && <LoadingSpinner />}
+      {error && (
+        <p className="mt-6 text-center text-red-500">
+          {intl.formatMessage(messages.loadFailed)}
+        </p>
+      )}
+      {data && !items.length && (
+        <div className="mt-10 text-center">
+          <p className="mb-4">
+            {intl.formatMessage(
+              all.length ? messages.hidden : messages.noIndexers
             )}
-          </Formik>
-        )}
-
-        {addFlow.step === 'configure' && addFlow.entry.kind === 'cardigann' && (
-          <Formik<CardigannFormValues>
-            key={addFlow.editing?.id ?? addFlow.entry.id}
-            initialValues={
-              addFlow.editing
-                ? {
-                    name: addFlow.editing.name,
-                    enabled: addFlow.editing.enabled,
-                    useCfsolver: addFlow.editing.settings?.useCfsolver ?? false,
-                    priority: addFlow.editing.priority,
-                  }
-                : {
-                    name: addFlow.entry.name,
-                    enabled: true,
-                    useCfsolver: false,
-                    priority: 25,
-                  }
-            }
-            validationSchema={CardigannIndexerSchema}
-            onSubmit={(values) =>
-              saveIndexer(
-                {
-                  ...values,
-                  implementation: 'cardigann',
-                  catalogId: addFlow.entry.id,
-                  priority: Number(values.priority) || 25,
-                },
-                addFlow.editing
-              )
-            }
-          >
-            {({ errors, touched, isSubmitting, isValid, values, setFieldValue, handleSubmit }) => (
-              <Modal
-                title={intl.formatMessage(
-                  addFlow.editing ? messages.editIndexer : messages.addIndexer
-                )}
-                subTitle={addFlow.entry.name}
-                onOk={() => handleSubmit()}
-                okText={
-                  isSubmitting
-                    ? intl.formatMessage(globalMessages.saving)
-                    : intl.formatMessage(globalMessages.save)
-                }
-                okDisabled={isSubmitting || !isValid}
-                okButtonType="primary"
-                cancelText={addFlow.editing ? undefined : intl.formatMessage(globalMessages.back)}
-                onCancel={() =>
-                  addFlow.editing ? closeAddFlow() : setAddFlow({ step: 'catalog' })
-                }
-                onSecondary={addFlow.editing ? undefined : closeAddFlow}
-                secondaryText={
-                  addFlow.editing ? undefined : intl.formatMessage(globalMessages.cancel)
-                }
-              >
-                <Form className="section">
-                  <div className="form-row">
-                    <label htmlFor="name" className="text-label">
-                      {intl.formatMessage(messages.name)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field id="name" name="name" type="text" />
-                      </div>
-                      {errors.name && touched.name && (
-                        <div className="error">{errors.name}</div>
-                      )}
-                    </div>
-                  </div>
-                  {addFlow.entry.categories.length > 0 && (
-                    <div className="form-row">
-                      <label className="text-label">
-                        {intl.formatMessage(messages.categories)}
-                      </label>
-                      <div className="form-input-area flex flex-wrap gap-1 pt-2">
-                        {addFlow.entry.categories.map((category) => (
-                          <Badge key={category} badgeType="light">
-                            {category}
-                          </Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  <div className="form-row">
-                    <label htmlFor="useCfsolver" className="checkbox-label">
-                      <span className="mr-2">{intl.formatMessage(messages.useCfsolver)}</span>
-                      <span className="label-tip">
-                        {intl.formatMessage(messages.useCfsolverTip)}
-                      </span>
-                    </label>
-                    <div className="form-input-area">
-                      <Field
-                        type="checkbox"
-                        id="useCfsolver"
-                        name="useCfsolver"
-                        onChange={() => setFieldValue('useCfsolver', !values.useCfsolver)}
-                      />
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="priority" className="text-label">
-                      {intl.formatMessage(messages.priority)}
-                    </label>
-                    <div className="form-input-area">
-                      <Field
-                        id="priority"
-                        name="priority"
-                        type="text"
-                        inputMode="numeric"
-                        className="short"
-                      />
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="enabled" className="checkbox-label">
-                      <span className="mr-2">{intl.formatMessage(messages.enabled)}</span>
-                    </label>
-                    <div className="form-input-area">
-                      <Field
-                        type="checkbox"
-                        id="enabled"
-                        name="enabled"
-                        onChange={() => setFieldValue('enabled', !values.enabled)}
-                      />
-                    </div>
-                  </div>
-                </Form>
-              </Modal>
-            )}
-          </Formik>
-        )}
-      </Transition>
-
-      <Transition
-        as="div"
-        enter="transition-opacity duration-300"
-        enterFrom="opacity-0"
-        enterTo="opacity-100"
-        leave="transition-opacity duration-300"
-        leaveFrom="opacity-100"
-        leaveTo="opacity-0"
-        show={deleteModal.isOpen}
-      >
-        <Modal
-          onOk={() => deleteIndexer()}
-          okText={
-            isDeleting
-              ? intl.formatMessage(globalMessages.deleting)
-              : intl.formatMessage(globalMessages.delete)
-          }
-          okDisabled={isDeleting}
-          okButtonType="danger"
-          onCancel={() => setDeleteModal({ isOpen: false })}
-          title={intl.formatMessage(messages.deleteIndexer)}
-          subTitle={deleteModal.indexer?.name}
-        >
-          {intl.formatMessage(messages.deleteConfirm)}
-        </Modal>
-      </Transition>
-
-      <div className="mb-4 flex justify-end">
-        <Button buttonType="primary" onClick={() => setAddFlow({ step: 'catalog' })}>
-          <PlusIcon />
-          <span>{intl.formatMessage(messages.addIndexer)}</span>
-        </Button>
-      </div>
-
-      {indexers.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 px-4 py-16 text-center dark:border-gray-600">
-          <ServerStackIcon className="mb-4 h-12 w-12 text-gray-500" />
-          <p className="mb-4 max-w-sm text-gray-600 dark:text-gray-400">
-            {intl.formatMessage(messages.noIndexers)}
           </p>
-          <Button buttonType="primary" onClick={() => setAddFlow({ step: 'catalog' })}>
-            <PlusIcon />
-            <span>{intl.formatMessage(messages.addIndexer)}</span>
-          </Button>
+          {!all.length && (
+            <Button
+              buttonType="primary"
+              onClick={() => setDialog({ type: 'add' })}
+            >
+              {intl.formatMessage(messages.addNewIndexer)}
+            </Button>
+          )}
         </div>
-      ) : (
-        <Table>
-          <thead>
-            <tr>
-              <Table.TH>{intl.formatMessage(messages.name)}</Table.TH>
-              <Table.TH>{intl.formatMessage(messages.protocol)}</Table.TH>
-              <Table.TH>{intl.formatMessage(messages.privacy)}</Table.TH>
-              <Table.TH>{intl.formatMessage(messages.priority)}</Table.TH>
-              <Table.TH>{intl.formatMessage(messages.categories)}</Table.TH>
-              <Table.TH>{intl.formatMessage(messages.added)}</Table.TH>
-              <Table.TH className="w-px whitespace-nowrap text-center">
-                {intl.formatMessage(messages.enabled)}
-              </Table.TH>
-              <Table.TH className="w-px" />
-            </tr>
-          </thead>
-          <Table.TBody>
-            {indexers.map((indexer) => {
-              const matchedEntry = catalogEntryFor(indexer);
-              return (
-                <tr key={`indexer-${indexer.id}`}>
-                  <Table.TD>{indexer.name}</Table.TD>
-                  <Table.TD>
-                    {intl.formatMessage(
-                      indexer.protocol === 'torrent' ? messages.torrent : messages.usenet
-                    )}
-                  </Table.TD>
-                  <Table.TD>
-                    {matchedEntry?.privacy ? (
-                      <Badge badgeType={privacyBadgeType(matchedEntry.privacy)}>
-                        {intl.formatMessage(privacyMessage(matchedEntry.privacy))}
-                      </Badge>
+      )}
+
+      {items.length > 0 && (
+        <div className="flex">
+          <div className="min-w-0 flex-1">
+            <DataTable
+              head={
+                <>
+                  {selecting && (
+                    <th className="w-px px-3">
+                      <input
+                        type="checkbox"
+                        aria-label={intl.formatMessage(messages.selectAll)}
+                        checked={chosen.length === items.length}
+                        onChange={() =>
+                          setSelected(
+                            chosen.length === items.length
+                              ? []
+                              : items.map((i) => i.id)
+                          )
+                        }
+                      />
+                    </th>
+                  )}
+                  {visible.map(({ name }) =>
+                    name === 'actions' ? (
+                      <th key={name} className="w-px px-3 text-right">
+                        <button
+                          type="button"
+                          className={iconClass}
+                          aria-label={intl.formatMessage(messages.options)}
+                          onClick={() => setDialog({ type: 'options' })}
+                        >
+                          <Cog6ToothIcon className="h-4 w-4" />
+                        </button>
+                      </th>
                     ) : (
-                      '—'
-                    )}
-                  </Table.TD>
-                  <Table.TD>{indexer.priority}</Table.TD>
-                  <Table.TD>
-                    {matchedEntry?.categories.length ? (
-                      <div className="flex flex-wrap gap-1">
-                        {matchedEntry.categories.map((category) => (
-                          <Badge key={category} badgeType="light">
-                            {category}
-                          </Badge>
-                        ))}
-                      </div>
-                    ) : (
-                      indexer.categories.join(', ')
-                    )}
-                  </Table.TD>
-                  <Table.TD>
-                    {intl.formatDate(indexer.createdAt, {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </Table.TD>
-                  <Table.TD alignText="center">
-                    {indexer.enabled ? (
-                      <CheckCircleIcon className="inline h-5 w-5 text-green-500" />
-                    ) : (
-                      <XCircleIcon className="inline h-5 w-5 text-gray-400" />
-                    )}
-                  </Table.TD>
-                  <Table.TD alignText="right">
-                    <Menu as="div" className="relative inline-block text-left">
-                      <MenuButton className="flex items-center rounded-md p-1.5 text-gray-500 hover:bg-gray-200 hover:text-gray-700 focus:outline-none dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white">
-                        <Cog6ToothIcon className="h-5 w-5" />
-                      </MenuButton>
-                      <Transition
-                        as={Fragment}
-                        enter="transition ease-out duration-100"
-                        enterFrom="opacity-0 scale-95"
-                        enterTo="opacity-100 scale-100"
-                        leave="transition ease-in duration-75"
-                        leaveFrom="opacity-100 scale-100"
-                        leaveTo="opacity-0 scale-95"
+                      <SortHeader
+                        key={name}
+                        className={name === 'status' ? 'w-px' : ''}
+                        name={sortable.includes(name) ? name : undefined}
+                        sort={sort}
+                        onSort={onSort}
                       >
-                        <MenuItems className="absolute right-0 z-10 mt-2 w-40 origin-top-right rounded-md bg-white shadow-lg ring-1 ring-gray-300 focus:outline-none dark:bg-gray-800 dark:ring-gray-700">
-                          <div className="p-1">
-                            <MenuItem>
-                              {({ active }) => (
-                                <button
-                                  type="button"
-                                  disabled={testingId === indexer.id}
-                                  onClick={() => testIndexer(indexer)}
-                                  className={`flex w-full items-center rounded px-3 py-2 text-left text-sm ${
-                                    active
-                                      ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
-                                      : 'text-gray-700 dark:text-gray-200'
-                                  }`}
-                                >
-                                  {testingId === indexer.id
-                                    ? intl.formatMessage(messages.testing)
-                                    : intl.formatMessage(messages.test)}
-                                </button>
-                              )}
-                            </MenuItem>
-                            <MenuItem>
-                              {({ active }) => (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAddFlow({
-                                      step: 'configure',
-                                      entry: entryForIndexer(indexer, catalog),
-                                      editing: indexer,
-                                    })
-                                  }
-                                  className={`flex w-full items-center rounded px-3 py-2 text-left text-sm ${
-                                    active
-                                      ? 'bg-gradient-to-br from-indigo-600 to-purple-600 text-white'
-                                      : 'text-gray-700 dark:text-gray-200'
-                                  }`}
-                                >
-                                  {intl.formatMessage(globalMessages.edit)}
-                                </button>
-                              )}
-                            </MenuItem>
-                            <MenuItem>
-                              {({ active }) => (
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteModal({ isOpen: true, indexer })}
-                                  className={`flex w-full items-center rounded px-3 py-2 text-left text-sm ${
-                                    active
-                                      ? 'bg-gradient-to-br from-red-600 to-red-700 text-white'
-                                      : 'text-red-600 dark:text-red-400'
-                                  }`}
-                                >
-                                  {intl.formatMessage(globalMessages.delete)}
-                                </button>
-                              )}
-                            </MenuItem>
-                          </div>
-                        </MenuItems>
-                      </Transition>
-                    </Menu>
-                  </Table.TD>
+                        {name === 'status' ? (
+                          <span className="sr-only">{columnLabels[name]}</span>
+                        ) : (
+                          columnLabels[name]
+                        )}
+                      </SortHeader>
+                    )
+                  )}
+                </>
+              }
+            >
+              {items.map((ix) => (
+                <tr
+                  key={ix.id}
+                  ref={(el) => {
+                    rows.current[ix.id] = el;
+                  }}
+                  className={rowClass}
+                >
+                  {selecting && (
+                    <td className={cellClass}>
+                      <input
+                        type="checkbox"
+                        aria-label={ix.name}
+                        checked={selected.includes(ix.id)}
+                        onClick={(e) => toggle(ix.id, e.shiftKey)}
+                        onChange={() => undefined}
+                      />
+                    </td>
+                  )}
+                  {visible.map(({ name }) => (
+                    <td key={name} className={cellClass}>
+                      {cell(ix, name)}
+                    </td>
+                  ))}
                 </tr>
-              );
-            })}
-          </Table.TBody>
-        </Table>
+              ))}
+            </DataTable>
+
+            <div className="mt-5 flex flex-wrap justify-between gap-6 text-xs">
+              <ul>
+                {[
+                  ['bg-green-500', messages.enabled],
+                  ['bg-gray-500', messages.disabled],
+                  ['bg-red-500', messages.error],
+                ].map(([color, label]) => (
+                  <li key={color as string} className="mb-1 flex items-center">
+                    <span
+                      className={`mr-2 h-4 w-7 rounded ${color as string}`}
+                    />
+                    {intl.formatMessage(label as typeof messages.enabled)}
+                  </li>
+                ))}
+              </ul>
+              <div className="flex gap-10">
+                {[
+                  [
+                    [messages.indexers, items.length],
+                    [messages.enabled, enabledCount],
+                  ],
+                  [
+                    [messages.torrent, torrentCount],
+                    [messages.usenet, items.length - torrentCount],
+                  ],
+                ].map((group, i) => (
+                  <dl key={i}>
+                    {group.map(([label, value]) => (
+                      <div key={(label as typeof messages.enabled).id} className="flex gap-3">
+                        <dt className="w-16 text-right font-bold">
+                          {intl.formatMessage(label as typeof messages.enabled)}
+                        </dt>
+                        <dd>{value as number}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ))}
+              </div>
+            </div>
+          </div>
+          {characters.length > 0 && (
+            <JumpBar characters={characters} onJump={jump} />
+          )}
+        </div>
+      )}
+
+      {selecting && (
+        <div className="sticky bottom-0 z-[5] -mx-4 mt-4 flex flex-wrap items-center gap-2 bg-gray-200 px-4 py-3 dark:bg-gray-800">
+          <Button
+            disabled={!chosen.length}
+            onClick={() => setDialog({ type: 'bulkEdit' })}
+          >
+            {intl.formatMessage(messages.edit)}
+          </Button>
+          <Button
+            disabled={!chosen.length}
+            onClick={() => setDialog({ type: 'tags' })}
+          >
+            {intl.formatMessage(messages.setTags)}
+          </Button>
+          <Button
+            buttonType="danger"
+            disabled={!chosen.length}
+            onClick={() => setDialog({ type: 'bulkDelete' })}
+          >
+            {intl.formatMessage(messages.delete)}
+          </Button>
+          <span className="ml-auto">
+            {intl.formatMessage(messages.selected, { count: chosen.length })}
+          </span>
+        </div>
+      )}
+
+      {dialog?.type === 'add' && <AddIndexerModal onClose={close} />}
+      {dialog?.type === 'options' && (
+        <TableOptionsModal
+          columns={columns.filter((c) => !fixedColumns.includes(c.name))}
+          labels={columnLabels}
+          onChange={(next) =>
+            setColumns([columns[0], ...next, columns[columns.length - 1]])
+          }
+          onClose={close}
+        />
+      )}
+      {dialog?.type === 'bulkEdit' && (
+        <BulkEditModal
+          onClose={close}
+          onSave={(patch) => bulk('put', patch)}
+        />
+      )}
+      {dialog?.type === 'tags' && (
+        <TagsModal onClose={close} onSave={(patch) => bulk('put', patch)} />
+      )}
+      {dialog?.type === 'bulkDelete' && (
+        <ConfirmModal
+          title={intl.formatMessage(messages.deleteSelected)}
+          message={intl.formatMessage(messages.deleteSelectedConfirm, {
+            count: chosen.length,
+          })}
+          confirmLabel={intl.formatMessage(messages.delete)}
+          onClose={close}
+          onConfirm={() => bulk('delete', {})}
+        />
+      )}
+      {dialog?.type === 'info' && current && (
+        <IndexerInfoModal indexer={current} onClose={close} />
+      )}
+      {dialog?.type === 'edit' && current && (
+        <EditIndexerModal
+          indexer={current}
+          onClose={close}
+          onDelete={() => setDialog({ type: 'delete', id: current.id })}
+        />
+      )}
+      {dialog?.type === 'delete' && current && (
+        <DeleteIndexerModal
+          indexer={current}
+          onClose={close}
+          onDeleted={close}
+        />
       )}
     </IndexersLayout>
   );
