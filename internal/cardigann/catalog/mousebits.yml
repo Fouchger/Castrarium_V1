@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own MouseBits definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# mousebits.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), an
+# xbtit 2.3.0 tracker. Standard form login. Size is hardcoded to a
+# placeholder upstream itself, matching this port, since the site's
+# browse page does not display real sizes. Not verified against a live
+# account: no test account is available.
+id: mousebits
+name: MouseBits
+description: "MouseBits is a Private Torrent Tracker for MOVIES / TV"
+language: en-US
+type: private
+
+links:
+  - https://mousebits.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "?page=login"
+  method: form
+  form: form
+  inputs:
+    uid: "{{ .Config.username }}"
+    pwd: "{{ .Config.password }}"
+  error:
+    - selector: 'span:contains("Password Incorrect")'
+    - selector: 'span:contains("Username Incorrect")'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: index.php
+  inputs:
+    search: "{{ .Keywords }}"
+    page: torrents
+    category: "0"
+    active: "0"
+  rows:
+    selector: 'table.lista:last-of-type > tbody > tr:has(a[href^="index.php?page=torrents&category="])'
+  fields:
+    category:
+      selector: 'a[href^="index.php?page=torrents&category="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: category
+    title:
+      selector: 'a[href^="index.php?page=torrent-details&id="]'
+    details:
+      selector: 'a[href^="index.php?page=torrent-details&id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      text: "512 MB"
+    seeders:
+      selector: "td:nth-child(5)"
+    leechers:
+      selector: "td:nth-child(6)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
