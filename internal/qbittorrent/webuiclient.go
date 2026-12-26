@@ -1,10 +1,12 @@
 package qbittorrent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
@@ -150,6 +152,9 @@ type Torrent struct {
 // equivalent of Radarr's own "Grab" action), tagged with category so it
 // lands in the matching save path from categories.json and so ListTorrents
 // can find it again. Must be called after a successful Login.
+//
+// qbittorrent fetches downloadURL itself, with no session of its own -- a
+// release from a login-gated indexer needs AddTorrentFile instead (#384).
 func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) error {
 	form := url.Values{"urls": {downloadURL}, "category": {category}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", strings.NewReader(form.Encode()))
@@ -167,6 +172,49 @@ func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) e
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
 		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// AddTorrentFile is AddTorrent's counterpart for a .torrent file's raw
+// bytes rather than a URL for qbittorrent to fetch itself -- the download
+// proxy's own path for a login-gated Cardigann indexer (#384): Castrarium
+// fetches the file over the tracker's authenticated session, then hands
+// qbittorrent the bytes directly instead of a URL it has no session to
+// fetch. filename only needs a plausible name/extension; qbittorrent
+// doesn't use it beyond the multipart part itself.
+func (c *Client) AddTorrentFile(ctx context.Context, filename string, data []byte, category string) error {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile("torrents", filename)
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(data); err != nil {
+		return err
+	}
+	if err := w.WriteField("category", category); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent file: %s", resp.Status, strings.TrimSpace(string(respBody)))
 	}
 	return nil
 }

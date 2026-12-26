@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"path"
 	"strconv"
 	"time"
 
+	"github.com/Fouchger/Castrarium/internal/cardigann"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
@@ -85,6 +88,56 @@ func qbittorrentClient(ctx context.Context) (*qbittorrent.Client, error) {
 		return nil, err
 	}
 	return client, nil
+}
+
+// sendReleaseToQbittorrent is the shared tail end of GrabMovieRelease,
+// GrabEpisodeRelease and addToDownloadClient: hand a release to qbittorrent
+// under category. qbittorrent fetches downloadURL itself and has no
+// session of its own, so a release from a login-gated Cardigann indexer
+// (looked up here by indexerName, all a grab carries through) would 401/
+// redirect-to-login there (#384) -- this signs in and fetches the file
+// over Castrarium's own session instead, then hands qbittorrent the raw
+// bytes. Any other indexer, or one no longer found by that name, keeps the
+// original behavior of handing qbittorrent the URL to fetch itself.
+func sendReleaseToQbittorrent(ctx context.Context, pool *pgxpool.Pool, client *qbittorrent.Client, downloadURL, indexerName, category string) error {
+	ix, err := db.GetIndexerByName(ctx, pool, indexerName)
+	if err != nil {
+		return client.AddTorrent(ctx, downloadURL, category)
+	}
+	return sendReleaseToQbittorrentForIndexer(ctx, client, ix, downloadURL, category)
+}
+
+// sendReleaseToQbittorrentForIndexer is sendReleaseToQbittorrent's
+// counterpart for a caller that already has the full Indexer row (e.g.
+// handleGrabIndexerRelease, which looked it up by id, not name) -- same
+// Cardigann-login check, without a redundant DB lookup.
+func sendReleaseToQbittorrentForIndexer(ctx context.Context, client *qbittorrent.Client, ix db.Indexer, downloadURL, category string) error {
+	if ix.Implementation != models.IndexerImplementationCardigann {
+		return client.AddTorrent(ctx, downloadURL, category)
+	}
+	settings := cardigannSettingsOf(ix)
+	def, err := cardigann.LoadByID(settings.CatalogID)
+	if err != nil || def.Login == nil {
+		return client.AddTorrent(ctx, downloadURL, category)
+	}
+	data, err := cardigann.FetchAuthenticated(ctx, def, settings.Config, downloadURL)
+	if err != nil {
+		return fmt.Errorf("fetching release over %s's session: %w", def.Name, err)
+	}
+	return client.AddTorrentFile(ctx, filenameFromURL(downloadURL), data, category)
+}
+
+// filenameFromURL is the filename sendReleaseToQbittorrent gives
+// AddTorrentFile's multipart part -- qbittorrent doesn't act on it beyond
+// that, so a plausible name/extension from the URL's own path is enough,
+// falling back to a generic one when there's nothing usable there.
+func filenameFromURL(downloadURL string) string {
+	if parsed, err := url.Parse(downloadURL); err == nil {
+		if base := path.Base(parsed.Path); base != "" && base != "." && base != "/" {
+			return base
+		}
+	}
+	return "release.torrent"
 }
 
 type grabBody struct {
@@ -168,7 +221,7 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, down
 		}
 	}
 
-	if err := client.AddTorrent(ctx, downloadURL, radarrDownloadCategory); err != nil {
+	if err := sendReleaseToQbittorrent(ctx, pool, client, downloadURL, indexerName, radarrDownloadCategory); err != nil {
 		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
 	}
 
@@ -209,7 +262,7 @@ func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, 
 		}
 	}
 
-	if err := client.AddTorrent(ctx, downloadURL, sonarrDownloadCategory); err != nil {
+	if err := sendReleaseToQbittorrent(ctx, pool, client, downloadURL, indexerName, sonarrDownloadCategory); err != nil {
 		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
 	}
 

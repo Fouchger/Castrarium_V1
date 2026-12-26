@@ -272,7 +272,7 @@ func (s *Server) handleGrabIndexerRelease(w http.ResponseWriter, r *http.Request
 	}
 
 	start := time.Now()
-	err = addToDownloadClient(r.Context(), body.DownloadURL)
+	err = addToDownloadClient(r.Context(), ix, body.DownloadURL)
 	entry := db.IndexerHistoryEntry{
 		IndexerID: ix.ID, EventType: models.IndexerHistoryEventGrab, Source: models.IndexerSourceSearch,
 		Title: body.Title, Success: err == nil, ElapsedMs: int(time.Since(start).Milliseconds()),
@@ -289,8 +289,11 @@ func (s *Server) handleGrabIndexerRelease(w http.ResponseWriter, r *http.Request
 }
 
 // addToDownloadClient sends a release to qbittorrent, only over a working
-// VPN tunnel (#275).
-func addToDownloadClient(ctx context.Context, downloadURL string) error {
+// VPN tunnel (#275). For a login-gated Cardigann indexer (ix), qbittorrent
+// has no session to fetch downloadURL itself, so this signs in and fetches
+// the file over Castrarium's own session instead (#384) -- see
+// sendReleaseToQbittorrentForIndexer.
+func addToDownloadClient(ctx context.Context, ix db.Indexer, downloadURL string) error {
 	if !vpnTunnelHealthy(ctx) {
 		return ErrVPNTunnelDown
 	}
@@ -298,7 +301,7 @@ func addToDownloadClient(ctx context.Context, downloadURL string) error {
 	if err != nil {
 		return ErrQbittorrentUnreachable
 	}
-	return client.AddTorrent(ctx, downloadURL, "")
+	return sendReleaseToQbittorrentForIndexer(ctx, client, ix, downloadURL, "")
 }
 
 // validFeedKey checks ?apikey= (or X-Api-Key) against either configured key.

@@ -23,6 +23,39 @@ func NewSessionClient() (*http.Client, error) {
 	return &http.Client{Timeout: defaultTimeout, Jar: jar}, nil
 }
 
+// FetchAuthenticated signs in to def's private tracker (as SearchWithLogin
+// does) and then fetches downloadURL over that same session, returning the
+// response body's raw bytes. This is the download-proxy's own building
+// block (#384): a release's download link from a login-gated indexer needs
+// the site's session to actually fetch, which the download client (and so
+// a plain AddTorrent-by-URL) doesn't have.
+func FetchAuthenticated(ctx context.Context, def *Definition, config map[string]string, downloadURL string) ([]byte, error) {
+	client, err := NewSessionClient()
+	if err != nil {
+		return nil, err
+	}
+	if err := Login(ctx, def, client, config); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: build download request: %w", def.ID, err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: fetch %s: %w", def.ID, downloadURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("cardigann: %s: %s returned %s", def.ID, downloadURL, resp.Status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: read download response: %w", def.ID, err)
+	}
+	return body, nil
+}
+
 // Login signs in to def's private tracker (def.Login must be non-nil) using
 // credentials from config, keyed by each of the definition's `settings`
 // entries (typically "username"/"password"). The resulting session cookies
