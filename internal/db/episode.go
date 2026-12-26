@@ -120,6 +120,23 @@ func ListMissingEpisodesForSeasons(ctx context.Context, pool *pgxpool.Pool, seri
 	return collectEpisodes(rows)
 }
 
+// ListEpisodesWithFilesForSeries returns every episode of seriesID that
+// has a file -- the manual "Rename Files" action's (#392) per-series
+// equivalent of renaming a movie: a series has no single file of its own,
+// so renaming "the series" means renaming every episode it already has.
+func ListEpisodesWithFilesForSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int) ([]models.Episode, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT `+episodeColumns+` `+episodeFrom+`
+		WHERE sl.id = $1 AND e.has_file
+		ORDER BY s.season_number ASC, e.episode_number ASC
+	`, seriesID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return collectEpisodes(rows)
+}
+
 // ListCutoffUnmetEpisodes returns episodes with a file below their series'
 // quality profile cutoff, same rank comparison movie_library.go's
 // ListCutoffUnmetMovies uses (models.QualityRank, not expressible in SQL
