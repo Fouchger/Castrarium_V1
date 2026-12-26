@@ -52,6 +52,7 @@ const messages = defineMessages('components.Settings.SettingsFolders', {
   mediatypemovie: 'Movies',
   mediatypetv: 'TV Series',
   mediatypeother: 'Other',
+  mediatypedownload: 'Download',
   builtin: 'Built-in',
   notapplicable: '\u2014',
   freespace: 'Free Space',
@@ -75,7 +76,7 @@ interface FolderRow {
   mountApp: boolean;
   mountQbittorrent: boolean;
   builtin: boolean;
-  mediaType?: 'movie' | 'tv' | 'other' | '';
+  mediaType?: 'movie' | 'tv' | 'other' | 'download' | '';
   statusKnown: boolean;
   accessible: boolean;
   freeSpaceBytes: number;
@@ -103,7 +104,7 @@ const SettingsFolders = () => {
   const [hostPath, setHostPath] = useState('');
   const [mountApp, setMountApp] = useState(true);
   const [mountQbittorrent, setMountQbittorrent] = useState(true);
-  const [mediaType, setMediaType] = useState<'movie' | 'tv' | 'other'>('movie');
+  const [mediaType, setMediaType] = useState<'movie' | 'tv' | 'other' | 'download'>('movie');
   const [error, setError] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [browserOpen, setBrowserOpen] = useState(false);
@@ -114,6 +115,8 @@ const SettingsFolders = () => {
         return intl.formatMessage(messages.mediatypemovie);
       case 'tv':
         return intl.formatMessage(messages.mediatypetv);
+      case 'download':
+        return intl.formatMessage(messages.mediatypedownload);
       default:
         return intl.formatMessage(messages.mediatypeother);
     }
@@ -159,7 +162,10 @@ const SettingsFolders = () => {
     }
   };
 
-  const retagFolder = async (folder: FolderRow, type: 'movie' | 'tv' | 'other') => {
+  const retagFolder = async (
+    folder: FolderRow,
+    type: 'movie' | 'tv' | 'other' | 'download'
+  ) => {
     setError('');
     try {
       if (folder.rootFolderId) {
@@ -281,11 +287,14 @@ const SettingsFolders = () => {
           <select
             value={mediaType}
             disabled={!mountApp}
-            onChange={(e) => setMediaType(e.target.value as 'movie' | 'tv' | 'other')}
+            onChange={(e) =>
+              setMediaType(e.target.value as 'movie' | 'tv' | 'other' | 'download')
+            }
           >
             <option value="movie">{intl.formatMessage(messages.mediatypemovie)}</option>
             <option value="tv">{intl.formatMessage(messages.mediatypetv)}</option>
             <option value="other">{intl.formatMessage(messages.mediatypeother)}</option>
+            <option value="download">{intl.formatMessage(messages.mediatypedownload)}</option>
           </select>
         </div>
       </div>
@@ -379,12 +388,18 @@ const SettingsFolders = () => {
                       value={folder.mediaType || 'other'}
                       aria-label={mediaTypeLabel(folder.mediaType)}
                       onChange={(e) =>
-                        retagFolder(folder, e.target.value as 'movie' | 'tv' | 'other')
+                        retagFolder(
+                          folder,
+                          e.target.value as 'movie' | 'tv' | 'other' | 'download'
+                        )
                       }
                     >
                       <option value="movie">{intl.formatMessage(messages.mediatypemovie)}</option>
                       <option value="tv">{intl.formatMessage(messages.mediatypetv)}</option>
                       <option value="other">{intl.formatMessage(messages.mediatypeother)}</option>
+                      <option value="download">
+                        {intl.formatMessage(messages.mediatypedownload)}
+                      </option>
                     </select>
                   ) : (
                     <span className="text-gray-500">

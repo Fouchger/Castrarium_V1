@@ -32,7 +32,7 @@ const messages = defineMessages('components.MovieLibraryImport', {
 interface RootFolder {
   id: number;
   path: string;
-  mediaType: 'movie' | 'tv' | 'other';
+  mediaType: 'movie' | 'tv' | 'other' | 'download';
 }
 
 interface Candidate {
