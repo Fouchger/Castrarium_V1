@@ -1,0 +1,83 @@
+# Ported from the Jackett project's own Karagarga definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# karagarga.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login with arbitrary (array-style) input field names, already
+# supported by this engine. Upstream's own `title` field appends a
+# year/flag/filename suffix via an `append` filter whose argument is
+# itself a template; since a filter's `args:` are literal strings, not
+# re-rendered templates, the port drops that suffix and uses the plain
+# release-title selector. `category`'s upstream `case:` mapping (keyed
+# off a flag image's title attribute, with no "*" default) has no
+# engine equivalent; since Karagarga is overwhelmingly a movie tracker,
+# the port hardcodes category to Movies. Not verified against a live
+# account: no test account is available.
+id: karagarga
+name: Karagarga
+description: "Karagarga (KG) is a Private Torrent Tracker for MOVIES / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://karagarga.in/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[name="login"]'
+  inputs:
+    login[username]: "{{ .Config.username }}"
+    login[password]: "{{ .Config.password }}"
+    login[submit]: ""
+  error:
+    - selector: 'div.p-5:contains("Username or password incorrect.")'
+  test:
+    path: index.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search_type: title
+    search: "{{ .Keywords }}"
+    cat: "0"
+  rows:
+    selector: 'table#browse > tbody > tr:has(a[href^="browse.php?genre="])'
+  fields:
+    category:
+      text: "1"
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="/down.php/"]'
+      attribute: href
+    size:
+      selector: "td:nth-child(11)"
+    seeders:
+      selector: "td:nth-child(13)"
+    leechers:
+      selector: "td:nth-child(14)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
