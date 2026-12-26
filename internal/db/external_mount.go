@@ -5,12 +5,17 @@ import (
 	"errors"
 
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ErrExternalMountExists is returned by AddExternalMount for a name
 // already registered.
 var ErrExternalMountExists = errors.New("external mount already exists")
+
+// ErrExternalMountNotFound is returned by UpdateExternalMount for an id
+// that isn't registered.
+var ErrExternalMountNotFound = errors.New("external mount not found")
 
 // AddExternalMount registers a new host-folder mapping. Returns
 // ErrExternalMountExists if name is already taken.
@@ -56,6 +61,24 @@ func GetExternalMount(ctx context.Context, pool *pgxpool.Pool, id int) (models.E
 	err := pool.QueryRow(ctx,
 		`SELECT id, name, host_path, mount_app, mount_qbittorrent FROM external_mount WHERE id = $1`, id,
 	).Scan(&m.ID, &m.Name, &m.HostPath, &m.MountApp, &m.MountQbittorrent)
+	return m, err
+}
+
+// UpdateExternalMount changes which container(s) an already-registered
+// mapping targets. Name and HostPath are immutable after creation — the
+// name is baked into the container path (/data/<name>) that the Root
+// Folder tagging it, and any file already imported under it, would
+// otherwise silently stop matching.
+func UpdateExternalMount(ctx context.Context, pool *pgxpool.Pool, id int, mountApp, mountQbittorrent bool) (models.ExternalMount, error) {
+	var m models.ExternalMount
+	err := pool.QueryRow(ctx,
+		`UPDATE external_mount SET mount_app = $1, mount_qbittorrent = $2 WHERE id = $3
+		 RETURNING id, name, host_path, mount_app, mount_qbittorrent`,
+		mountApp, mountQbittorrent, id,
+	).Scan(&m.ID, &m.Name, &m.HostPath, &m.MountApp, &m.MountQbittorrent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return models.ExternalMount{}, ErrExternalMountNotFound
+	}
 	return m, err
 }
 

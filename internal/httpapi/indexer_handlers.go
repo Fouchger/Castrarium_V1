@@ -137,16 +137,78 @@ func parseCardigannSize(s string) int64 {
 	return int64(value * multiplier)
 }
 
+// catalogEntry is what GET /api/v1/indexer/catalog actually serves: one
+// bundled Cardigann site definition, or one of the two "Generic
+// Torznab"/"Generic Newznab" pseudo-entries below -- mirroring Prowlarr's
+// own Add Indexer dialog, whose catalog mixes real per-site definitions
+// with those two generic, manually-configured entries (see its own "in
+// addition to any indexer that uses the Newznab/Torznab standard" notice).
+// Kind tells the frontend which per-site config dialog to render: the
+// generic entries have no Cardigann definition behind them at all, so they
+// go through the existing manual baseUrl/apiPath/apiKey form instead of a
+// Cardigann catalogId.
+type catalogEntry struct {
+	cardigann.CatalogEntry
+	Kind string `json:"kind"` // "cardigann" or "generic"
+}
+
+// genericCatalogEntries are Castrarium's own manually-configured indexer
+// types, presented as catalog entries so Add Indexer is a single unified
+// flow instead of a separate "pick from catalog" vs. "fill in a Torznab
+// URL" choice -- same as Prowlarr's.
+var genericCatalogEntries = []catalogEntry{
+	{
+		CatalogEntry: cardigann.CatalogEntry{
+			ID:          "generic-torznab",
+			Name:        "Generic Torznab",
+			Description: "Any indexer that exposes a Torznab-compatible API.",
+			Protocol:    models.IndexerProtocolTorrent,
+			Categories:  []string{}, // never nil: encodes as JSON "[]", not "null", for the frontend's own [].
+		},
+		Kind: "generic",
+	},
+	{
+		CatalogEntry: cardigann.CatalogEntry{
+			ID:          "generic-newznab",
+			Name:        "Generic Newznab",
+			Description: "Any indexer that exposes a Newznab-compatible API.",
+			Protocol:    models.IndexerProtocolUsenet,
+			Categories:  []string{},
+		},
+		Kind: "generic",
+	},
+}
+
 // handleListIndexerCatalog implements GET /api/v1/indexer/catalog: the
-// bundled Cardigann site definitions (internal/cardigann/catalog/*.yml),
-// for a "choose a site" picker when adding a Cardigann-backed indexer.
+// bundled Cardigann site definitions (internal/cardigann/catalog/*.yml)
+// plus the two generic Torznab/Newznab entries above, for Prowlarr-style
+// searchable/filterable "choose a site" picker when adding an indexer.
 func (s *Server) handleListIndexerCatalog(w http.ResponseWriter, r *http.Request) {
-	entries, err := cardigann.ListCatalog()
+	cardigannEntries, err := cardigann.ListCatalog()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to list the indexer catalog.")
 		return
 	}
+	entries := make([]catalogEntry, 0, len(cardigannEntries)+len(genericCatalogEntries))
+	entries = append(entries, genericCatalogEntries...)
+	for _, e := range cardigannEntries {
+		entries = append(entries, catalogEntry{CatalogEntry: e, Kind: "cardigann"})
+	}
 	writeJSON(w, http.StatusOK, entries)
+}
+
+// categoriesFromDefinition returns the numeric Torznab category ids a
+// Cardigann definition's own category mapping declares, skipping any
+// non-numeric id (a definition is not required to use purely numeric ids,
+// though every bundled one today does).
+func categoriesFromDefinition(def *cardigann.Definition) []int {
+	out := make([]int, 0, len(def.Caps.CategoryMappings))
+	for _, m := range def.Caps.CategoryMappings {
+		if n, err := strconv.Atoi(m.ID); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // handleListIndexers implements GET /api/v1/indexer, mirroring Prowlarr's
@@ -219,13 +281,21 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 		if err != nil {
 			return db.Indexer{}, err
 		}
+		categories := b.Categories
+		if len(categories) == 0 {
+			// The catalog-picker UI (#328) no longer collects a manual
+			// categories list for Cardigann-backed indexers -- the
+			// definition's own category mapping is the only one that
+			// applies, so derive it instead of storing an empty list.
+			categories = categoriesFromDefinition(def)
+		}
 		return db.Indexer{
 			Name:           b.Name,
 			Enabled:        b.Enabled,
 			Protocol:       models.IndexerProtocolTorrent, // every Cardigann catalog entry today is a torrent tracker.
 			Implementation: models.IndexerImplementationCardigann,
 			BaseURL:        def.Links[0],
-			Categories:     b.Categories,
+			Categories:     categories,
 			Priority:       priority,
 			Tags:           b.Tags,
 			Settings:       settings,

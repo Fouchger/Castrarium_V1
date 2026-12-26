@@ -25,6 +25,59 @@ type externalMountBody struct {
 	HostPath         string `json:"hostPath"`
 	MountApp         bool   `json:"mountApp"`
 	MountQbittorrent bool   `json:"mountQbittorrent"`
+	MediaType        string `json:"mediaType"`
+}
+
+type updateExternalMountBody struct {
+	MountApp         bool   `json:"mountApp"`
+	MountQbittorrent bool   `json:"mountQbittorrent"`
+	MediaType        string `json:"mediaType"`
+}
+
+// externalMountResponse is an ExternalMount plus the Root Folder it's kept
+// in step with (#337) while it's mounted into the app container — nil/""
+// when it isn't (mountApp is false, so there's nothing at its container
+// path for the app to tag).
+type externalMountResponse struct {
+	models.ExternalMount
+	RootFolderID *int   `json:"rootFolderId,omitempty"`
+	MediaType    string `json:"mediaType,omitempty"`
+}
+
+// syncRootFolderForMount keeps the Root Folder registered at mount's
+// container path in step with its App-mount membership and chosen media
+// type: registers or retags it while mountApp is true, removes it the
+// moment mountApp turns false (the app can no longer see that path at
+// all once Docker stops mounting it in).
+func (s *Server) syncRootFolderForMount(ctx context.Context, mount models.ExternalMount, mediaType string) (*int, string, error) {
+	containerPath := mount.ContainerPath()
+	if !mount.MountApp {
+		if err := db.RemoveRootFolderByPath(ctx, s.DB, containerPath); err != nil {
+			return nil, "", err
+		}
+		return nil, "", nil
+	}
+	if mediaType == "" {
+		mediaType = "other"
+	}
+	if !models.ValidRootFolderMediaType(mediaType) {
+		return nil, "", errors.New("mediaType must be movie, tv or other")
+	}
+	existing, err := db.GetRootFolderByPath(ctx, s.DB, containerPath)
+	if errors.Is(err, db.ErrRootFolderNotFound) {
+		created, err := db.AddRootFolder(ctx, s.DB, containerPath, mediaType)
+		if err != nil {
+			return nil, "", err
+		}
+		return &created.ID, created.MediaType, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if err := db.SetRootFolderMediaType(ctx, s.DB, existing.ID, mediaType); err != nil {
+		return nil, "", err
+	}
+	return &existing.ID, mediaType, nil
 }
 
 // handleListExternalMounts implements GET /api/v1/settings/externalmounts.
@@ -80,7 +133,69 @@ func (s *Server) handleAddExternalMount(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "Mapping was saved, but applying it failed: "+err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, mount)
+
+	rootFolderID, resolvedMediaType, err := s.syncRootFolderForMount(r.Context(), mount, body.MediaType)
+	if err != nil {
+		applog.Warnf("External Folders", "tagging mapping %q: %v", mount.Name, err)
+	}
+	writeJSON(w, http.StatusCreated, externalMountResponse{
+		ExternalMount: mount,
+		RootFolderID:  rootFolderID,
+		MediaType:     resolvedMediaType,
+	})
+}
+
+// handleUpdateExternalMount implements PATCH /api/v1/settings/externalmounts/{id}:
+// changes which container(s) a mapping targets and/or its media type,
+// without the name or host path churning (see UpdateExternalMount).
+func (s *Server) handleUpdateExternalMount(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid id.")
+		return
+	}
+	var body updateExternalMountBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+	if !body.MountApp && !body.MountQbittorrent {
+		writeError(w, http.StatusBadRequest, "Select at least one of App or qBittorrent.")
+		return
+	}
+
+	before, err := db.GetExternalMount(r.Context(), s.DB, id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "That mapping doesn't exist.")
+		return
+	}
+	mount, err := db.UpdateExternalMount(r.Context(), s.DB, id, body.MountApp, body.MountQbittorrent)
+	if errors.Is(err, db.ErrExternalMountNotFound) {
+		writeError(w, http.StatusNotFound, "That mapping doesn't exist.")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to update this mapping.")
+		return
+	}
+
+	// Only recreate a container whose membership actually changed —
+	// same reasoning as applyExternalMounts' own doc comment.
+	if err := s.applyExternalMounts(r.Context(), before.MountApp != mount.MountApp, before.MountQbittorrent != mount.MountQbittorrent); err != nil {
+		applog.Warnf("External Folders", "applying mapping %q: %v", mount.Name, err)
+		writeError(w, http.StatusInternalServerError, "Mapping was saved, but applying it failed: "+err.Error())
+		return
+	}
+
+	rootFolderID, resolvedMediaType, err := s.syncRootFolderForMount(r.Context(), mount, body.MediaType)
+	if err != nil {
+		applog.Warnf("External Folders", "tagging mapping %q: %v", mount.Name, err)
+	}
+	writeJSON(w, http.StatusOK, externalMountResponse{
+		ExternalMount: mount,
+		RootFolderID:  rootFolderID,
+		MediaType:     resolvedMediaType,
+	})
 }
 
 // handleRemoveExternalMount implements DELETE /api/v1/settings/externalmounts/{id}.
@@ -98,6 +213,9 @@ func (s *Server) handleRemoveExternalMount(w http.ResponseWriter, r *http.Reques
 	if err := db.RemoveExternalMount(r.Context(), s.DB, id); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to remove this mapping.")
 		return
+	}
+	if err := db.RemoveRootFolderByPath(r.Context(), s.DB, mount.ContainerPath()); err != nil {
+		applog.Warnf("External Folders", "removing root folder for mapping %q: %v", mount.Name, err)
 	}
 
 	if err := s.applyExternalMounts(r.Context(), mount.MountApp, mount.MountQbittorrent); err != nil {

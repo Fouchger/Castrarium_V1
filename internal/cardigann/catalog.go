@@ -16,12 +16,17 @@ import (
 var catalogFS embed.FS
 
 // CatalogEntry is a lightweight summary of one bundled definition, for
-// populating a "choose a site" picker without needing each definition's
-// full search/field rules.
+// populating Prowlarr-style "choose a site" picker (search + Protocol /
+// Language / Privacy / Categories filters) without needing each
+// definition's full search/field rules.
 type CatalogEntry struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Language    string   `json:"language"`
+	Privacy     string   `json:"privacy"`    // the definition's own `type:` field, e.g. "public".
+	Protocol    string   `json:"protocol"`   // every Cardigann catalog entry today is a torrent tracker.
+	Categories  []string `json:"categories"` // distinct top-level category names, e.g. "Movies", "TV".
 }
 
 // ListCatalog returns every bundled definition's summary, sorted by name.
@@ -32,10 +37,40 @@ func ListCatalog() ([]CatalogEntry, error) {
 	}
 	out := make([]CatalogEntry, 0, len(defs))
 	for _, def := range defs {
-		out = append(out, CatalogEntry{ID: def.ID, Name: def.Name, Description: def.Description})
+		out = append(out, CatalogEntry{
+			ID:          def.ID,
+			Name:        def.Name,
+			Description: def.Description,
+			Language:    def.Language,
+			Privacy:     def.Type,
+			Protocol:    "torrent",
+			Categories:  topLevelCategories(def.Caps.CategoryMappings),
+		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// topLevelCategories reduces a definition's category mappings (e.g.
+// "Movies/HD", "TV/Anime") to their distinct top-level names ("Movies",
+// "TV"), sorted, for a compact filter/display value that doesn't need the
+// full Torznab category tree.
+func topLevelCategories(mappings []CategoryMapping) []string {
+	seen := make(map[string]bool)
+	out := []string{} // never nil: encodes as JSON "[]", not "null", for the frontend's own [].
+	for _, m := range mappings {
+		top := m.Cat
+		if i := strings.IndexByte(top, '/'); i >= 0 {
+			top = top[:i]
+		}
+		if top == "" || seen[top] {
+			continue
+		}
+		seen[top] = true
+		out = append(out, top)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // LoadByID returns the bundled definition whose own `id:` field matches id

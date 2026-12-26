@@ -5,7 +5,7 @@ import Button from '@app/components/Common/Button';
 import ImageFader from '@app/components/Common/ImageFader';
 import PageTitle from '@app/components/Common/PageTitle';
 import LanguagePicker from '@app/components/Layout/LanguagePicker';
-import SettingsExternalMounts from '@app/components/Settings/SettingsExternalMounts';
+import SettingsFolders from '@app/components/Settings/SettingsFolders';
 import SettingsGluetun from '@app/components/Settings/SettingsGluetun';
 import SettingsQbittorrent from '@app/components/Settings/SettingsQbittorrent';
 import SettingsEmbySetup from '@app/components/Setup/SettingsEmbySetup';
@@ -45,9 +45,9 @@ const messages = defineMessages('components.Setup', {
   servertype: 'Choose Server Type',
   signin: 'Sign In',
   configuremediaserver: 'Configure Media Server',
-  configureexternalfolders: 'External Folders',
+  configureexternalfolders: 'Folders',
   externalfoldersnote:
-    'Optional: map any host folders you want Castrarium and/or qBittorrent to use \u2014 for example separate drives for movies, TV or downloads. Skip this if your library will live on the drive you already picked during install, or you want to set this up later from Settings. Mapping a folder here does not say what it\u2019s for \u2014 once it\u2019s mounted, tag it as Movies or TV Series under Settings > Root Folders so Library Import and auto-approval use the right one. There is no music library yet, so a folder mapped for music has nothing in Castrarium to use it.',
+    'Optional: map any host folders you want Castrarium and/or qBittorrent to use \u2014 for example separate drives for movies, TV or downloads \u2014 and say what each one holds. Skip this if your library will live on the drive you already picked during install, or you want to set this up later from Settings. There is no music library yet, so a folder mapped for music has nothing in Castrarium to use it.',
   configuregluetun: 'Configure VPN',
   configureqbittorrent: 'Configure qBittorrent',
   gluetunnote:
@@ -280,7 +280,7 @@ const Setup = () => {
                   {intl.formatMessage(messages.externalfoldersnote)}
                 </p>
               </div>
-              <SettingsExternalMounts />
+              <SettingsFolders />
               <div className="flex justify-end space-x-2">
                 <Button buttonType="default" onClick={() => setCurrentStep(5)}>
                   {intl.formatMessage(messages.skip)}

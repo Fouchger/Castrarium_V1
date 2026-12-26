@@ -1,0 +1,54 @@
+# Authored directly against share.dmhy.org's own public search page
+# structure (not ported from Jackett/Prowlarr; Jackett's own dmhy.yml
+# isn't used as a source here) -- same reasoning as nyaa.yml and the
+# rest of this catalog: verified live against the real site December
+# 2026. DMHY ("Dongman Huaji") is a long-running public anime tracker
+# whose search results carry a direct, already-absolute magnet link in
+# every row, so a single plain-HTTP fetch is enough.
+id: dmhy
+name: DMHY
+description: "DMHY is a Public torrent site for anime, manga and other East Asian media"
+language: zh-CN
+type: public
+links:
+  - https://share.dmhy.org/
+
+caps:
+  categorymappings:
+    - { id: "0", cat: TV/Anime, desc: "Anime", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "topics/list?keyword={{ .Keywords }}"
+  # Scoped by "contains a magnet download link" rather than a table/row
+  # class, which naturally skips the header row -- same trick as
+  # rutor.yml and torrentkitty.yml.
+  rows:
+    selector: 'tr:has(a.download-arrow)'
+  fields:
+    title:
+      selector: "td.title a"
+    details:
+      selector: "td.title a"
+      attribute: href
+    download:
+      selector: "a.download-arrow"
+      attribute: href
+    # The date cell duplicates its own text in a hidden span right after
+    # the visible one ("2026/12/23 22:00<span style=display:none>2026/12/23
+    # 22:00</span>"), which a plain selector would concatenate -- pull out
+    # just the leading date/time instead of the whole cell's text.
+    date:
+      selector: "td:nth-child(1)"
+      filters:
+        - name: regexp
+          args: '^(\d{4}/\d{2}/\d{2} \d{2}:\d{2})'
+      optional: true
+    size:
+      selector: "td:nth-child(5)"
+    seeders:
+      selector: ".bts_1"
+    leechers:
+      selector: ".btl_1"
