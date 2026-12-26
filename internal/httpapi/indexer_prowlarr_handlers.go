@@ -36,6 +36,11 @@ type indexerView struct {
 	SearchModes  map[string][]string `json:"searchModes"`
 	CategoryTree []indexers.Category `json:"categoryTree"`
 	Status       *db.IndexerFailure  `json:"status"`
+	// SettingFields is the definition's credential/option fields (#383),
+	// e.g. a private tracker's username/password -- the Edit Indexer modal
+	// needs this to know which fields to show for an already-saved indexer,
+	// where (unlike Add Indexer) no CatalogEntry is in hand.
+	SettingFields []cardigann.SettingField `json:"settingFields,omitempty"`
 }
 
 func viewOfIndexer(ix db.Indexer, failures map[int]db.IndexerFailure) indexerView {
@@ -47,6 +52,7 @@ func viewOfIndexer(ix db.Indexer, failures map[int]db.IndexerFailure) indexerVie
 			v.Encoding = "UTF-8"
 			v.SiteURL = def.Links[0]
 			v.SearchModes = def.Caps.Modes
+			v.SettingFields = def.Settings
 			// Derived, so rows saved with the site's own ids display right.
 			categories = definitionCategoryIDs(def)
 		}

@@ -25,7 +25,11 @@ export interface Indexer {
   priority: number;
   tags: string[];
   createdAt: string;
-  settings?: { catalogId?: string; useCfsolver?: boolean };
+  settings?: {
+    catalogId?: string;
+    useCfsolver?: boolean;
+    config?: Record<string, string>;
+  };
   description: string;
   language: string;
   privacy: string;
@@ -33,11 +37,25 @@ export interface Indexer {
   encoding: string;
   searchModes: Record<string, string[]>;
   categoryTree: Category[];
+  // The catalog definition's credential/option fields (#383), e.g. a
+  // private tracker's username/password -- present when editing an
+  // already-saved indexer (see CatalogEntry.settings for Add Indexer).
+  settingFields?: SettingField[];
   status: {
     initialFailure: string;
     mostRecentFailure: string;
     message: string;
   } | null;
+}
+
+// SettingField is one credential/option the catalog definition's `login:`
+// (or search behavior) needs, e.g. a private tracker's username/password
+// (#383). type is 'text' or 'password', matching the <input> to render.
+export interface SettingField {
+  name: string;
+  type: string;
+  label: string;
+  required?: boolean;
 }
 
 export interface CatalogEntry {
@@ -49,6 +67,7 @@ export interface CatalogEntry {
   protocol: Protocol;
   categories: string[];
   kind: 'cardigann' | 'generic';
+  settings?: SettingField[];
 }
 
 export interface HistoryEntry {
@@ -85,6 +104,7 @@ export const indexerBody = (ix: Indexer) => ({
   apiKey: ix.apiKey ?? '',
   catalogId: ix.settings?.catalogId ?? '',
   useCfsolver: ix.settings?.useCfsolver ?? false,
+  config: ix.settings?.config ?? {},
   categories: ix.categories,
   priority: ix.priority,
   tags: ix.tags,

@@ -357,11 +357,17 @@ export const EditIndexerModal = ({
           apiKey: '',
           catalogId: implementation === 'cardigann' ? (entry?.id ?? '') : '',
           useCfsolver: false,
+          config: {} as Record<string, string>,
           categories: [] as number[],
           priority: 25,
           tags: '',
         }
   );
+  // The definition's credential/option fields (#383), e.g. a private
+  // tracker's username/password: from the picked catalog entry when adding,
+  // or the indexer's own settingFields (its definition, looked up
+  // server-side) when editing one already saved.
+  const settingFields = entry?.settings ?? indexer?.settingFields ?? [];
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState<'test' | 'save' | null>(null);
   const [tested, setTested] = useState<boolean | null>(null);
@@ -589,6 +595,33 @@ export const EditIndexerModal = ({
             intl.formatMessage(messages.useCfsolver),
             intl.formatMessage(messages.useCfsolverHelp)
           )}
+          {settingFields.map((field) => (
+            <FormRow key={field.name} label={field.label} htmlFor={field.name}>
+              {field.type === 'password' ? (
+                <SensitiveInput
+                  id={field.name}
+                  type="text"
+                  value={values.config[field.name] ?? ''}
+                  onChange={(e) =>
+                    set({
+                      config: { ...values.config, [field.name]: e.target.value },
+                    })
+                  }
+                />
+              ) : (
+                <input
+                  id={field.name}
+                  type="text"
+                  value={values.config[field.name] ?? ''}
+                  onChange={(e) =>
+                    set({
+                      config: { ...values.config, [field.name]: e.target.value },
+                    })
+                  }
+                />
+              )}
+            </FormRow>
+          ))}
         </>
       )}
       {text(

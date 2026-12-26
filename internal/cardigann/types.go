@@ -3,9 +3,13 @@
 // can search a real torrent/usenet indexer by loading a definition file
 // instead of hand-writing a scraper for each site.
 //
-// v1 scope is deliberately narrow: public trackers only (no login/session
-// flow), HTML responses only (no JSON/XML), and a subset of Jackett's
-// filter pipeline. See issue #193 for the phased plan.
+// v1 scope was public trackers only (no login/session flow), HTML
+// responses only (no JSON/XML), and a subset of Jackett's filter pipeline.
+// #383 added a login block (form POST + cookie session, for a private
+// tracker's username/password) and a JSON response mode, both still
+// narrower than Jackett's own: no XML/Torznab response type, no 2FA/CAPTCHA
+// handling, and a JSON field selector is a flat/dot-path key lookup rather
+// than a full JSONPath. See issue #193 for the original phased plan.
 package cardigann
 
 import "fmt"
@@ -19,7 +23,55 @@ type Definition struct {
 	Type        string      `yaml:"type"`
 	Links       []string    `yaml:"links"`
 	Caps        Caps        `yaml:"caps"`
-	Search      SearchBlock `yaml:"search"`
+	Login       *LoginBlock `yaml:"login,omitempty"`
+	// Settings lists this definition's user-configurable values, referenced
+	// as .Config.<name> in Login/search templates -- a private tracker's
+	// username/password above all. Only what handleCreateIndexer's
+	// validation needs is tracked (#383); Required is our own addition,
+	// since (unlike Field's `optional: true`) Jackett/Prowlarr's own
+	// `settings` schema has no equivalent flag for us to port.
+	Settings []SettingField `yaml:"settings,omitempty"`
+	Search   SearchBlock    `yaml:"search"`
+}
+
+// SettingField is one entry in a definition's `settings:` block.
+type SettingField struct {
+	Name     string `yaml:"name" json:"name"`
+	Type     string `yaml:"type" json:"type"`
+	Label    string `yaml:"label" json:"label"`
+	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
+}
+
+// LoginBlock describes a private tracker's sign-in flow: a form POST whose
+// inputs are rendered from the user's stored credentials (.Config.<name>),
+// followed by a check that the resulting session is actually authenticated.
+// Only `method: form` is supported -- Jackett's `cookie` and `post` login
+// methods, and any 2FA/CAPTCHA step, are out of scope for now (see #383).
+type LoginBlock struct {
+	Path   string            `yaml:"path"`
+	Method string            `yaml:"method"`
+	Form   string            `yaml:"form"`
+	Inputs map[string]string `yaml:"inputs"`
+	Error  []LoginError      `yaml:"error,omitempty"`
+	Test   *LoginTest        `yaml:"test,omitempty"`
+}
+
+// LoginError is one check run against the login response: if Selector
+// matches, the login failed. Message is the error surfaced to the user; if
+// empty, the matched element's own text is used instead.
+type LoginError struct {
+	Selector string `yaml:"selector"`
+	Message  struct {
+		Text string `yaml:"text"`
+	} `yaml:"message,omitempty"`
+}
+
+// LoginTest confirms a session is actually signed in by fetching Path and
+// checking Selector matches -- used after login, and would be used to
+// validate a reused session once this package caches one (see #383).
+type LoginTest struct {
+	Path     string `yaml:"path"`
+	Selector string `yaml:"selector"`
 }
 
 // Caps describes what the indexer supports: its category mappings and
@@ -51,8 +103,17 @@ type SearchBlock struct {
 // first path; Cardigann's own per-path `categories` selection (choosing
 // a path by requested category) is a later phase.
 type SearchPath struct {
-	Path       string   `yaml:"path"`
-	Categories []string `yaml:"categories,omitempty"`
+	Path       string        `yaml:"path"`
+	Categories []string      `yaml:"categories,omitempty"`
+	Response   *ResponseBlock `yaml:"response,omitempty"`
+}
+
+// ResponseBlock names the response body's format. An empty/missing block
+// means "html" (goquery/CSS selectors), matching every definition before
+// #383. "json" switches row/field selectors to the dot-path JSON key
+// lookup ParseJSONResults implements -- see that function's doc comment.
+type ResponseBlock struct {
+	Type string `yaml:"type"`
 }
 
 // RowsBlock selects the repeated element each result comes from (e.g. one
