@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -58,7 +60,7 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 		if err != nil {
 			return nil, err
 		}
-		return releasesFromCardigann(results), nil
+		return releasesFromCardigann(def, results), nil
 	default:
 		return indexers.Search(ctx, indexers.Target{
 			BaseURL:    ix.BaseURL,
@@ -92,21 +94,83 @@ func testIndexer(ctx context.Context, ix db.Indexer) (err error) {
 
 // releasesFromCardigann normalizes cardigann.Result (free-text size/date,
 // as scraped straight from each site's own HTML) to indexers.Release's
-// typed shape. Size parsing supports the common KB/MB/GB/TB suffixes;
-// anything else — and every site's own relative/free-text date format —
-// is deliberately left as a zero value rather than guessed at: a generic
-// date parser is tracked as part of issue #193's broader filter-pipeline
-// work, not duplicated ad hoc here.
-func releasesFromCardigann(results []cardigann.Result) []indexers.Release {
+// typed shape. A site's links are usually relative to the site itself, so
+// they are resolved against the definition's base link -- left relative,
+// a browser would resolve them against Castrarium and 404.
+func releasesFromCardigann(def *cardigann.Definition, results []cardigann.Result) []indexers.Release {
+	categories := definitionCategoryIDs(def)
+	// One category list per definition can't say which category a given row
+	// is in, so only claim one when there is just one.
+	if len(categories) != 1 {
+		categories = nil
+	}
 	out := make([]indexers.Release, len(results))
 	for i, r := range results {
+		details := siteLink(def, r.Details)
+		download := siteLink(def, r.Download)
+		if download == "" {
+			download = details
+		}
+		seeders, leechers := r.Seeders, r.Leechers
 		out[i] = indexers.Release{
 			Title:       r.Title,
-			DownloadURL: r.Download,
+			DownloadURL: download,
 			Size:        parseCardigannSize(r.Size),
+			PublishDate: parseCardigannDate(r.Date),
+			GUID:        details,
+			Categories:  categories,
+		}
+		if _, ok := def.Search.Fields["seeders"]; ok {
+			out[i].Seeders = &seeders
+		}
+		if _, ok := def.Search.Fields["leechers"]; ok {
+			out[i].Leechers = &leechers
+		}
+		if strings.HasPrefix(details, "http") {
+			out[i].InfoURL = details
+		}
+		if strings.HasPrefix(download, "magnet:") {
+			out[i].MagnetURL = download
 		}
 	}
 	return out
+}
+
+// siteLink resolves a scraped href against the site, dropping anything that
+// isn't a web or magnet link (scraped pages are untrusted).
+func siteLink(def *cardigann.Definition, href string) string {
+	href = strings.TrimSpace(href)
+	if href == "" || len(def.Links) == 0 {
+		return ""
+	}
+	if strings.HasPrefix(href, "magnet:") {
+		return href
+	}
+	base, err := url.Parse(def.Links[0])
+	if err != nil {
+		return ""
+	}
+	ref, err := url.Parse(href)
+	if err != nil {
+		return ""
+	}
+	abs := base.ResolveReference(ref)
+	if abs.Scheme != "http" && abs.Scheme != "https" {
+		return ""
+	}
+	return abs.String()
+}
+
+// parseCardigannDate reads the absolute date formats the bundled sites print;
+// relative or localized ones are left unknown rather than guessed at.
+func parseCardigannDate(s string) time.Time {
+	s = strings.TrimSpace(s)
+	for _, layout := range []string{"2006/01/02 15:04", "2006-01-02 15:04", "2006-01-02", time.RFC1123Z, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
 }
 
 func parseCardigannSize(s string) int64 {
@@ -197,17 +261,19 @@ func (s *Server) handleListIndexerCatalog(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, entries)
 }
 
-// categoriesFromDefinition returns the numeric Torznab category ids a
-// Cardigann definition's own category mapping declares, skipping any
-// non-numeric id (a definition is not required to use purely numeric ids,
-// though every bundled one today does).
-func categoriesFromDefinition(def *cardigann.Definition) []int {
-	out := make([]int, 0, len(def.Caps.CategoryMappings))
+// definitionCategoryIDs returns the standard Newznab/Torznab ids for the
+// category names a definition maps to (its own numeric ids are the site's,
+// which mean nothing outside that site).
+func definitionCategoryIDs(def *cardigann.Definition) []int {
+	seen := map[int]bool{}
+	out := []int{}
 	for _, m := range def.Caps.CategoryMappings {
-		if n, err := strconv.Atoi(m.ID); err == nil {
-			out = append(out, n)
+		if id := indexers.CategoryID(m.Cat); id != 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
 		}
 	}
+	sort.Ints(out)
 	return out
 }
 
@@ -219,29 +285,50 @@ func (s *Server) handleListIndexers(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve indexers.")
 		return
 	}
-	if list == nil {
-		list = []db.Indexer{}
+	failures, err := db.IndexerFailures(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve indexers.")
+		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	views := make([]indexerView, len(list))
+	for i, ix := range list {
+		views[i] = viewOfIndexer(ix, failures)
+	}
+	writeJSON(w, http.StatusOK, views)
 }
 
 // handleGetIndexer implements GET /api/v1/indexer/{id}.
 func (s *Server) handleGetIndexer(w http.ResponseWriter, r *http.Request) {
+	ix, ok := s.indexerFromPath(w, r)
+	if !ok {
+		return
+	}
+	failures, err := db.IndexerFailures(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve indexer.")
+		return
+	}
+	writeJSON(w, http.StatusOK, viewOfIndexer(ix, failures))
+}
+
+// indexerFromPath loads the {id} indexer, writing the error response itself
+// when it can't.
+func (s *Server) indexerFromPath(w http.ResponseWriter, r *http.Request) (db.Indexer, bool) {
 	id, err := strconv.Atoi(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid indexer id.")
-		return
+		return db.Indexer{}, false
 	}
 	ix, err := db.GetIndexer(r.Context(), s.DB, id)
 	if err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "Indexer not found.")
-			return
+			return db.Indexer{}, false
 		}
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve indexer.")
-		return
+		return db.Indexer{}, false
 	}
-	writeJSON(w, http.StatusOK, ix)
+	return ix, true
 }
 
 type indexerBody struct {
@@ -287,7 +374,7 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 			// categories list for Cardigann-backed indexers -- the
 			// definition's own category mapping is the only one that
 			// applies, so derive it instead of storing an empty list.
-			categories = categoriesFromDefinition(def)
+			categories = definitionCategoryIDs(def)
 		}
 		return db.Indexer{
 			Name:           b.Name,
@@ -421,60 +508,48 @@ func (s *Server) handleDeleteIndexer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleTestIndexer implements POST /api/v1/indexer/{id}/test, mirroring
-// Prowlarr's per-indexer "Test" button: exercises the indexer's own
-// backend (Torznab's `caps` endpoint, or a real Cardigann search — see
-// testIndexer) and records the attempt to history either way.
-func (s *Server) handleTestIndexer(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid indexer id.")
-		return
-	}
-	ix, err := db.GetIndexer(r.Context(), s.DB, id)
-	if err != nil {
-		if errors.Is(err, db.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "Indexer not found.")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "Unable to retrieve indexer.")
-		return
-	}
-
+// runIndexerTest tests a saved indexer and records the attempt to history.
+func (s *Server) runIndexerTest(ctx context.Context, ix db.Indexer) error {
 	start := time.Now()
-	testErr := testIndexer(r.Context(), ix)
-	elapsed := int(time.Since(start).Milliseconds())
-
+	testErr := testIndexer(ctx, ix)
 	entry := db.IndexerHistoryEntry{
 		IndexerID: ix.ID,
-		EventType: models.IndexerHistoryEventTest,
+		EventType: models.IndexerHistoryEventQuery,
+		Source:    models.IndexerSourceTest,
 		Success:   testErr == nil,
-		ElapsedMs: elapsed,
+		ElapsedMs: int(time.Since(start).Milliseconds()),
 	}
 	if testErr != nil {
 		entry.ErrorMessage = testErr.Error()
 	}
-	_ = db.RecordIndexerHistory(r.Context(), s.DB, entry)
+	_ = db.RecordIndexerHistory(ctx, s.DB, entry)
+	return testErr
+}
 
-	if testErr != nil {
-		writeError(w, http.StatusBadGateway, testErr.Error())
+// handleTestIndexer implements POST /api/v1/indexer/{id}/test, mirroring
+// Prowlarr's per-indexer "Test" button.
+func (s *Server) handleTestIndexer(w http.ResponseWriter, r *http.Request) {
+	ix, ok := s.indexerFromPath(w, r)
+	if !ok {
+		return
+	}
+	if err := s.runIndexerTest(r.Context(), ix); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusOK)
 }
 
 // handleSearchIndexers implements GET /api/v1/indexer/search, mirroring
-// Prowlarr's Search page: queries every enabled indexer and merges results.
+// Prowlarr's Search page: queries every enabled indexer (or just those in
+// indexerIds) and returns each one's results.
 func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	query := q.Get("query")
-	var categories []int
-	if catParam := q.Get("categories"); catParam != "" {
-		for _, c := range strings.Split(catParam, ",") {
-			if n, err := strconv.Atoi(strings.TrimSpace(c)); err == nil {
-				categories = append(categories, n)
-			}
-		}
+	categories := parseIDList(q.Get("categories"))
+	wanted := map[int]bool{}
+	for _, id := range parseIDList(q.Get("indexerIds")) {
+		wanted[id] = true
 	}
 
 	list, err := db.ListIndexers(r.Context(), s.DB)
@@ -484,44 +559,62 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type searchResult struct {
-		IndexerID   int                 `json:"indexerId"`
-		IndexerName string              `json:"indexerName"`
-		Releases    []indexers.Release  `json:"releases"`
-		Error       string              `json:"error,omitempty"`
+		IndexerID   int                `json:"indexerId"`
+		IndexerName string             `json:"indexerName"`
+		Protocol    string             `json:"protocol"`
+		Releases    []indexers.Release `json:"releases"`
+		Error       string             `json:"error,omitempty"`
 	}
 	results := make([]searchResult, 0, len(list))
 
 	for _, ix := range list {
-		if !ix.Enabled {
+		if !ix.Enabled || (len(wanted) > 0 && !wanted[ix.ID]) {
 			continue
 		}
-		start := time.Now()
-		releases, err := SearchIndexer(r.Context(), ix, query, categories)
-		elapsed := int(time.Since(start).Milliseconds())
-
-		entry := db.IndexerHistoryEntry{
-			IndexerID:  ix.ID,
-			EventType:  models.IndexerHistoryEventSearch,
-			Query:      query,
-			Categories: categories,
-			Success:    err == nil,
-			ElapsedMs:  elapsed,
-		}
+		releases, err := s.queryIndexer(r.Context(), ix, query, categories, db.IndexerHistoryEntry{Source: models.IndexerSourceSearch})
 		// Always set Releases to a non-nil slice so the JSON field is never
 		// "null": the frontend's per-indexer result panels index into it
 		// directly without a null guard (#292).
-		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name, Releases: []indexers.Release{}}
+		res := searchResult{IndexerID: ix.ID, IndexerName: ix.Name, Protocol: ix.Protocol, Releases: []indexers.Release{}}
 		if err != nil {
-			entry.ErrorMessage = err.Error()
 			res.Error = err.Error()
-		} else {
+		} else if releases != nil {
 			res.Releases = releases
 		}
-		_ = db.RecordIndexerHistory(r.Context(), s.DB, entry)
 		results = append(results, res)
 	}
 
 	writeJSON(w, http.StatusOK, results)
+}
+
+// queryIndexer searches one indexer and records the query to history; entry
+// carries who asked (source, host, user agent).
+func (s *Server) queryIndexer(ctx context.Context, ix db.Indexer, query string, categories []int, entry db.IndexerHistoryEntry) ([]indexers.Release, error) {
+	start := time.Now()
+	releases, err := SearchIndexer(ctx, ix, query, categories)
+	entry.IndexerID = ix.ID
+	entry.EventType = models.IndexerHistoryEventQuery
+	entry.Query = query
+	entry.Categories = categories
+	entry.Success = err == nil
+	entry.ElapsedMs = int(time.Since(start).Milliseconds())
+	entry.Results = len(releases)
+	if err != nil {
+		entry.ErrorMessage = err.Error()
+	}
+	_ = db.RecordIndexerHistory(ctx, s.DB, entry)
+	return releases, err
+}
+
+// parseIDList reads a comma-separated list of numbers, skipping anything else.
+func parseIDList(s string) []int {
+	var out []int
+	for _, part := range strings.Split(s, ",") {
+		if n, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // handleListIndexerHistory implements GET /api/v1/indexer/history, mirroring
@@ -533,8 +626,13 @@ func (s *Server) handleListIndexerHistory(w http.ResponseWriter, r *http.Request
 		take = 50
 	}
 	skip, _ := strconv.Atoi(q.Get("skip"))
+	filter := db.IndexerHistoryFilter{EventType: q.Get("eventType"), Ascending: q.Get("sortDirection") == "ascending"}
+	filter.IndexerID, _ = strconv.Atoi(q.Get("indexerId"))
+	if v, err := strconv.ParseBool(q.Get("success")); err == nil {
+		filter.Success = &v
+	}
 
-	entries, total, err := db.ListIndexerHistory(r.Context(), s.DB, skip, take)
+	entries, total, err := db.ListIndexerHistory(r.Context(), s.DB, filter, skip, take)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve indexer history.")
 		return

@@ -299,16 +299,31 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 
 		r.Route("/indexer", func(r chi.Router) {
-			r.Use(auth.RequirePermission(models.PermissionAdmin))
-			r.Get("/", s.handleListIndexers)
-			r.Post("/", s.handleCreateIndexer)
-			r.Get("/search", s.handleSearchIndexers)
-			r.Get("/history", s.handleListIndexerHistory)
-			r.Get("/catalog", s.handleListIndexerCatalog)
-			r.Get("/{id}", s.handleGetIndexer)
-			r.Put("/{id}", s.handleUpdateIndexer)
-			r.Delete("/{id}", s.handleDeleteIndexer)
-			r.Post("/{id}/test", s.handleTestIndexer)
+			// The per-indexer Torznab/Newznab feed: what other apps and RSS
+			// readers call, so it takes ?apikey= instead of a session.
+			r.Get("/{id}/newznab", s.handleIndexerFeed)
+			r.Get("/{id}/newznab/api", s.handleIndexerFeed)
+
+			r.Group(func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleListIndexers)
+				r.Post("/", s.handleCreateIndexer)
+				r.Get("/search", s.handleSearchIndexers)
+				r.Post("/search/grab", s.handleGrabIndexerRelease)
+				r.Get("/history", s.handleListIndexerHistory)
+				r.Delete("/history", s.handleClearIndexerHistory)
+				r.Get("/stats", s.handleIndexerStats)
+				r.Get("/catalog", s.handleListIndexerCatalog)
+				r.Get("/categories", s.handleListIndexerCategories)
+				r.Post("/test", s.handleTestIndexerSettings)
+				r.Post("/testall", s.handleTestAllIndexers)
+				r.Put("/editor", s.handleBulkEditIndexers)
+				r.Delete("/editor", s.handleBulkDeleteIndexers)
+				r.Get("/{id}", s.handleGetIndexer)
+				r.Put("/{id}", s.handleUpdateIndexer)
+				r.Delete("/{id}", s.handleDeleteIndexer)
+				r.Post("/{id}/test", s.handleTestIndexer)
+			})
 		})
 	})
 

@@ -16,19 +16,17 @@ Direct GPL-3.0 -> GPL-3.0, no compatibility concerns.
 
 ## Upstream reference
 
-None yet — nothing has been ported. Castrarium's existing indexer feature
-(`internal/indexers/torznab.go`, Settings > Indexers) is an original Torznab client built for
-this project, not a port of Prowlarr's own source, even though it serves a similar purpose. On
-the first real port, record the upstream commit and release here (see the ledger README).
+Ported from the `develop` branch at commit `3b8f0d5dffdf150ea70ae07db0c80c9fc3bce792` (latest release then: v3.2.1.5871),
+read on 2026-12-27.
 
 ## What's been ported
 
-Nothing yet. When code is ported or closely translated from this project:
-
-1. Add a header comment in the affected file naming this project, the specific upstream file(s)
-   it's based on, and this license.
-2. Record the file(s) ported and the date in a table below.
+Behaviour and layout translated to this project's React/Tailwind and Go; no file is copied verbatim.
+Ported files carry a header comment naming this project and license. `internal/indexers/torznab.go`
+predates the port and remains original.
 
 | Date | Castrarium file(s) | Upstream source | Notes |
 |---|---|---|---|
-| — | — | — | — |
+| 2026-12-27 | `web/src/components/Indexers/{index,IndexerModals,ui,shared}.ts(x)` | `frontend/src/Indexer/{Index,Add,Edit,Info,Delete}` | #346 |
+| 2026-12-27 | `web/src/components/Indexers/{Search,History,Stats}.tsx` | `frontend/src/{Search,History,Indexer/Stats}` | #346 |
+| 2026-12-27 | `internal/indexers/{categories,feed}.go`, `internal/httpapi/indexer_prowlarr_handlers.go` | `NewznabStandardCategory`, the per-indexer `/{id}/api` endpoint | #346 |
