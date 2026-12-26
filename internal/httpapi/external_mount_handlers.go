@@ -61,7 +61,7 @@ func (s *Server) syncRootFolderForMount(ctx context.Context, mount models.Extern
 		mediaType = "other"
 	}
 	if !models.ValidRootFolderMediaType(mediaType) {
-		return nil, "", errors.New("mediaType must be movie, tv or other")
+		return nil, "", errors.New("mediaType must be movie, tv, other or download")
 	}
 	existing, err := db.GetRootFolderByPath(ctx, s.DB, containerPath)
 	if errors.Is(err, db.ErrRootFolderNotFound) {

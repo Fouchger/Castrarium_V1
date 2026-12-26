@@ -42,7 +42,7 @@ func defaultRootFolder(ctx context.Context, pool *pgxpool.Pool, mediaType string
 		if f.MediaType == want {
 			tagged = append(tagged, f.Path)
 		}
-		if f.MediaType != unwanted {
+		if f.MediaType != unwanted && f.MediaType != "download" {
 			candidates = append(candidates, f.Path)
 		}
 	}
@@ -50,8 +50,8 @@ func defaultRootFolder(ctx context.Context, pool *pgxpool.Pool, mediaType string
 		return pickRootFolder(tagged, same, other, hints), nil
 	}
 	if len(candidates) == 0 {
-		// Every folder is explicitly tagged for the other type; fall back
-		// to the full list rather than erroring.
+		// Every folder is explicitly tagged for the other type, or for
+		// download; fall back to the full list rather than erroring.
 		for _, f := range folders {
 			candidates = append(candidates, f.Path)
 		}
