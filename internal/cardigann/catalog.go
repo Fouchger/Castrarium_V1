@@ -20,13 +20,14 @@ var catalogFS embed.FS
 // Language / Privacy / Categories filters) without needing each
 // definition's full search/field rules.
 type CatalogEntry struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Language    string   `json:"language"`
-	Privacy     string   `json:"privacy"`    // the definition's own `type:` field, e.g. "public".
-	Protocol    string   `json:"protocol"`   // every Cardigann catalog entry today is a torrent tracker.
-	Categories  []string `json:"categories"` // distinct top-level category names, e.g. "Movies", "TV".
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Language    string         `json:"language"`
+	Privacy     string         `json:"privacy"`    // the definition's own `type:` field, e.g. "public".
+	Protocol    string         `json:"protocol"`   // every Cardigann catalog entry today is a torrent tracker.
+	Categories  []string       `json:"categories"` // distinct top-level category names, e.g. "Movies", "TV".
+	Settings    []SettingField `json:"settings,omitempty"` // credentials/options the Add Indexer UI must collect (#383), e.g. a private tracker's username/password.
 }
 
 // ListCatalog returns every bundled definition's summary, sorted by name.
@@ -45,6 +46,7 @@ func ListCatalog() ([]CatalogEntry, error) {
 			Privacy:     def.Type,
 			Protocol:    "torrent",
 			Categories:  topLevelCategories(def.Caps.CategoryMappings),
+			Settings:    def.Settings,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

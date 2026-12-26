@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -21,9 +22,14 @@ import (
 
 // cardigannSettings is what a Cardigann-backed Indexer row stores in its
 // opaque `settings` JSONB column (see db.Indexer's own doc comment).
+// Config holds a private tracker's stored credentials/options (#383),
+// keyed by each of the definition's `settings` entry names -- typically
+// "username"/"password" -- and is unused for a public (login-less)
+// definition.
 type cardigannSettings struct {
-	CatalogID   string `json:"catalogId"`
-	UseCfsolver bool   `json:"useCfsolver"`
+	CatalogID   string            `json:"catalogId"`
+	UseCfsolver bool              `json:"useCfsolver"`
+	Config      map[string]string `json:"config,omitempty"`
 }
 
 func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
@@ -52,9 +58,12 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 			return nil, err
 		}
 		var results []cardigann.Result
-		if settings.UseCfsolver {
+		switch {
+		case def.Login != nil:
+			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query}, settings.Config, nil)
+		case settings.UseCfsolver:
 			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query})
-		} else {
+		default:
 			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query}, nil)
 		}
 		if err != nil {
@@ -165,7 +174,7 @@ func siteLink(def *cardigann.Definition, href string) string {
 // relative or localized ones are left unknown rather than guessed at.
 func parseCardigannDate(s string) time.Time {
 	s = strings.TrimSpace(s)
-	for _, layout := range []string{"2006/01/02 15:04", "2006-01-02 15:04", "2006-01-02", time.RFC1123Z, time.RFC3339} {
+	for _, layout := range []string{"2006/01/02 15:04", "2006-01-02 15:04:05", "2006-01-02 15:04", "2006-01-02", time.RFC1123Z, time.RFC3339} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t
 		}
@@ -175,6 +184,11 @@ func parseCardigannDate(s string) time.Time {
 
 func parseCardigannSize(s string) int64 {
 	s = strings.TrimSpace(s)
+	// A JSON-response definition's size field (TorrentLeech, #383) is
+	// already a plain byte count rather than a formatted "9.11 GB" string.
+	if bytes, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return bytes
+	}
 	fields := strings.Fields(s)
 	if len(fields) != 2 {
 		return 0
@@ -339,11 +353,12 @@ type indexerBody struct {
 	BaseURL        string   `json:"baseUrl"`
 	APIPath        string   `json:"apiPath"`
 	APIKey         string   `json:"apiKey"`
-	CatalogID      string   `json:"catalogId"`
-	UseCfsolver    bool     `json:"useCfsolver"`
-	Categories     []int    `json:"categories"`
-	Priority       int      `json:"priority"`
-	Tags           []string `json:"tags"`
+	CatalogID      string            `json:"catalogId"`
+	UseCfsolver    bool              `json:"useCfsolver"`
+	Config         map[string]string `json:"config,omitempty"`
+	Categories     []int             `json:"categories"`
+	Priority       int               `json:"priority"`
+	Tags           []string          `json:"tags"`
 }
 
 func (b indexerBody) implementation() string {
@@ -364,7 +379,7 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 		if err != nil {
 			return db.Indexer{}, err
 		}
-		settings, err := json.Marshal(cardigannSettings{CatalogID: b.CatalogID, UseCfsolver: b.UseCfsolver})
+		settings, err := json.Marshal(cardigannSettings{CatalogID: b.CatalogID, UseCfsolver: b.UseCfsolver, Config: b.Config})
 		if err != nil {
 			return db.Indexer{}, err
 		}
@@ -416,8 +431,14 @@ func (b indexerBody) validate() string {
 		if strings.TrimSpace(b.CatalogID) == "" {
 			return "A catalog indexer is required."
 		}
-		if _, err := cardigann.LoadByID(b.CatalogID); err != nil {
+		def, err := cardigann.LoadByID(b.CatalogID)
+		if err != nil {
 			return "Unknown catalog indexer."
+		}
+		for _, setting := range def.Settings {
+			if setting.Required && strings.TrimSpace(b.Config[setting.Name]) == "" {
+				return fmt.Sprintf("%s is required for %s.", setting.Label, def.Name)
+			}
 		}
 	case models.IndexerImplementationTorznab:
 		if b.Protocol != models.IndexerProtocolTorrent && b.Protocol != models.IndexerProtocolUsenet {
