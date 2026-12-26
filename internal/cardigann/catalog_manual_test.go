@@ -8,6 +8,8 @@
 //	go test -tags manual -run TestManualCatalogRutor -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogKnaben -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogTorrentKitty -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogMikan -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogDMHY -v ./internal/cardigann/...
 //	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
 //	  -run TestManualCatalog1337x -v ./internal/cardigann/...
 //
@@ -148,6 +150,18 @@ func TestManualCatalogKnaben(t *testing.T) {
 // doesn't require those to be non-zero, so this still passes.
 func TestManualCatalogTorrentKitty(t *testing.T) {
 	checkLiveMagnetCatalog(t, "catalog/torrentkitty.yml", "ubuntu")
+}
+
+// Mikan has no Cloudflare challenge and puts a direct magnet link (via a
+// data-magnet attribute) in every result, same shape as Nyaa's.
+func TestManualCatalogMikan(t *testing.T) {
+	checkLiveMagnetCatalog(t, "catalog/mikan.yml", "naruto")
+}
+
+// DMHY has no Cloudflare challenge and puts a direct magnet link in
+// every result, same shape as Nyaa's.
+func TestManualCatalogDMHY(t *testing.T) {
+	checkLiveMagnetCatalog(t, "catalog/dmhy.yml", "naruto")
 }
 
 // 1337x sits behind a Cloudflare "managed challenge" -- a non-interactive
