@@ -122,7 +122,7 @@ const Setup = () => {
       <div className="absolute right-4 top-4 z-50">
         <LanguagePicker />
       </div>
-      <div className="relative z-40 px-4 sm:mx-auto sm:w-full sm:max-w-4xl">
+      <div className="relative z-40 px-4 sm:mx-auto sm:w-full sm:max-w-6xl">
         <div className="relative mb-10 h-48 max-w-full sm:mx-auto sm:h-64 sm:max-w-md">
           <Image src="/logo_stacked.svg" alt="Logo" fill />
         </div>

@@ -1317,6 +1317,7 @@
   "components.Settings.SettingsFolders.hostpathhint": "The real path on the machine running Docker. Folders under /mnt and /srv can be browsed; type any other path.",
   "components.Settings.SettingsFolders.hostpathplaceholder": "/mnt/TB10a/movies",
   "components.Settings.SettingsFolders.mediatype": "Type",
+  "components.Settings.SettingsFolders.mediatypedownload": "Download",
   "components.Settings.SettingsFolders.mediatypemovie": "Movies",
   "components.Settings.SettingsFolders.mediatypeother": "Other",
   "components.Settings.SettingsFolders.mediatypetv": "TV Series",

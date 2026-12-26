@@ -64,7 +64,7 @@ func (s *Server) handleAddRootFolder(w http.ResponseWriter, r *http.Request) {
 		body.MediaType = "other"
 	}
 	if !models.ValidRootFolderMediaType(body.MediaType) {
-		writeError(w, http.StatusBadRequest, "mediaType must be movie, tv or other.")
+		writeError(w, http.StatusBadRequest, "mediaType must be movie, tv, other or download.")
 		return
 	}
 	accessible, _ := statRootFolder(body.Path)
@@ -96,7 +96,7 @@ func (s *Server) handleUpdateRootFolder(w http.ResponseWriter, r *http.Request) 
 	}
 	var body updateRootFolderBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !models.ValidRootFolderMediaType(body.MediaType) {
-		writeError(w, http.StatusBadRequest, "mediaType must be movie, tv or other.")
+		writeError(w, http.StatusBadRequest, "mediaType must be movie, tv, other or download.")
 		return
 	}
 	if err := db.SetRootFolderMediaType(r.Context(), s.DB, id, body.MediaType); err != nil {
