@@ -1,0 +1,96 @@
+# Ported from the Jackett project's own CrnaBerza definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# crnaberza.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# WordPress-based tracker. Uses login.selectorinputs for a CSRF token
+# (#352 batch 5). The rows selector's `{{ if .Config.freeleech }}`
+# conditional is dropped -- search covers every torrent -- as are both
+# `case:` volume-factor mappings (hardcoded to upstream's own "*"
+# defaults); the dateparse-based date filter is dropped too, left as
+# raw, unparsed text. Not verified against a live account: no test
+# account is available.
+id: crnaberza
+name: CrnaBerza
+description: "CrnaBerza is a Private Torrent Tracker for GENERAL"
+language: sr-SP
+type: private
+
+links:
+  - https://www.crnaberza.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: 'form[action="/login"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    remember: "1"
+  selectorinputs:
+    _csrf:
+      selector: 'input[name="_csrf"]'
+      attribute: value
+  error:
+    - selector: p.text-red-300
+  test:
+    path: /
+    selector: 'form[action="/logout"]'
+
+caps:
+  categorymappings:
+    - { id: "64", cat: Movies/HD, desc: "HD Boxset" }
+    - { id: "80", cat: TV, desc: "Paketi" }
+    - { id: "58", cat: Audio/Lossless, desc: "Lossless/Domaće" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: t/
+  inputs:
+    search: "{{ .Keywords }}"
+  rows:
+    selector: 'table.min-w-full > tbody > tr:has(a[href*="/download/"])'
+  fields:
+    category:
+      selector: 'a[href*="/t?category"]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: "category[0]"
+    title:
+      selector: 'a[href*="/td/"]'
+      attribute: title
+    details:
+      selector: 'a[href*="/td/"]'
+      attribute: href
+    download:
+      selector: 'a[href*="/download/"]'
+      attribute: href
+    date:
+      selector: 'td[data-m="added"]'
+      optional: true
+    size:
+      selector: 'td[data-m="size"]'
+    seeders:
+      selector: 'td[data-m="up"]'
+    leechers:
+      selector: 'td[data-m="down"]'
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
+    minimumseedtime:
+      text: 604800

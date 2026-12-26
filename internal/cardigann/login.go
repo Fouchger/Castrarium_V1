@@ -87,6 +87,17 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 	if err != nil {
 		return fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
 	}
+	if len(def.Login.Cookies) > 0 {
+		cookies := make([]*http.Cookie, 0, len(def.Login.Cookies))
+		for _, raw := range def.Login.Cookies {
+			name, value, ok := strings.Cut(raw, "=")
+			if !ok {
+				return fmt.Errorf("cardigann: %s: invalid login cookie %q, want name=value", def.ID, raw)
+			}
+			cookies = append(cookies, &http.Cookie{Name: name, Value: value})
+		}
+		client.Jar.SetCookies(base, cookies)
+	}
 	if def.Login.Form == "" {
 		if def.Login.Method == "post" {
 			return loginViaPost(ctx, def, client, base, config)
