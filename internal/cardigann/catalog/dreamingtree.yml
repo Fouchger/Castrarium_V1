@@ -1,0 +1,91 @@
+# Ported from the Jackett project's own Dreaming Tree definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# dreamingtree.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a Gazelle-
+# based music tracker. Upstream's own category-filter and freeleech-only
+# inputs are both `.Config`-driven template conditionals/loops this
+# engine's renderer doesn't support, so they're dropped (search covers
+# every category, same as upstream's own no-category-selected case).
+# Upstream's `case:`-mapped downloadvolumefactor/uploadvolumefactor
+# (freeleech/neutral-leech detection) has no equivalent field type in this
+# engine, so both are hardcoded to upstream's own "*" (no freeleech)
+# default. The `timeago` date filter isn't supported either, left as raw,
+# unparsed text. Not verified against a live account: like TorrentLeech
+# (#383), no test account is available.
+id: dreamingtree
+name: Dreaming Tree
+description: "Dreaming Tree is a Semi-Private site for MUSIC"
+language: en-US
+type: semi-private
+
+links:
+  - https://dreamingtree.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="login.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeplogged: "1"
+    login: "Log in"
+  error:
+    - selector: span.warning
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Audio, desc: "Music" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents.php?searchstr={{ .Keywords }}&group_results=0&action=advanced&order_by=time&order_way=desc&searchsubmit=1"
+  rows:
+    selector: tr.torrent
+  fields:
+    category:
+      text: "1"
+    title_artist:
+      selector: 'a[href^="artist.php?id="]'
+      optional: true
+      filters:
+        - name: append
+          args: " - "
+    title_name:
+      selector: 'a[href^="torrents.php?id="]'
+    title:
+      text: "{{ .Result.title_artist }}{{ .Result.title_name }}"
+    details:
+      selector: 'a[href^="torrents.php?id="]'
+      attribute: href
+    download:
+      selector: 'span > a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    date:
+      selector: span.time.tooltip
+      optional: true
+    size:
+      selector: td.number_column.nobr
+    seeders:
+      selector: "td:nth-last-child(2)"
+    leechers:
+      selector: "td:nth-last-child(1)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

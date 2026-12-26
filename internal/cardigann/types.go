@@ -52,8 +52,20 @@ type LoginBlock struct {
 	Method string            `yaml:"method"`
 	Form   string            `yaml:"form"`
 	Inputs map[string]string `yaml:"inputs"`
-	Error  []LoginError      `yaml:"error,omitempty"`
-	Test   *LoginTest        `yaml:"test,omitempty"`
+	// SelectorInputs are additional form fields whose value is scraped off
+	// the login page itself (a CSRF-style hidden token, typically) rather
+	// than rendered from config -- see booktracker.yml for the first use.
+	SelectorInputs map[string]LoginSelectorInput `yaml:"selectorinputs,omitempty"`
+	Error          []LoginError                  `yaml:"error,omitempty"`
+	Test           *LoginTest                    `yaml:"test,omitempty"`
+}
+
+// LoginSelectorInput names one value to read off the login page's own HTML
+// -- Attribute's value if set, else the matched element's text -- and send
+// back as that form field when the login is POSTed.
+type LoginSelectorInput struct {
+	Selector  string `yaml:"selector"`
+	Attribute string `yaml:"attribute,omitempty"`
 }
 
 // LoginError is one check run against the login response: if Selector
