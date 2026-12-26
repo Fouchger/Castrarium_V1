@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -24,6 +25,19 @@ func AddRootFolder(ctx context.Context, pool *pgxpool.Pool, path, mediaType stri
 	).Scan(&f.ID, &f.Path, &f.MediaType)
 	if isUniqueViolation(err) {
 		return models.RootFolder{}, ErrRootFolderExists
+	}
+	return f, err
+}
+
+// GetRootFolderByPath returns the root folder registered at path, or
+// ErrRootFolderNotFound if none is.
+func GetRootFolderByPath(ctx context.Context, pool *pgxpool.Pool, path string) (models.RootFolder, error) {
+	var f models.RootFolder
+	err := pool.QueryRow(ctx,
+		`SELECT id, path, media_type FROM root_folder WHERE path = $1`, path,
+	).Scan(&f.ID, &f.Path, &f.MediaType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return models.RootFolder{}, ErrRootFolderNotFound
 	}
 	return f, err
 }
@@ -51,6 +65,15 @@ func ListRootFolders(ctx context.Context, pool *pgxpool.Pool) ([]models.RootFold
 // anything on disk).
 func RemoveRootFolder(ctx context.Context, pool *pgxpool.Pool, id int) error {
 	_, err := pool.Exec(ctx, `DELETE FROM root_folder WHERE id = $1`, id)
+	return err
+}
+
+// RemoveRootFolderByPath deletes a registered root folder by path, if one
+// exists — used to clean up after an External Mount that an admin-visible
+// (#337) path was tagged through stops being mounted into the app
+// container. A no-op, not an error, if no such root folder was registered.
+func RemoveRootFolderByPath(ctx context.Context, pool *pgxpool.Pool, path string) error {
+	_, err := pool.Exec(ctx, `DELETE FROM root_folder WHERE path = $1`, path)
 	return err
 }
 
