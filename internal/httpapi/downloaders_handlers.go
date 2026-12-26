@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -147,6 +148,25 @@ func qbittorrentBaseURL(webuiPort string) string {
 	return "http://gluetun:" + webuiPort
 }
 
+// suggestedAuthSubnetCIDR returns a /24 CIDR covering r's connecting IPv4
+// address (e.g. "192.168.1.42" -> "192.168.1.0/24") as a starting point for
+// AdvancedSettings.AuthSubnetWhitelist: whoever is loading this settings
+// page is, in the common case, on the same LAN the user wants to skip WebUI
+// login for. Empty for an IPv6 address or anything unparseable — the field
+// stays a plain, editable text box either way.
+func suggestedAuthSubnetCIDR(r *http.Request) string {
+	ip := net.ParseIP(clientIP(r))
+	if ip == nil {
+		return ""
+	}
+	v4 := ip.To4()
+	if v4 == nil {
+		return ""
+	}
+	network := v4.Mask(net.CIDRMask(24, 32))
+	return network.String() + "/24"
+}
+
 // handleGetQbittorrentAdvancedSettings implements GET
 // /api/v1/settings/qbittorrent/advanced: reads qbittorrent's live
 // preferences over its WebUI API if it's currently reachable, falling back
@@ -163,7 +183,10 @@ func (s *Server) handleGetQbittorrentAdvancedSettings(w http.ResponseWriter, r *
 	if settings.Username != "" && settings.Password != "" {
 		advanced = qbittorrent.GetAdvancedSettings(r.Context(), qbittorrentBaseURL(settings.WebUIPort), settings.Username, settings.Password)
 	}
-	writeJSON(w, http.StatusOK, advanced)
+	writeJSON(w, http.StatusOK, struct {
+		qbittorrent.AdvancedSettings
+		SuggestedAuthSubnet string `json:"suggestedAuthSubnet,omitempty"`
+	}{AdvancedSettings: advanced, SuggestedAuthSubnet: suggestedAuthSubnetCIDR(r)})
 }
 
 // handleSaveQbittorrentAdvancedSettings implements POST
@@ -189,8 +212,15 @@ func (s *Server) handleSaveQbittorrentAdvancedSettings(w http.ResponseWriter, r 
 		return
 	}
 
-	if err := qbittorrent.ApplyAdvancedSettings(r.Context(), qbittorrentBaseURL(settings.WebUIPort), settings.Username, settings.Password, body); err != nil {
-		writeError(w, http.StatusBadGateway, "Unable to apply settings to qbittorrent: "+err.Error()+" (is it running?)")
+	ctx := r.Context()
+	status, statusErr := dockerctl.GetStatus(ctx, dockerctl.Qbittorrent)
+	if statusErr != nil || !status.Running {
+		writeError(w, http.StatusConflict, "qBittorrent isn't running. Start it above, then save again.")
+		return
+	}
+
+	if err := qbittorrent.ApplyAdvancedSettings(ctx, qbittorrentBaseURL(settings.WebUIPort), settings.Username, settings.Password, body); err != nil {
+		writeError(w, http.StatusBadGateway, "Unable to apply settings to qbittorrent: "+err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

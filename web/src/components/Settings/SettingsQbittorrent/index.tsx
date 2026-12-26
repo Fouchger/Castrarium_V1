@@ -2,6 +2,7 @@ import DownloaderControls from '@app/components/DownloaderControls';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import SensitiveInput from '@app/components/Common/SensitiveInput';
 import TimezoneSelect from '@app/components/Common/TimezoneSelect';
 import SettingsQbittorrentAdvanced from '@app/components/Settings/SettingsQbittorrentAdvanced';
 import SettingsQbittorrentCategories from '@app/components/Settings/SettingsQbittorrentCategories';
@@ -19,6 +20,7 @@ const messages = defineMessages('components.Settings.SettingsQbittorrent', {
   qbittorrentSettings: 'qBittorrent Settings',
   qbittorrentSettingsDescription:
     'qBittorrent runs on gluetun\u2019s network, so its traffic always goes through the VPN. Saved values are written to .env for docker-compose; changing the WebUI or torrenting port also needs docker-compose.yml updated to match.',
+  containerAndCredentials: '1. Container & WebUI Setup',
   puid: 'User ID (PUID)',
   pgid: 'Group ID (PGID)',
   tz: 'Timezone',
@@ -84,6 +86,9 @@ const SettingsQbittorrent = () => {
       </div>
 
       <div className="section">
+        <h4 className="text-lg font-medium">
+          {intl.formatMessage(messages.containerAndCredentials)}
+        </h4>
         <Formik
           initialValues={data}
           onSubmit={async (values) => {
@@ -205,12 +210,14 @@ const SettingsQbittorrent = () => {
                   {intl.formatMessage(messages.webuiPassword)}
                 </label>
                 <div className="form-input-area">
-                  <Field
-                    type="password"
-                    id="webuiPassword"
-                    name="webuiPassword"
-                    autoComplete="new-password"
-                  />
+                  <div className="form-input-field">
+                    <SensitiveInput
+                      as="field"
+                      id="webuiPassword"
+                      name="webuiPassword"
+                      autoComplete="new-password"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -233,8 +240,8 @@ const SettingsQbittorrent = () => {
         </Formik>
       </div>
 
-      <SettingsQbittorrentAdvanced />
       <SettingsQbittorrentCategories />
+      <SettingsQbittorrentAdvanced />
     </>
   );
 };
