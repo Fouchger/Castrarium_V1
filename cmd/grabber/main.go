@@ -54,6 +54,10 @@ func main() {
 		}
 	}()
 
+	go app.StartCrossSeedScan(ctx)
+	go app.StartShareLimitScan(ctx)
+	go app.StartIRCEngine(ctx)
+
 	srv := &http.Server{
 		Addr:    ":" + cfg.Port,
 		Handler: app.Router(),

@@ -211,6 +211,13 @@ services:
       # shares gluetun's network namespace, so its WebUI answers on
       # gluetun's hostname within the compose network.
       QBT_WEBUI_URL: http://gluetun:8080
+    ports:
+      # The Torznab-server endpoint (#388), for a Torznab client running
+      # outside this compose network to point at directly (its own
+      # cross-seed engine, #389, reaches it over the compose network and
+      # needs no published port at all). Bound to this host only by
+      # default, same as gluetun's control ports above.
+      - '${CASTRARIUM_CONTROL_BIND:-127.0.0.1}:7070:7070'
     volumes:
       # Read-only: grabber only ever reads qbittorrent's saved WebUI
       # username/password (internal/downloaders.GetQbittorrentSettings,
