@@ -12,6 +12,9 @@
 //	go test -tags manual -run TestManualCatalogDMHY -v ./internal/cardigann/...
 //	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
 //	  -run TestManualCatalog1337x -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogNewStudio -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogNipponsei -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogInternetArchive -v ./internal/cardigann/...
 //
 // Excluded from normal `go test ./...` and `go vet ./...` runs via the
 // build tag -- real third-party sites, and a real browser for the 1337x
@@ -205,5 +208,89 @@ func TestManualCatalog1337x(t *testing.T) {
 			break
 		}
 		t.Logf("%d: %q seeders=%d leechers=%d size=%q details=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Details)
+	}
+}
+
+// NewStudio has no Cloudflare challenge and no login wall despite being a
+// Russian tracker: its search page and download.php links are both public.
+func TestManualCatalogNewStudio(t *testing.T) {
+	def, err := Load("catalog/newstudio.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "house"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'house'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		// Search returns the raw relative href; siteLink (internal/httpapi)
+		// resolves it against the indexer's base link, same as every other
+		// selector+attribute download/details field in this catalog.
+		if !strings.Contains(r.Download, "download.php?id=") {
+			t.Errorf("%d: download %q doesn't look like a newstudio.tv download link", i, r.Download)
+		}
+		t.Logf("%d: %q size=%q download=%s", i, r.Title, r.Size, r.Download)
+	}
+}
+
+// Nipponsei has no Cloudflare challenge, and its download links point
+// straight at the torrent file -- no login, no detail-page hop.
+func TestManualCatalogNipponsei(t *testing.T) {
+	def, err := Load("catalog/nipponsei.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "anime"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'anime'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		if !strings.HasSuffix(r.Download, ".torrent") {
+			t.Errorf("%d: download %q doesn't look like a .torrent link", i, r.Download)
+		}
+		t.Logf("%d: %q seeders=%d leechers=%d download=%s", i, r.Title, r.Seeders, r.Leechers, r.Download)
+	}
+}
+
+// Internet Archive validates the JSON engine over a public (login-less)
+// definition: Search dispatches to ParseJSONResults purely off the
+// response.type field, independent of SearchWithLogin.
+func TestManualCatalogInternetArchive(t *testing.T) {
+	def, err := Load("catalog/internetarchive.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'ubuntu'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		// Relative, like NewStudio's -- resolved against the base link by
+		// siteLink (internal/httpapi), not inside the cardigann package.
+		if !strings.HasPrefix(r.Download, "download/") || !strings.HasSuffix(r.Download, "_archive.torrent") {
+			t.Errorf("%d: download %q doesn't look like an archive.org download link", i, r.Download)
+		}
+		t.Logf("%d: %q size=%q download=%s", i, r.Title, r.Size, r.Download)
 	}
 }
