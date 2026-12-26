@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own HD-Route definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# hdroute.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). The `case:`
+# volume-factor mapping has no equivalent field type here, hardcoded to
+# upstream's own "*" default; the dateparse-based date filter is
+# dropped, left as raw, unparsed text. Not verified against a live
+# account: no test account is available.
+id: hdroute
+name: HD-Route
+description: "HD-Route is a CHINESE Private Torrent Tracker for HD MOVIES / TV"
+language: zh-CN
+type: private
+
+links:
+  - http://hdroute.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "login.php?action=login"
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: ':contains("用户不存在")'
+    - selector: ':contains("密码错误")'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    s: "{{ .Keywords }}"
+    dp: "0"
+    add: "0"
+    or: "1"
+    action: s
+  rows:
+    selector: "div#unsticky-torrent-table dl, div#sticky-torrent-table dl"
+  fields:
+    category:
+      text: "9"
+    title:
+      selector: div.torrent_title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details.php", "download.php"]
+    size:
+      selector: div.torrent_size
+    date:
+      selector: div.torrent_added
+      optional: true
+    seeders:
+      selector: "div.torrent-content-right div:nth-child(5)"
+    leechers:
+      selector: "div.torrent-content-right div:nth-child(6)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

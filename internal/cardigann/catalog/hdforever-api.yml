@@ -1,0 +1,93 @@
+# Ported from the Jackett project's own HD-Forever (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# hdforever-api.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Header-based API-key login (api/login not used; the key
+# travels as a header on every request). Upstream's own `download` field
+# picks between a token-based and a regular download URL based on
+# `.Config.usetoken`/`.Result._canUseToken` -- since this engine never
+# makes `.Config` available while rendering a row's fields, the token
+# branch can never be reached, so the port uses the always-present
+# regular download URL (`downloadUrl`) directly. The multi-language
+# title variants (vostfr/multi), which have the same `.Config`-in-text
+# limitation, are dropped in favor of the plain release-title field.
+# Not verified against a live account: no test API key is available.
+id: hdforever-api
+name: "HD-Forever (API)"
+description: "HD-Forever (HD-F) is a FRENCH Private Torrent Tracker for GENERAL"
+language: fr-FR
+type: private
+
+links:
+  - https://hdf.world/
+
+settings:
+  - name: apikey
+    type: password
+    label: API key
+    required: true
+
+login:
+  path: api.php
+  method: get
+  inputs:
+    endpoint: self
+  headers:
+    X-Api-Key: ["{{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Film" }
+    - { id: "5", cat: TV, desc: "Série" }
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: api.php
+      response:
+        type: json
+  inputs:
+    endpoint: browse
+    searchstr: "{{ .Keywords }}"
+    group_results: "0"
+    page: "1"
+    limit: "50"
+  headers:
+    X-Api-Key: ["{{ .Config.apikey }}"]
+  rows:
+    selector: response.results
+  fields:
+    category:
+      selector: categoryId
+    title:
+      selector: fileName
+    details:
+      selector: detailsUrl
+    download:
+      selector: downloadUrl
+    imdbid:
+      selector: imdbId
+      optional: true
+    tmdbid:
+      selector: tmdbId
+      optional: true
+    date:
+      selector: time
+      optional: true
+    files:
+      selector: fileCount
+      optional: true
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
