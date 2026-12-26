@@ -102,7 +102,7 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 		if def.Login.Method == "post" {
 			return loginViaPost(ctx, def, client, base, config)
 		}
-		return loginViaGet(ctx, def, client, base)
+		return loginViaGet(ctx, def, client, base, config)
 	}
 
 	loginPageURL, err := resolveRelative(base, def.Login.Path)
@@ -196,14 +196,27 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 
 // loginViaGet is Login's counterpart for an API-key tracker (no
 // login.form): it fetches login.path -- with the session's header already
-// attached by applyRequestHeaders -- and runs the same login.error/
-// login.test checks a form login does. There's no session cookie to set:
-// client.Jar stays empty, and every later request authenticates the same
-// way, by header.
-func loginViaGet(ctx context.Context, def *Definition, client *http.Client, base *url.URL) error {
+// attached by applyRequestHeaders, and login.inputs (if any) rendered
+// against config as query parameters, for a tracker whose API key travels
+// in the URL instead (czteam-api.yml's `passkey`, #352 batch 12) -- and
+// runs the same login.error/login.test checks a form login does. There's
+// no session cookie to set: client.Jar stays empty, and every later
+// request authenticates the same way.
+func loginViaGet(ctx context.Context, def *Definition, client *http.Client, base *url.URL, config map[string]string) error {
 	loginURL, err := resolveRelative(base, def.Login.Path)
 	if err != nil {
 		return fmt.Errorf("cardigann: %s: invalid login path %q: %w", def.ID, def.Login.Path, err)
+	}
+	if len(def.Login.Inputs) > 0 {
+		q := loginURL.Query()
+		for name, tmplStr := range def.Login.Inputs {
+			rendered, err := renderTemplate(tmplStr, templateContext{Config: config})
+			if err != nil {
+				return fmt.Errorf("cardigann: %s: render login input %s: %w", def.ID, name, err)
+			}
+			q.Set(name, rendered)
+		}
+		loginURL.RawQuery = q.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loginURL.String(), nil)
 	if err != nil {

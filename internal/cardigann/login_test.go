@@ -535,3 +535,49 @@ func TestLoginCookies(t *testing.T) {
 		t.Fatalf("Login: %v", err)
 	}
 }
+
+// Some API-key trackers pass the key as a query parameter on a plain GET,
+// not a header (e.g. czteam-api.yml's `passkey`, #352 batch 12) --
+// login.inputs, rendered against config, are appended to login.path's own
+// query string.
+func TestLoginViaGetWithInputs(t *testing.T) {
+	var gotPasskey string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api.php", func(w http.ResponseWriter, r *http.Request) {
+		gotPasskey = r.URL.Query().Get("passkey")
+		if gotPasskey != "right" {
+			w.Write([]byte(`{"error":"bad key"}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testgetinputs",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:   "api.php",
+			Method: "get",
+			Inputs: map[string]string{
+				"action":  "latest-torrents",
+				"passkey": "{{ .Config.passkey }}",
+			},
+			Error: []LoginError{{Selector: `:root:contains("error")`}},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"passkey": "right"}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if gotPasskey != "right" {
+		t.Errorf("passkey sent = %q, want %q", gotPasskey, "right")
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"passkey": "wrong"}); err == nil {
+		t.Fatal("expected Login to fail with the wrong passkey, got nil")
+	}
+}

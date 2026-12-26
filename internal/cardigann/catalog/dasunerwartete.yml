@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own DasUnerwartete definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# dasunerwartete.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Plain form login (upstream omits `form:`, so this engine's
+# default-selector port writes it explicitly as `form: form`, same as
+# cathoderaytube.yml this batch). Its JSON response's `_onlyup` field
+# uses a CSS-pseudo-selector-on-JSON trick this engine's plain dot-path
+# JSON lookup doesn't support, so `downloadvolumefactor` is hardcoded to
+# upstream's own "*" default instead. Not verified against a live
+# account: no test account is available.
+id: dasunerwartete
+name: DasUnerwartete
+description: "DasUnerwartete (DU) is a GERMAN Private Torrent Tracker for GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://dasunerwartete.biz/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form
+  inputs:
+    login_identifier: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    loggiin: Login
+  error:
+    - selector: div#login_error
+    - selector: div.error-message
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents_search.php?ajax=true&search={{ .Keywords }}&page=1"
+      response:
+        type: json
+  rows:
+    selector: data
+  fields:
+    title:
+      selector: name
+    _id:
+      selector: id
+    details:
+      text: "details.php?id={{ .Result._id }}"
+    download:
+      selector: download_link
+    size:
+      selector: size
+    date:
+      selector: added
+      optional: true
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
