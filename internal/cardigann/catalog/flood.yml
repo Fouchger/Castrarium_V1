@@ -1,0 +1,73 @@
+# Ported from the Jackett project's own Flood (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# flood.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its own API has
+# a flat `items` array with no `data`/`attributes` wrapper (a plain
+# dot-path JSON key, same as explosiv-world.yml's `data`, #352 batch 13);
+# `rows.count` (a result-count hint) is dropped, same as every other
+# batch. `downloadvolumefactor` reads a numeric field directly, with no
+# `case:` mapping needed. The dateparse-based date filter and
+# keywordsfilters are dropped, left as raw, unparsed text. Not verified
+# against a live account: no test API key is available.
+id: flood
+name: "Flood"
+description: "Flood is a Private Torrent Tracker for MOVIES / TV"
+language: en-US
+type: private
+
+links:
+  - https://flood.st/
+
+settings:
+  - name: apikey
+    type: text
+    label: API key
+    required: true
+
+login:
+  path: api/test
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+
+caps:
+  categorymappings:
+    - { id: movie, cat: Movies, desc: "Movies" }
+    - { id: show_season, cat: TV, desc: "TV season" }
+    - { id: show_episode, cat: TV, desc: "TV episode" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents?name={{ .Keywords }}&limit=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: items
+  fields:
+    title:
+      selector: name
+    category:
+      selector: media_type
+    details:
+      selector: main_url
+    download:
+      selector: download_url
+    date:
+      selector: created_at
+      optional: true
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      selector: download_accounting_factor
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 432000
