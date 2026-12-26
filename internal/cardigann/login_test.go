@@ -323,3 +323,103 @@ func TestLoginSelectorInputs(t *testing.T) {
 		t.Errorf("csrf_token sent = %q, want %q", gotToken, "tok-abc123")
 	}
 }
+
+// UNIT3D-based private trackers (e.g. aither-api.yml, #352 batch 8) don't
+// POST credentials at all: login.path is just a GET probe, authenticated by
+// a header (typically "Authorization: Bearer <apikey>") that must then be
+// attached to every later request too -- login, search, and an
+// authenticated download fetch alike.
+func TestLoginViaAPIKeyHeader(t *testing.T) {
+	var loginAuth, searchAuth string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/torrents", func(w http.ResponseWriter, r *http.Request) {
+		loginAuth = r.Header.Get("Authorization")
+		if loginAuth != "Bearer sekret" {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`<a href="/login">log in</a>`))
+			return
+		}
+		w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/api/torrents/filter", func(w http.ResponseWriter, r *http.Request) {
+		searchAuth = r.Header.Get("Authorization")
+		w.Write([]byte(`{"data": [{"type": "torrent", "attributes": {"name": "Some.Release.2024", "size": "123", "seeders": "4", "leechers": "1"}}]}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testapikey",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:   "api/torrents",
+			Method: "get",
+			Headers: map[string][]string{
+				"Authorization": {"Bearer {{ .Config.apikey }}"},
+			},
+			Error: []LoginError{{Selector: `a[href*="/login"]`}},
+		},
+		Search: SearchBlock{
+			Paths: []SearchPath{{Path: "api/torrents/filter", Response: &ResponseBlock{Type: "json"}}},
+			Rows:  RowsBlock{Selector: "data", Attribute: "attributes"},
+			Fields: map[string]Field{
+				"title":    {Selector: "name"},
+				"details":  {Selector: "name"},
+				"download": {Selector: "name"},
+				"size":     {Selector: "size"},
+				"seeders":  {Selector: "seeders"},
+				"leechers": {Selector: "leechers"},
+			},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	results, err := SearchWithLogin(context.Background(), def, Query{}, map[string]string{"apikey": "sekret"}, client)
+	if err != nil {
+		t.Fatalf("SearchWithLogin: %v", err)
+	}
+	if loginAuth != "Bearer sekret" {
+		t.Errorf("login Authorization header = %q, want %q", loginAuth, "Bearer sekret")
+	}
+	if searchAuth != "Bearer sekret" {
+		t.Errorf("search Authorization header = %q, want %q", searchAuth, "Bearer sekret")
+	}
+	if len(results) != 1 || results[0].Title != "Some.Release.2024" {
+		t.Fatalf("unexpected results: %+v", results)
+	}
+}
+
+func TestLoginViaAPIKeyHeaderFailsWithWrongKey(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/torrents", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer right" {
+			w.Write([]byte(`<a href="/login">log in</a>`))
+			return
+		}
+		w.Write([]byte("ok"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testapikeywrong",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:   "api/torrents",
+			Method: "get",
+			Headers: map[string][]string{
+				"Authorization": {"Bearer {{ .Config.apikey }}"},
+			},
+			Error: []LoginError{{Selector: `a[href*="/login"]`}},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"apikey": "wrong"}); err == nil {
+		t.Fatal("expected Login to fail with the wrong API key, got nil")
+	}
+}

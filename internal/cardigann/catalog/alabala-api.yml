@@ -1,0 +1,70 @@
+# Ported from the Jackett project's own Alabala (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# alabala-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Same
+# API-key login as aither-api.yml (#352 batch 8), but a flat `data` array
+# (no rows.attribute unwrap needed). `downloadvolumefactor`'s freeleech
+# `case:` mapping has no equivalent field type in this engine, hardcoded
+# to upstream's own "*" (not free) default; the BG-audio title suffix
+# toggle (another `case:`-driven field) is dropped too. Not verified
+# against a live account: no test API key is available.
+id: alabala-api
+name: "Alabala (API)"
+description: "Alabala is a BULGARIAN Private Torrent Tracker for GENERAL"
+language: bg-BG
+type: private
+
+links:
+  - https://alabala.me/
+
+settings:
+  - name: apikey
+    type: text
+    label: API Token
+    required: true
+
+login:
+  path: "api.php?action=user"
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movies" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api.php?action=torrents&q={{ .Keywords }}&per_page=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data
+  fields:
+    category:
+      selector: category.id
+    title:
+      selector: name
+    details:
+      selector: details_url
+    download:
+      selector: download_url
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: added
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 259200

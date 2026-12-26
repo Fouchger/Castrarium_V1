@@ -45,8 +45,11 @@ type SettingField struct {
 // LoginBlock describes a private tracker's sign-in flow: a form POST whose
 // inputs are rendered from the user's stored credentials (.Config.<name>),
 // followed by a check that the resulting session is actually authenticated.
-// Only `method: form` is supported -- Jackett's `cookie` and `post` login
-// methods, and any 2FA/CAPTCHA step, are out of scope for now (see #383).
+// A definition with no Form (an API-key tracker, typically UNIT3D-based --
+// see aither-api.yml, #352 batch 8) instead does a plain GET at Path, with
+// Headers (an API key, usually) attached -- there's no credentials POST and
+// no session cookie, just a header sent on every request. Jackett's
+// `cookie` login method and any 2FA/CAPTCHA step are still out of scope.
 type LoginBlock struct {
 	Path   string            `yaml:"path"`
 	Method string            `yaml:"method"`
@@ -56,8 +59,14 @@ type LoginBlock struct {
 	// the login page itself (a CSRF-style hidden token, typically) rather
 	// than rendered from config -- see booktracker.yml for the first use.
 	SelectorInputs map[string]LoginSelectorInput `yaml:"selectorinputs,omitempty"`
-	Error          []LoginError                  `yaml:"error,omitempty"`
-	Test           *LoginTest                    `yaml:"test,omitempty"`
+	// Headers are rendered against config and attached to every request made
+	// over the session's client from then on (both the login GET itself and
+	// every later search/download request) -- an API-key tracker's
+	// Authorization header, typically. Only the first value of each entry is
+	// used; Cardigann's own YAML always writes a one-element list here.
+	Headers map[string][]string `yaml:"headers,omitempty"`
+	Error   []LoginError        `yaml:"error,omitempty"`
+	Test    *LoginTest          `yaml:"test,omitempty"`
 }
 
 // LoginSelectorInput names one value to read off the login page's own HTML
@@ -105,9 +114,14 @@ type CategoryMapping struct {
 // SearchBlock describes how to build a search request and parse its
 // response into results.
 type SearchBlock struct {
-	Paths  []SearchPath     `yaml:"paths"`
-	Rows   RowsBlock        `yaml:"rows"`
-	Fields map[string]Field `yaml:"fields"`
+	Paths []SearchPath `yaml:"paths"`
+	// Headers are rendered against config and attached to every request made
+	// over the session's client, same as LoginBlock.Headers (some
+	// definitions declare the API key header here instead of, or as well
+	// as, under login -- both are honored).
+	Headers map[string][]string `yaml:"headers,omitempty"`
+	Rows    RowsBlock           `yaml:"rows"`
+	Fields  map[string]Field    `yaml:"fields"`
 }
 
 // SearchPath is one candidate request path, as a Go template rendered
@@ -132,6 +146,11 @@ type ResponseBlock struct {
 // <tr> per torrent row).
 type RowsBlock struct {
 	Selector string `yaml:"selector"`
+	// Attribute, JSON responses only, unwraps each matched row to one of its
+	// own keys before field selectors run against it -- a JSON:API-style
+	// `{type, id, attributes: {...}}` row (UNIT3D's "-api" definitions, e.g.
+	// aither-api.yml, #352 batch 8) sets this to "attributes".
+	Attribute string `yaml:"attribute,omitempty"`
 }
 
 // Field extracts one named value from a result row: either a CSS selector
