@@ -25,6 +25,9 @@ type MovieLibraryEntry struct {
 	// FolderPath is the movie's own folder, "" if not recorded yet.
 	FolderPath          string `json:"-"`
 	MinimumAvailability string `json:"minimumAvailability"`
+	// Version is 1, or higher for an extra copy of a movie already in the
+	// library.
+	Version int `json:"version"`
 }
 
 // MovieCollection is a TMDB collection's monitoring options, Radarr's

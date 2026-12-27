@@ -19,6 +19,7 @@ import {
   moviePath,
   rating,
   sortTitle,
+  versionTitle,
 } from '@app/components/MovieLibrary/utils';
 import PersonCard from '@app/components/PersonCard';
 import { ToolbarButton } from '@app/components/SeriesLibrary/Toolbar';
@@ -344,7 +345,7 @@ const LibraryMovie = () => {
                   className="truncate text-3xl font-bold"
                   title={movie.originalTitle}
                 >
-                  {movie.title}
+                  {versionTitle(movie)}
                 </h1>
               </div>
               <div className="flex shrink-0 gap-2">
