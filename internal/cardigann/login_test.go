@@ -582,6 +582,80 @@ func TestLoginViaGetWithInputs(t *testing.T) {
 	}
 }
 
+// Some trackers' session is just a raw cookie string the user captures from
+// their own browser and pastes into a settings field -- no login request is
+// ever made (e.g. 1ptbar.yml: "using cookie method because site does a JS
+// call to API/Challenge via JQuery to load response parm required for
+// takelogin.php"). login.method: cookie parses login.inputs as a raw Cookie
+// header and sets it on the session jar directly.
+func TestLoginViaCookie(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/index.php", func(w http.ResponseWriter, r *http.Request) {
+		session, _ := r.Cookie("session")
+		uid, _ := r.Cookie("uid")
+		if session == nil || session.Value != "abc123" || uid == nil || uid.Value != "42" {
+			w.Write([]byte(`<html><body>not logged in</body></html>`))
+			return
+		}
+		w.Write([]byte(`<html><body><a href="logout.php">Logout</a></body></html>`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testcookielogin",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Method: "cookie",
+			Inputs: map[string]string{
+				"cookie": "{{ .Config.cookie }}",
+			},
+			Test: &LoginTest{
+				Path:     "index.php",
+				Selector: `a[href="logout.php"]`,
+			},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"cookie": "session=abc123; uid=42"}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+}
+
+func TestLoginViaCookieFailsWithoutTestSelector(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/index.php", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body>not logged in</body></html>`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testcookieloginbad",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Method: "cookie",
+			Inputs: map[string]string{
+				"cookie": "{{ .Config.cookie }}",
+			},
+			Test: &LoginTest{
+				Path:     "index.php",
+				Selector: `a[href="logout.php"]`,
+			},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"cookie": "session=wrong"}); err == nil {
+		t.Fatal("expected Login to fail when the pasted cookie doesn't produce a signed-in session, got nil")
+	}
+}
+
 // A "$" rows selector (Jackett's convention, e.g. zamundalife.yml) means
 // the response body's own top-level array, for an API with no wrapper
 // object around the result list.

@@ -9,7 +9,9 @@
 // tracker's username/password) and a JSON response mode, both still
 // narrower than Jackett's own: no XML/Torznab response type, no 2FA/CAPTCHA
 // handling, and a JSON field selector is a flat/dot-path key lookup rather
-// than a full JSONPath. See issue #193 for the original phased plan.
+// than a full JSONPath. #431 added login.method: cookie (a user-pasted raw
+// session-cookie string, for a tracker with no credentialed login request at
+// all). See issue #193 for the original phased plan.
 package cardigann
 
 import "fmt"
@@ -48,8 +50,11 @@ type SettingField struct {
 // A definition with no Form (an API-key tracker, typically UNIT3D-based --
 // see aither-api.yml, #352 batch 8) instead does a plain GET at Path, with
 // Headers (an API key, usually) attached -- there's no credentials POST and
-// no session cookie, just a header sent on every request. Jackett's
-// `cookie` login method and any 2FA/CAPTCHA step are still out of scope.
+// no session cookie, just a header sent on every request. Method "cookie"
+// (#431) is a third case: Inputs are rendered and parsed as a raw Cookie
+// header the user pastes from their own browser session, with no login
+// request made at all -- see loginViaCookie. Any 2FA/CAPTCHA step is still
+// out of scope.
 type LoginBlock struct {
 	Path   string            `yaml:"path"`
 	Method string            `yaml:"method"`
