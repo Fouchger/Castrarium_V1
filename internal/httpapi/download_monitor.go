@@ -106,6 +106,9 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		// (#289) -- RefreshPath's own doc comment already says "folder".
 		refreshMediaServerPath(ctx, pool, "movie", filepath.Dir(destPath))
 		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
+		if err := db.SetMovieFolderPath(ctx, pool, history.MovieID, filepath.Dir(destPath)); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: recording the folder of movie %d: %v", history.MovieID, err)
+		}
 
 		if err := db.MarkMovieImported(ctx, pool, history.MovieID, history.Quality); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
@@ -172,6 +175,9 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		// directory, not a single file (#289).
 		refreshMediaServerPath(ctx, pool, "tv", filepath.Dir(destPath))
 		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
+		if err := db.SetMovieFolderPath(ctx, pool, history.MovieID, filepath.Dir(destPath)); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: recording the folder of movie %d: %v", history.MovieID, err)
+		}
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)

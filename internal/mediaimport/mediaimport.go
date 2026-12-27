@@ -258,3 +258,8 @@ func copyFile(src, dest string) error {
 	}
 	return out.Close()
 }
+
+// MovieFolder is the folder Movie imports a title into.
+func MovieFolder(rootFolder, title string, year int) string {
+	return filepath.Join(rootFolder, sanitize(fmt.Sprintf("%s (%d)", title, year)))
+}

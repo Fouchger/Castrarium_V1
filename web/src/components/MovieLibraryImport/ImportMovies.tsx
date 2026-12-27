@@ -29,6 +29,7 @@ const messages = defineMessages('components.MovieLibraryImport.ImportMovies', {
     'Announced: considered available as soon as added. In Cinemas: available once in cinemas. Released: available once the physical or web release is out.',
   qualityprofile: 'Quality Profile',
   movieonly: 'Movie Only',
+  movieandcollection: 'Movie and Collection',
   none: 'None',
   announced: 'Announced',
   incinemas: 'In Cinemas',
@@ -128,6 +129,7 @@ const OptionSelects = ({
     <>
       {select('monitor', intl.formatMessage(messages.monitor), [
         ['movieOnly', intl.formatMessage(messages.movieonly)],
+        ['movieAndCollection', intl.formatMessage(messages.movieandcollection)],
         ['none', intl.formatMessage(messages.none)],
       ])}
       {select(
@@ -306,6 +308,7 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
           tmdbId: row.selected!.tmdbId,
           qualityProfileId: row.qualityProfileId,
           monitored: row.monitor !== 'none',
+          monitorCollection: row.monitor === 'movieAndCollection',
           minimumAvailability: row.minimumAvailability,
         })),
       });

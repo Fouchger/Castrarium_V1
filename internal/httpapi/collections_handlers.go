@@ -19,6 +19,7 @@ type CollectionSummary struct {
 	TotalParts   int    `json:"totalParts"`
 	OwnedParts   int    `json:"ownedParts"`
 	MissingParts int    `json:"missingParts"`
+	Monitored    bool   `json:"monitored"`
 }
 
 // handleListCollections implements GET /api/v1/collections: every TMDB
@@ -36,6 +37,16 @@ func (s *Server) handleListCollections(w http.ResponseWriter, r *http.Request) {
 	libraryTmdbIDs := make(map[int]bool, len(movies))
 	for _, m := range movies {
 		libraryTmdbIDs[m.TmdbID] = true
+	}
+
+	stored, err := db.ListMovieCollections(r.Context(), s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve collections.")
+		return
+	}
+	monitored := make(map[int]bool, len(stored))
+	for _, c := range stored {
+		monitored[c.TmdbID] = c.Monitored
 	}
 
 	seen := make(map[int]bool)
@@ -59,7 +70,7 @@ func (s *Server) handleListCollections(w http.ResponseWriter, r *http.Request) {
 		}
 		collections = append(collections, CollectionSummary{
 			ID: full.ID, Name: full.Name, PosterPath: full.PosterPath, BackdropPath: full.BackdropPath,
-			TotalParts: len(full.Parts), OwnedParts: owned, MissingParts: len(full.Parts) - owned,
+			TotalParts: len(full.Parts), OwnedParts: owned, MissingParts: len(full.Parts) - owned, Monitored: monitored[full.ID],
 		})
 	}
 	writeJSON(w, http.StatusOK, collections)
