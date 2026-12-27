@@ -34,6 +34,31 @@ type Definition struct {
 	// `settings` schema has no equivalent flag for us to port.
 	Settings []SettingField `yaml:"settings,omitempty"`
 	Search   SearchBlock    `yaml:"search"`
+	// Download resolves the real download link on a tracker whose search
+	// results page only ever links to a details page, never a direct
+	// magnet/torrent link (#433) -- a second fetch of that details page,
+	// then a second selector pass over it. Nil for every other definition,
+	// which gets its download link directly from search.fields.download as
+	// it always has.
+	Download *DownloadBlock `yaml:"download,omitempty"`
+}
+
+// DownloadBlock is a definition's top-level `download:` block, Jackett's
+// own "two-step download" mechanism (#433): Selectors is tried in order
+// against the row's own details-page document (not the search results
+// page) until one produces a non-empty value, which becomes the result's
+// real download link.
+type DownloadBlock struct {
+	Selectors []DownloadSelector `yaml:"selectors"`
+}
+
+// DownloadSelector is one entry in a DownloadBlock's `selectors:` list --
+// the same selector/attribute/filters shape a search field uses, just run
+// against the details page instead of a search-results row.
+type DownloadSelector struct {
+	Selector  string   `yaml:"selector"`
+	Attribute string   `yaml:"attribute,omitempty"`
+	Filters   []Filter `yaml:"filters,omitempty"`
 }
 
 // SettingField is one entry in a definition's `settings:` block.

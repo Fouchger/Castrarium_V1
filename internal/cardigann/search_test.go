@@ -190,3 +190,75 @@ func TestSearchFieldTextTemplateCanReferenceConfig(t *testing.T) {
 		}
 	}
 }
+
+// A tracker's search results page sometimes carries no direct download
+// link at all, only a details-page one -- the real link only appears on
+// that second page (#433). ResolveDownload re-runs a second selector pass
+// against that already-fetched details document.
+func TestResolveDownload(t *testing.T) {
+	def := &Definition{
+		ID: "testsite",
+		Download: &DownloadBlock{
+			Selectors: []DownloadSelector{
+				{Selector: `a[href^="magnet:?xt="]`, Attribute: "href"},
+			},
+		},
+	}
+	html := `<html><body><a class="other" href="/other">other</a><a href="magnet:?xt=urn:btih:ABC123">magnet</a></body></html>`
+	got, err := ResolveDownload(def, html)
+	if err != nil {
+		t.Fatalf("ResolveDownload: %v", err)
+	}
+	if got != "magnet:?xt=urn:btih:ABC123" {
+		t.Errorf("ResolveDownload = %q, want the magnet link", got)
+	}
+}
+
+// The first selector that finds nothing is skipped in favor of the next
+// one -- Jackett's own fallback chain for a details page whose markup
+// varies (e.g. a magnet link some rows lack, a script tag otherwise).
+func TestResolveDownloadFallsThroughSelectors(t *testing.T) {
+	def := &Definition{
+		ID: "testsite",
+		Download: &DownloadBlock{
+			Selectors: []DownloadSelector{
+				{Selector: `a[href^="magnet:?xt="]`, Attribute: "href"},
+				{Selector: `a.torrent`, Attribute: "href"},
+			},
+		},
+	}
+	html := `<html><body><a class="torrent" href="/dl/123.torrent">download</a></body></html>`
+	got, err := ResolveDownload(def, html)
+	if err != nil {
+		t.Fatalf("ResolveDownload: %v", err)
+	}
+	if got != "/dl/123.torrent" {
+		t.Errorf("ResolveDownload = %q, want /dl/123.torrent", got)
+	}
+}
+
+func TestResolveDownloadNoMatchFails(t *testing.T) {
+	def := &Definition{
+		ID:       "testsite",
+		Download: &DownloadBlock{Selectors: []DownloadSelector{{Selector: "a.nonexistent", Attribute: "href"}}},
+	}
+	if _, err := ResolveDownload(def, "<html><body></body></html>"); err == nil {
+		t.Fatal("expected an error when no selector matches, got nil")
+	}
+}
+
+func TestFetchDownloadPage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("<html><body>details page</body></html>"))
+	}))
+	defer server.Close()
+
+	def := &Definition{ID: "testsite"}
+	body, err := FetchDownloadPage(context.Background(), def, server.URL+"/details/1")
+	if err != nil {
+		t.Fatalf("FetchDownloadPage: %v", err)
+	}
+	if !strings.Contains(string(body), "details page") {
+		t.Errorf("unexpected body: %s", body)
+	}
+}
