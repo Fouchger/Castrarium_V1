@@ -1,0 +1,47 @@
+# Ported from the Jackett project's own ehentai definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/ehentai.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:` block support yet),
+# only the first results page. #352 batch 1.
+id: ehentai
+name: E-Hentai
+description: "E-Hentai is a Public site for Hentai doujinshi, manga."
+language: en-US
+type: public
+links:
+  - https://e-hentai.org/
+
+caps:
+  categorymappings:
+    - { id: "1", cat: TV/Anime, desc: "Anime", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents.php?search={{ .Keywords }}"
+  rows:
+    selector: "table.itg > tbody > tr:has(td)"
+  fields:
+    category:
+      text: "1"
+    title:
+      selector: "a[href*=\"/gallerytorrents.php?gid=\"]"
+    details:
+      selector: "a[href*=\"/g/\"]"
+      attribute: href
+    download:
+      selector: "a[href*=\"/gallerytorrents.php?gid=\"]"
+      attribute: href
+    date:
+      selector: "td:first-child"
+      optional: true
+    size:
+      selector: "td:nth-child(4)"
+    seeders:
+      selector: "td:nth-child(5)"
+    leechers:
+      selector: "td:nth-child(6)"
+    grabs:
+      selector: "td:nth-child(7)"
