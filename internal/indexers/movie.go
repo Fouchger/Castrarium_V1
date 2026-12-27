@@ -56,7 +56,11 @@ func movieIDParams(ctx context.Context, t Target, q MovieQuery) map[string]strin
 	if err != nil {
 		return nil
 	}
-	resp, err := httpClient.Do(req)
+	client, err := t.client()
+	if err != nil {
+		return nil
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil
 	}

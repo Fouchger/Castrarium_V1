@@ -22,6 +22,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // indexerView is an indexer as the UI shows it: the stored row plus what its
@@ -95,7 +96,7 @@ func (s *Server) handleTestIndexerSettings(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := testIndexer(r.Context(), ix); err != nil {
+	if err := testIndexer(r.Context(), s.DB, ix); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -277,7 +278,7 @@ func (s *Server) handleGrabIndexerRelease(w http.ResponseWriter, r *http.Request
 	}
 
 	start := time.Now()
-	err = addToDownloadClient(r.Context(), ix, body.DownloadURL)
+	err = addToDownloadClient(r.Context(), s.DB, ix, body.DownloadURL)
 	entry := db.IndexerHistoryEntry{
 		IndexerID: ix.ID, EventType: models.IndexerHistoryEventGrab, Source: models.IndexerSourceSearch,
 		Title: body.Title, Success: err == nil, ElapsedMs: int(time.Since(start).Milliseconds()),
@@ -298,7 +299,7 @@ func (s *Server) handleGrabIndexerRelease(w http.ResponseWriter, r *http.Request
 // has no session to fetch downloadURL itself, so this signs in and fetches
 // the file over Castrarium's own session instead (#384) -- see
 // sendReleaseToQbittorrentForIndexer.
-func addToDownloadClient(ctx context.Context, ix db.Indexer, downloadURL string) error {
+func addToDownloadClient(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, downloadURL string) error {
 	if !vpnTunnelHealthy(ctx) {
 		return ErrVPNTunnelDown
 	}
@@ -306,7 +307,7 @@ func addToDownloadClient(ctx context.Context, ix db.Indexer, downloadURL string)
 	if err != nil {
 		return ErrQbittorrentUnreachable
 	}
-	return sendReleaseToQbittorrentForIndexer(ctx, client, ix, downloadURL, "")
+	return sendReleaseToQbittorrentForIndexer(ctx, pool, client, ix, downloadURL, "")
 }
 
 // validFeedKey checks ?apikey= (or X-Api-Key) against either configured key.

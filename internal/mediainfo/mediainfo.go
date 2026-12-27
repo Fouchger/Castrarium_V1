@@ -27,24 +27,24 @@ type sideData struct {
 }
 
 type stream struct {
-	CodecType        string            `json:"codec_type"`
-	CodecName        string            `json:"codec_name"`
-	CodecTag         string            `json:"codec_tag_string"`
-	Profile          string            `json:"profile"`
-	BitRate          string            `json:"bit_rate"`
-	Width            int               `json:"width"`
-	Height           int               `json:"height"`
-	PixelFormat      string            `json:"pix_fmt"`
-	ColorPrimaries   string            `json:"color_primaries"`
-	ColorTransfer    string            `json:"color_transfer"`
-	FieldOrder       string            `json:"field_order"`
-	FrameRate        string            `json:"r_frame_rate"`
-	Duration         string            `json:"duration"`
-	Channels         int               `json:"channels"`
-	ChannelLayout    string            `json:"channel_layout"`
-	Tags             map[string]string `json:"tags"`
-	Disposition      map[string]int    `json:"disposition"`
-	SideData         []sideData        `json:"side_data_list"`
+	CodecType      string            `json:"codec_type"`
+	CodecName      string            `json:"codec_name"`
+	CodecTag       string            `json:"codec_tag_string"`
+	Profile        string            `json:"profile"`
+	BitRate        string            `json:"bit_rate"`
+	Width          int               `json:"width"`
+	Height         int               `json:"height"`
+	PixelFormat    string            `json:"pix_fmt"`
+	ColorPrimaries string            `json:"color_primaries"`
+	ColorTransfer  string            `json:"color_transfer"`
+	FieldOrder     string            `json:"field_order"`
+	FrameRate      string            `json:"r_frame_rate"`
+	Duration       string            `json:"duration"`
+	Channels       int               `json:"channels"`
+	ChannelLayout  string            `json:"channel_layout"`
+	Tags           map[string]string `json:"tags"`
+	Disposition    map[string]int    `json:"disposition"`
+	SideData       []sideData        `json:"side_data_list"`
 }
 
 type probeOutput struct {
@@ -59,15 +59,24 @@ type probeOutput struct {
 
 const probeTimeout = 2 * time.Minute
 
-func run(ctx context.Context, args ...string) (probeOutput, error) {
-	var out probeOutput
+// ffprobe runs ffprobe and returns its JSON.
+func ffprobe(ctx context.Context, args ...string) ([]byte, error) {
 	raw, err := exec.CommandContext(ctx, "ffprobe", append([]string{"-v", "error", "-print_format", "json"}, args...)...).Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			return out, fmt.Errorf("ffprobe: %s", strings.TrimSpace(string(exit.Stderr)))
+			return nil, fmt.Errorf("ffprobe: %s", strings.TrimSpace(string(exit.Stderr)))
 		}
-		return out, fmt.Errorf("ffprobe: %w", err)
+		return nil, fmt.Errorf("ffprobe: %w", err)
+	}
+	return raw, nil
+}
+
+func run(ctx context.Context, args ...string) (probeOutput, error) {
+	var out probeOutput
+	raw, err := ffprobe(ctx, args...)
+	if err != nil {
+		return out, err
 	}
 	return out, json.Unmarshal(raw, &out)
 }

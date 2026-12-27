@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 )
 
 // Result is what a caller needs to retry its own plain HTTP request as if
@@ -56,9 +57,10 @@ const (
 // the sidecar stays swappable for any other FlareSolverr-compatible
 // solver if that's ever wanted later.
 type v1Request struct {
-	Cmd        string `json:"cmd"`
-	URL        string `json:"url"`
-	MaxTimeout int64  `json:"maxTimeout"`
+	Cmd        string                       `json:"cmd"`
+	URL        string                       `json:"url"`
+	MaxTimeout int64                        `json:"maxTimeout"`
+	Proxy      *indexerproxy.PlaywrightProxy `json:"proxy,omitempty"`
 }
 
 type v1Cookie struct {
@@ -93,11 +95,24 @@ func solverURL() string {
 // headless Firefox, wait out a Cloudflare challenge if one appears, and
 // returns the resulting cookies (notably cf_clearance), the user agent
 // the browser presented, and the final page HTML.
-func Solve(ctx context.Context, targetURL string) (*Result, error) {
+//
+// proxy (#211/#349), when non-nil, routes the solving browser itself
+// through that proxy -- not just the plain-HTTP follow-up request a
+// caller makes with the result -- since Cloudflare's cf_clearance cookie
+// is bound to the IP that earned it: solving through a different egress
+// than the real request defeats the point. nil means "no proxy", the
+// same direct connection as before #349.
+func Solve(ctx context.Context, targetURL string, proxy *indexerproxy.Config) (*Result, error) {
+	var pwProxy *indexerproxy.PlaywrightProxy
+	if proxy != nil {
+		p := proxy.PlaywrightProxy()
+		pwProxy = &p
+	}
 	body, err := json.Marshal(v1Request{
 		Cmd:        "request.get",
 		URL:        targetURL,
 		MaxTimeout: maxTimeout.Milliseconds(),
+		Proxy:      pwProxy,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cfsolver: marshal request: %w", err)

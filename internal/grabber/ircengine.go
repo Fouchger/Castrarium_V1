@@ -117,7 +117,11 @@ func (a *App) grabIRCRelease(ctx context.Context, def db.IrcDefinition, title, d
 	if err != nil || cdef.Login == nil {
 		return client.AddTorrent(ctx, downloadURL, category)
 	}
-	data, err := cardigann.FetchAuthenticated(ctx, cdef, settings.Config, downloadURL)
+	proxy, err := db.ResolveIndexerProxyConfig(ctx, a.DB, ix)
+	if err != nil {
+		return err
+	}
+	data, err := cardigann.FetchAuthenticated(ctx, cdef, settings.Config, downloadURL, proxy)
 	if err != nil {
 		return err
 	}

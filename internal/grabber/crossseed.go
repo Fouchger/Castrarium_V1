@@ -13,6 +13,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // cardigannSettings mirrors internal/httpapi's own unexported type of the
@@ -126,7 +127,7 @@ func (a *App) crossSeedOne(ctx context.Context, client *qbittorrent.Client, t qb
 // downloading it again. Always records the attempt (hit or miss).
 func (a *App) tryCrossSeedMatch(ctx context.Context, client *qbittorrent.Client, t qbittorrent.Torrent, ix db.Indexer) {
 	ixID := ix.ID
-	releases, err := httpapi.SearchIndexer(ctx, ix, t.Name, nil)
+	releases, err := httpapi.SearchIndexer(ctx, a.DB, ix, t.Name, nil)
 	if err != nil {
 		_ = db.RecordCrossSeedMatch(ctx, a.DB, t.Hash, &ixID, nil, db.CrossSeedStatusRejected)
 		return
@@ -139,7 +140,7 @@ func (a *App) tryCrossSeedMatch(ctx context.Context, client *qbittorrent.Client,
 	}
 
 	savepath := filepath.Dir(t.ContentPath)
-	if err := injectCrossSeed(ctx, client, ix, *match, savepath); err != nil {
+	if err := injectCrossSeed(ctx, a.DB, client, ix, *match, savepath); err != nil {
 		log.Printf("grabber: cross-seed: injecting match from %s for %q: %v", ix.Name, t.Name, err)
 		_ = db.RecordCrossSeedMatch(ctx, a.DB, t.Hash, &ixID, nil, db.CrossSeedStatusRejected)
 		return
@@ -170,7 +171,7 @@ func bestCrossSeedMatch(releases []indexers.Release, sourceSize int64) *indexers
 // same way internal/httpapi.sendReleaseToQbittorrent does: a login-gated
 // Cardigann indexer's download link needs Castrarium's own session to
 // fetch (#384), which qbittorrent's own URL-fetch has no way to do.
-func injectCrossSeed(ctx context.Context, client *qbittorrent.Client, ix db.Indexer, rel indexers.Release, savepath string) error {
+func injectCrossSeed(ctx context.Context, pool *pgxpool.Pool, client *qbittorrent.Client, ix db.Indexer, rel indexers.Release, savepath string) error {
 	if ix.Implementation != models.IndexerImplementationCardigann {
 		return client.AddTorrentAtPath(ctx, rel.DownloadURL, crossSeedCategory, savepath)
 	}
@@ -183,7 +184,11 @@ func injectCrossSeed(ctx context.Context, client *qbittorrent.Client, ix db.Inde
 	if def.Login == nil {
 		return client.AddTorrentAtPath(ctx, rel.DownloadURL, crossSeedCategory, savepath)
 	}
-	data, err := cardigann.FetchAuthenticated(ctx, def, settings.Config, rel.DownloadURL)
+	proxy, err := db.ResolveIndexerProxyConfig(ctx, pool, ix)
+	if err != nil {
+		return err
+	}
+	data, err := cardigann.FetchAuthenticated(ctx, def, settings.Config, rel.DownloadURL, proxy)
 	if err != nil {
 		return err
 	}

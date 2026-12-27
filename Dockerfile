@@ -38,6 +38,7 @@ FROM node:20-alpine
 # docker-cli + the compose plugin let Settings > Downloaders (internal/
 # dockerctl) run `docker compose up/stop/pull/restart` against the sibling
 # gluetun/qbittorrent services over the mounted /var/run/docker.sock.
+# ffmpeg is for ffprobe, which reads a video file's media info.
 RUN apk add --no-cache docker-cli docker-cli-compose ffmpeg
 WORKDIR /app
 

@@ -9,18 +9,25 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 	"github.com/PuerkitoBio/goquery"
 )
 
 // NewSessionClient returns an http.Client with an empty cookie jar --
 // Login's session cookie is useless without one, so Search(WithLogin)
-// always passes a client with a Jar through to Login.
-func NewSessionClient() (*http.Client, error) {
+// always passes a client with a Jar through to Login. proxy (#349), when
+// non-nil, routes every request this client makes through it; nil keeps
+// the direct connection Search(WithLogin) always used before #349.
+func NewSessionClient(proxy *indexerproxy.Config) (*http.Client, error) {
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: new cookie jar: %w", err)
 	}
-	return &http.Client{Timeout: defaultTimeout, Jar: jar}, nil
+	transport, err := proxy.Transport()
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %w", err)
+	}
+	return &http.Client{Timeout: DefaultTimeout, Jar: jar, Transport: transport}, nil
 }
 
 // FetchAuthenticated signs in to def's private tracker (as SearchWithLogin
@@ -28,9 +35,12 @@ func NewSessionClient() (*http.Client, error) {
 // response body's raw bytes. This is the download-proxy's own building
 // block (#384): a release's download link from a login-gated indexer needs
 // the site's session to actually fetch, which the download client (and so
-// a plain AddTorrent-by-URL) doesn't have.
-func FetchAuthenticated(ctx context.Context, def *Definition, config map[string]string, downloadURL string) ([]byte, error) {
-	client, err := NewSessionClient()
+// a plain AddTorrent-by-URL) doesn't have. proxy (#211/#349) is the same
+// indexer proxy the search request itself used, if any -- a tracker
+// blocked at the IP-reputation level blocks this grab-time fetch just as
+// much as the search that found it.
+func FetchAuthenticated(ctx context.Context, def *Definition, config map[string]string, downloadURL string, proxy *indexerproxy.Config) ([]byte, error) {
+	client, err := NewSessionClient(proxy)
 	if err != nil {
 		return nil, err
 	}

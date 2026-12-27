@@ -38,12 +38,9 @@ func SearchMovieIndexer(pool *pgxpool.Pool) autosearch.MovieSearchFunc {
 		var err error
 		if ix.Implementation == models.IndexerImplementationCardigann {
 			// Cardigann definitions are searched by keywords only.
-			releases, err = SearchIndexer(ctx, ix, q.Text(), nil)
+			releases, err = SearchIndexer(ctx, pool, ix, q.Text(), nil)
 		} else {
-			releases, err = indexers.SearchMovie(ctx, indexers.Target{
-				BaseURL: ix.BaseURL, APIPath: ix.APIPath, APIKey: ix.APIKey, Categories: ix.Categories,
-			}, q)
-			err = redact.Error(err)
+			releases, err = searchTorznabMovie(ctx, pool, ix, q)
 		}
 		entry := db.IndexerHistoryEntry{
 			IndexerID: ix.ID, EventType: models.IndexerHistoryEventQuery, Source: models.IndexerSourceSearch,
@@ -55,6 +52,19 @@ func SearchMovieIndexer(pool *pgxpool.Pool) autosearch.MovieSearchFunc {
 		_ = db.RecordIndexerHistory(ctx, pool, entry)
 		return releases, err
 	}
+}
+
+// searchTorznabMovie is indexers.SearchMovie through the indexer's proxy.
+func searchTorznabMovie(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, q indexers.MovieQuery) (releases []indexers.Release, err error) {
+	// The error can quote the indexer key.
+	defer func() { err = redact.Error(err) }()
+	proxy, err := resolveIndexerProxy(ctx, pool, ix)
+	if err != nil {
+		return nil, err
+	}
+	return indexers.SearchMovie(ctx, indexers.Target{
+		BaseURL: ix.BaseURL, APIPath: ix.APIPath, APIKey: ix.APIKey, Categories: ix.Categories, Proxy: proxy,
+	}, q)
 }
 
 // QueuedMovieGrab returns a movie's grab that qbittorrent is still

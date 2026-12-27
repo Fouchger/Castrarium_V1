@@ -4,7 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strconv"
 	"testing"
+
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 )
 
 func TestSearchMovie(t *testing.T) {
@@ -45,5 +50,36 @@ func TestSearchMovie(t *testing.T) {
 		if got.InfoHash == "" || got.ImdbID == "" || got.IndexerFlags == 0 {
 			t.Errorf("attributes not read: %+v", got)
 		}
+	}
+}
+
+// Both the capability check and the search of an id search go through the
+// indexer's proxy.
+func TestSearchMovieThroughProxy(t *testing.T) {
+	var seen []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.URL.Host+" "+r.URL.Query().Get("t"))
+		if r.URL.Query().Get("t") == "caps" {
+			_, _ = w.Write([]byte(`<caps><searching><movie-search available="yes" supportedParams="imdbid"/></searching></caps>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<rss><channel><item><title>A.Movie.1999</title></item></channel></rss>`))
+	}))
+	defer proxy.Close()
+	address, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(address.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = SearchMovie(context.Background(), Target{
+		BaseURL: "http://indexer.invalid", APIPath: "/api",
+		Proxy: &indexerproxy.Config{Type: indexerproxy.TypeHTTP, Host: address.Hostname(), Port: port},
+	}, MovieQuery{Title: "A Movie", ImdbID: "tt0133093"})
+	want := []string{"indexer.invalid caps", "indexer.invalid movie"}
+	if err != nil || !slices.Equal(seen, want) {
+		t.Errorf("err = %v, proxied %q, want %q", err, seen, want)
 	}
 }

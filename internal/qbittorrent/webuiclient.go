@@ -156,6 +156,25 @@ type Torrent struct {
 	SeedingTime int64   `json:"seeding_time"`
 }
 
+// SeedLimits overrides qbittorrent's own default seed ratio/time limits
+// for one added torrent (#349, Prowlarr's per-indexer Seed Ratio/Seed
+// Time): a zero value applies no override, same as AddTorrent/
+// AddTorrentFile's pre-#349 behavior.
+type SeedLimits struct {
+	Ratio *float64
+	// Time is minutes, qbittorrent's own seedingTimeLimit unit.
+	Time *int
+}
+
+func (l SeedLimits) applyTo(form url.Values) {
+	if l.Ratio != nil {
+		form.Set("ratioLimit", strconv.FormatFloat(*l.Ratio, 'f', -1, 64))
+	}
+	if l.Time != nil {
+		form.Set("seedingTimeLimit", strconv.Itoa(*l.Time))
+	}
+}
+
 // AddTorrent sends a magnet link or .torrent URL to qbittorrent (the Go
 // equivalent of Radarr's own "Grab" action), tagged with category so it
 // lands in the matching save path from categories.json and so ListTorrents
@@ -164,7 +183,14 @@ type Torrent struct {
 // qbittorrent fetches downloadURL itself, with no session of its own -- a
 // release from a login-gated indexer needs AddTorrentFile instead (#384).
 func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) error {
+	return c.AddTorrentWithSeedLimits(ctx, downloadURL, category, SeedLimits{})
+}
+
+// AddTorrentWithSeedLimits is AddTorrent plus limits, applied as the
+// same-named form fields qbittorrent's own add-torrent API takes.
+func (c *Client) AddTorrentWithSeedLimits(ctx context.Context, downloadURL, category string, limits SeedLimits) error {
 	form := url.Values{"urls": {downloadURL}, "category": {category}}
+	limits.applyTo(form)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
@@ -192,6 +218,12 @@ func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) e
 // fetch. filename only needs a plausible name/extension; qbittorrent
 // doesn't use it beyond the multipart part itself.
 func (c *Client) AddTorrentFile(ctx context.Context, filename string, data []byte, category string) error {
+	return c.AddTorrentFileWithSeedLimits(ctx, filename, data, category, SeedLimits{})
+}
+
+// AddTorrentFileWithSeedLimits is AddTorrentFile plus limits, same as
+// AddTorrentWithSeedLimits.
+func (c *Client) AddTorrentFileWithSeedLimits(ctx context.Context, filename string, data []byte, category string, limits SeedLimits) error {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	part, err := w.CreateFormFile("torrents", filename)
@@ -203,6 +235,13 @@ func (c *Client) AddTorrentFile(ctx context.Context, filename string, data []byt
 	}
 	if err := w.WriteField("category", category); err != nil {
 		return err
+	}
+	extra := url.Values{}
+	limits.applyTo(extra)
+	for name, vals := range extra {
+		if err := w.WriteField(name, vals[0]); err != nil {
+			return err
+		}
 	}
 	if err := w.Close(); err != nil {
 		return err

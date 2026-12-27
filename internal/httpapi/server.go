@@ -338,6 +338,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewSeriesRename)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetSeries)
 			r.With(auth.RequirePermission(0)).Get("/{id}/episodes", s.handleListSeriesEpisodes)
+			r.With(auth.RequirePermission(0)).Get("/{id}/episodes/{episodeId}/file", s.handleGetEpisodeFile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/history", s.handleSeriesHistory)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/season/{season}/monitor", s.handleSetSeasonMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}/episodefiles", s.handleDeleteEpisodeFiles)
@@ -385,6 +386,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Post("/interactive-login/{sessionId}/finish", s.handleFinishInteractiveLogin)
 				r.Delete("/interactive-login/{sessionId}", s.handleCancelInteractiveLogin)
 			})
+		})
+
+		// Indexer Proxies (#349/#211): Prowlarr's Settings > Indexers >
+		// Proxies, a named proxy an indexer opts into by sharing a tag.
+		r.Route("/indexerproxy", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListIndexerProxies)
+			r.Post("/", s.handleCreateIndexerProxy)
+			r.Get("/{id}", s.handleGetIndexerProxy)
+			r.Put("/{id}", s.handleUpdateIndexerProxy)
+			r.Delete("/{id}", s.handleDeleteIndexerProxy)
 		})
 	})
 
