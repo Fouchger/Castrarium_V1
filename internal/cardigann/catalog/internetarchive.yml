@@ -1,0 +1,64 @@
+# Ported from the Jackett project's own Internet Archive definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# internetarchive.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md),
+# simplified for this engine's scope: our template engine has no
+# `re_replace`/`join` functions (only a post-extraction filter pipeline
+# does), so upstream's .Config-driven title-only/sort/category-join query
+# is replaced with its own defaults hardcoded directly into the path
+# (title-only search, sorted by newest, no category filter -- archive.org's
+# own BitTorrent-format filter already keeps results to real .torrents).
+id: internetarchive
+name: Internet Archive
+description: "Internet Archive is a non-profit digital library offering free universal access to books, movies & music, as well as archived web pages"
+language: en-US
+type: public
+links:
+  - https://archive.org/
+
+caps:
+  categorymappings:
+    - { id: audio, cat: Audio, desc: audio }
+    - { id: movies, cat: Movies, desc: movies }
+    - { id: image, cat: Other, desc: image }
+    - { id: texts, cat: Books, desc: texts }
+    - { id: software, cat: PC, desc: software }
+    - { id: web, cat: Other, desc: web }
+    - { id: collection, cat: Other, desc: collection }
+    - { id: data, cat: Other, desc: data }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: 'advancedsearch.php?q=title%3A({{ .Keywords }})%20AND%20format%3A(%22Archive%20BitTorrent%22)&fl%5B%5D=identifier,title,mediatype,item_size,downloads,btih,publicdate&sort=-publicdate&rows=100&output=json'
+      response:
+        type: json
+  rows:
+    selector: response.docs
+  fields:
+    _id:
+      selector: identifier
+    category:
+      selector: mediatype
+    title:
+      selector: title
+    details:
+      text: "details/{{ .Result._id }}"
+    download:
+      text: "download/{{ .Result._id }}/{{ .Result._id }}_archive.torrent"
+    date:
+      selector: publicdate
+    size:
+      selector: item_size
+    grabs:
+      selector: downloads
+      optional: true
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
