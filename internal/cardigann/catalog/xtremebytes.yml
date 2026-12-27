@@ -1,0 +1,91 @@
+# Ported from the Jackett project's own XtremeBytes definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# xtremebytes.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Form login with `login.selectorinputs` pulling a CSRF
+# token's value off a hidden `xb_csrf` input on the login page itself
+# (a simpler case of the same mechanism as tornado.yml, #352 batch
+# 27 -- there it's a regexp match against a `<script>` tag, here it's a
+# plain `attribute: value` scrape). Upstream's own `.Config.seedbox`-
+# gated download branch is simplified to the plain non-seedbox link
+# (same simplification as pwtorrents.yml, #352 batch 23). The
+# `case:`-based volume-factor mapping has no engine equivalent,
+# hardcoded to upstream's own "*" default. Not verified against a live
+# account: no test account is available.
+id: xtremebytes
+name: XtremeBytes
+description: "XtremeBytes is a Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://xtremebytes.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    returnto: /
+  selectorinputs:
+    xb_csrf:
+      selector: 'input[name="xb_csrf"]'
+      attribute: value
+  error:
+    - selector: 'table.main:contains("Login failed")'
+  test:
+    path: browse.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    incldead: "1"
+    search: "{{ .Keywords }}"
+  rows:
+    selector: 'table[border="0"][cellspacing="0"][cellpadding="5"] tr:has(a[href^="download.php?id="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+      attribute: title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php"]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
