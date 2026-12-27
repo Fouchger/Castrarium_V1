@@ -2,6 +2,7 @@ import Badge from '@app/components/Common/Badge';
 import { menuMessages } from '@app/components/Layout/Sidebar';
 import { Permission, useUser } from '@app/hooks/useUser';
 import {
+  CalendarIcon,
   ClockIcon,
   CogIcon,
   FilmIcon,
@@ -10,6 +11,7 @@ import {
   UsersIcon,
 } from '@heroicons/react/24/outline';
 import {
+  CalendarIcon as FilledCalendarIcon,
   ClockIcon as FilledClockIcon,
   CogIcon as FilledCogIcon,
   FilmIcon as FilledFilmIcon,
@@ -38,7 +40,7 @@ interface MenuLink {
 
 // Trimmed from upstream: no Blocklist/Issues entries (those subsystems
 // aren't part of this rewrite yet) and no expandable "more" overflow panel,
-// since our link count never exceeds the 5 the bar shows directly.
+// since the bar fits all of its links.
 const MobileMenu = ({ pendingRequestsCount }: MobileMenuProps) => {
   const intl = useIntl();
   const { hasPermission } = useUser();
@@ -51,6 +53,13 @@ const MobileMenu = ({ pendingRequestsCount }: MobileMenuProps) => {
       svgIcon: <SparklesIcon className="h-6 w-6" />,
       svgIconSelected: <FilledSparklesIcon className="h-6 w-6" />,
       activeRegExp: /^\/(discover\/?)?$/,
+    },
+    {
+      href: '/calendar',
+      messagesKey: 'calendar',
+      svgIcon: <CalendarIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledCalendarIcon className="h-6 w-6" />,
+      activeRegExp: /^\/calendar/,
     },
     {
       href: '/discover/movies',
