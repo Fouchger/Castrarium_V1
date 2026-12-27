@@ -97,7 +97,13 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: looking up movie %d: %v", history.MovieID, err)
 			continue
 		}
-		destPath, err := mediaimport.Movie(t.ContentPath, movie.RootFolder, movie.Title, movie.Year)
+		// Import into the movie's own folder, as Radarr does; it may have been
+		// edited or found under another name.
+		folder := movie.FolderPath
+		if folder == "" {
+			folder = mediaimport.MovieFolder(movie.RootFolder, movie.Title, movie.Year)
+		}
+		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, movie.Title, movie.Year)
 		if err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
 			continue // left in radarr-download, retried next run
@@ -113,6 +119,9 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		if err := db.MarkMovieImported(ctx, pool, history.MovieID, history.Quality); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
 			continue
+		}
+		if err := setMovieFileSize(ctx, pool, history.MovieID, destPath); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file size of movie %d: %v", history.MovieID, err)
 		}
 		plexsync.CompleteAndNotify(ctx, pool, "movie", movie.TmdbID, false)
 		if err := db.AddDownloadHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
@@ -175,9 +184,6 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		// directory, not a single file (#289).
 		refreshMediaServerPath(ctx, pool, "tv", filepath.Dir(destPath))
 		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
-		if err := db.SetMovieFolderPath(ctx, pool, history.MovieID, filepath.Dir(destPath)); err != nil {
-			applog.Warnf("Movies", "CheckCompletedDownloads: recording the folder of movie %d: %v", history.MovieID, err)
-		}
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)

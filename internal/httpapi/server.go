@@ -265,6 +265,11 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.Route("/movies", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/", s.handleListMovieLibrary)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/", s.handleAddMovie)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/editor", s.handleEditMovies)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/editor", s.handleDeleteMoviesBulk)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/commands", s.handleListMovieCommands)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/commands", s.handleMovieCommand)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewMovieRename)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetMovieMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)

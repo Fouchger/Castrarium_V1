@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
@@ -17,24 +18,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// handleListMovieLibrary implements GET /api/v1/movies: the Movies
-// dashboard's library grid.
-func (s *Server) handleListMovieLibrary(w http.ResponseWriter, r *http.Request) {
-	entries, err := db.ListMovieLibrary(r.Context(), s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
-		return
-	}
-	if entries == nil {
-		entries = []models.MovieLibraryEntry{}
-	}
-	writeJSON(w, http.StatusOK, entries)
-}
-
 type addMovieBody struct {
 	TmdbID           int    `json:"tmdbId"`
 	QualityProfileID int    `json:"qualityProfileId"`
 	RootFolder       string `json:"rootFolder"`
+	// Monitor is Radarr's "movieOnly" (the default), "movieAndCollection"
+	// or "none".
+	Monitor             string `json:"monitor"`
+	MinimumAvailability string `json:"minimumAvailability"`
 }
 
 // handleAddMovie implements POST /api/v1/movies: adds a title to the
@@ -46,6 +37,16 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 	var body addMovieBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TmdbID == 0 {
 		writeError(w, http.StatusBadRequest, "A valid tmdbId is required.")
+		return
+	}
+	if body.Monitor == "" {
+		body.Monitor = "movieOnly"
+	}
+	if body.MinimumAvailability == "" {
+		body.MinimumAvailability = "released"
+	}
+	if !slices.Contains([]string{"movieOnly", "movieAndCollection", "none"}, body.Monitor) || !minimumAvailabilities[body.MinimumAvailability] {
+		writeError(w, http.StatusBadRequest, "Invalid monitor or minimumAvailability.")
 		return
 	}
 
@@ -82,6 +83,27 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, http.StatusInternalServerError, "Unable to add this movie.")
 		return
+	}
+	if err := db.SetMovieImportOptions(r.Context(), s.DB, entry.ID, "", body.Monitor != "none", body.MinimumAvailability); err != nil {
+		writeError(w, http.StatusInternalServerError, "Added, but its options could not be saved.")
+		return
+	}
+	entry.Monitored, entry.MinimumAvailability = body.Monitor != "none", body.MinimumAvailability
+	// Adding a movie by hand lifts its list exclusion.
+	if err := db.RemoveImportExclusion(r.Context(), s.DB, body.TmdbID); err != nil {
+		applog.Warnf("Movies", "removing the exclusion of %q: %v", entry.Title, err)
+	}
+	if err := db.SetMovieMetadata(r.Context(), s.DB, entry.ID, movieMetadata(details)); err != nil {
+		applog.Warnf("Movies", "storing the metadata of %q: %v", entry.Title, err)
+	}
+	if body.Monitor == "movieAndCollection" && details.Collection != nil {
+		if err := s.monitorCollection(r.Context(), models.MovieCollection{
+			TmdbID: details.Collection.ID, QualityProfileID: qualityProfileID,
+			RootFolder: rootFolder, MinimumAvailability: body.MinimumAvailability,
+		}); err != nil {
+			writeError(w, http.StatusInternalServerError, "Added, but its collection could not be monitored.")
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, entry)
 }
@@ -210,20 +232,6 @@ func (s *Server) handleListCutoffUnmetMovies(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, entries)
 }
 
-// handleRemoveMovie implements DELETE /api/v1/movies/{id}.
-func (s *Server) handleRemoveMovie(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid id.")
-		return
-	}
-	if err := db.RemoveMovieFromLibrary(r.Context(), s.DB, id); err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to remove this movie.")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // addApprovedMovieToLibrary mirrors a real Overseerr+Radarr pair's own
 // behavior: approving a movie request hands it to Radarr, which then
 // manages it as a monitored library title. Run via `go` alongside
@@ -275,6 +283,8 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 				return
 			}
 		}
+
+		refreshMovie(context.Background(), s.DB, entry.ID, entry.TmdbID)
 
 		// Enqueue an immediate search rather than leaving this movie for
 		// the next hourly "Movie Auto Search" scan (see issue #15) — the

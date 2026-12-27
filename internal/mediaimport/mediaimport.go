@@ -57,12 +57,17 @@ func sanitize(name string) string {
 // extension (a higher-quality release often carries one). If the import
 // fails, the existing movie file is left as it was.
 func Movie(contentPath, rootFolder, title string, year int) (string, error) {
+	return MovieInto(contentPath, MovieFolder(rootFolder, title, year), title, year)
+}
+
+// MovieInto is Movie for a movie whose folder is already known.
+func MovieInto(contentPath, folder, title string, year int) (string, error) {
 	ext, err := singleFileExt(contentPath)
 	if err != nil {
 		return "", err
 	}
 	name := sanitize(fmt.Sprintf("%s (%d)", title, year))
-	return place(contentPath, filepath.Join(rootFolder, name), name, ext)
+	return place(contentPath, folder, name, ext)
 }
 
 // Episode imports contentPath into rootFolder as
@@ -99,17 +104,21 @@ func EpisodeInto(contentPath, seriesDir, seriesTitle string, year, season, episo
 	return place(contentPath, dir, baseName, ext)
 }
 
-// RenameMovie recomputes a movie's canonical path from rootFolder/title/
-// year (the same convention Movie uses) and, if existingPath doesn't
-// already match it, renames the file on disk to it -- the manual "Rename
-// Files" action (#392), for a title/year correction or a naming-convention
-// change made after the file was originally imported. Unlike Movie, this
-// renames in place rather than importing from a download folder: src and
-// dest are the same file, no hardlink/copy involved.
-func RenameMovie(existingPath, rootFolder, title string, year int) (string, error) {
+// MovieRenamePath is where RenameMovie would put existingPath.
+func MovieRenamePath(existingPath, movieDir, title string, year int) string {
+	return filepath.Join(movieDir, sanitize(fmt.Sprintf("%s (%d)", title, year))+filepath.Ext(existingPath))
+}
+
+// RenameMovie recomputes a movie's canonical filename from title/year and,
+// if existingPath doesn't already match it, renames the file on disk within
+// the movie's folder -- the manual "Rename Files" action (#392). As in
+// Radarr, the folder itself keeps its name. Unlike Movie, this renames in
+// place rather than importing from a download folder: src and dest are the
+// same file, no hardlink/copy involved.
+func RenameMovie(existingPath, movieDir, title string, year int) (string, error) {
 	ext := filepath.Ext(existingPath)
 	name := sanitize(fmt.Sprintf("%s (%d)", title, year))
-	return renamePlace(existingPath, filepath.Join(rootFolder, name), name, ext)
+	return renamePlace(existingPath, movieDir, name, ext)
 }
 
 // RenameEpisode is RenameMovie's per-episode counterpart, using Episode's

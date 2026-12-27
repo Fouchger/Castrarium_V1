@@ -43,6 +43,13 @@ func syncCollection(ctx context.Context, pool *pgxpool.Pool, c models.MovieColle
 		if err == nil && media.Status == models.MediaStatusBlocklisted {
 			continue
 		}
+		excluded, err := db.IsImportExcluded(ctx, pool, part.ID)
+		if err != nil {
+			return err
+		}
+		if excluded {
+			continue
+		}
 		entry, err := db.AddMovieToLibrary(ctx, pool, part.ID, part.Title, releaseYear(part.ReleaseDate), part.PosterPath, c.QualityProfileID, c.RootFolder)
 		if errors.Is(err, db.ErrAlreadyInLibrary) {
 			continue
@@ -53,6 +60,7 @@ func syncCollection(ctx context.Context, pool *pgxpool.Pool, c models.MovieColle
 		if err := db.SetMovieImportOptions(ctx, pool, entry.ID, "", true, c.MinimumAvailability); err != nil {
 			return err
 		}
+		refreshMovie(ctx, pool, entry.ID, part.ID)
 		applog.Infof("Collections", "added %q from monitored collection %q", part.Title, details.Name)
 	}
 	return nil

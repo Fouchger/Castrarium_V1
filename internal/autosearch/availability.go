@@ -6,6 +6,11 @@ package autosearch
 
 import "time"
 
+// IsAvailable is Radarr's Movie.IsAvailable for "YYYY-MM-DD" release dates.
+func IsAvailable(minimum, inCinemas, digital, physical string, now time.Time) bool {
+	return isAvailable(minimum, releaseDates{InCinemas: inCinemas, Digital: digital, Physical: physical}, now)
+}
+
 // releaseDates are a movie's TMDB release dates, "" when unknown.
 type releaseDates struct {
 	InCinemas string

@@ -520,6 +520,9 @@ type MovieDetails struct {
 	PosterPath          string              `json:"posterPath,omitempty"`
 	BackdropPath        string              `json:"backdropPath,omitempty"`
 	ReleaseDate         string              `json:"releaseDate,omitempty"`
+	OriginalTitle       string              `json:"originalTitle,omitempty"`
+	Popularity          float64             `json:"popularity"`
+	VoteCount           int                 `json:"voteCount"`
 	Runtime             int                 `json:"runtime,omitempty"`
 	Budget              int64               `json:"budget"`
 	Revenue             int64               `json:"revenue"`
@@ -586,6 +589,9 @@ type rawMovieDetails struct {
 	Genres              []Genre             `json:"genres"`
 	ProductionCompanies []rawCompanyDetails `json:"production_companies"`
 	ImdbID              string              `json:"imdb_id"`
+	OriginalTitle       string              `json:"original_title"`
+	Popularity          float64             `json:"popularity"`
+	VoteCount           int                 `json:"vote_count"`
 	Credits             struct {
 		Cast []rawCast `json:"cast"`
 		Crew []rawCrew `json:"crew"`
@@ -663,6 +669,7 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 		Genres: raw.Genres, ProductionCompanies: toCompanies(raw.ProductionCompanies),
 		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Keywords,
 		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ImdbID,
+		OriginalTitle: raw.OriginalTitle, Popularity: raw.Popularity, VoteCount: raw.VoteCount,
 	}
 	if raw.BelongsToCollection != nil {
 		out.Collection = &Collection{
