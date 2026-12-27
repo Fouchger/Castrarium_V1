@@ -34,3 +34,19 @@ type Tag struct {
 	ID    int    `json:"id"`
 	Label string `json:"label"`
 }
+
+// SeriesEpisode is one row of a series' page.
+type SeriesEpisode struct {
+	ID            int    `json:"id"`
+	SeasonNumber  int    `json:"seasonNumber"`
+	EpisodeNumber int    `json:"episodeNumber"`
+	Title         string `json:"title"`
+	Overview      string `json:"overview"`
+	AirDate       string `json:"airDate,omitempty"`
+	Monitored     bool   `json:"monitored"`
+	HasFile       bool   `json:"hasFile"`
+	Quality       string `json:"quality,omitempty"`
+	Size          int64  `json:"size"`
+	Path          string `json:"path,omitempty"`
+	Grabbed       bool   `json:"grabbed"`
+}
