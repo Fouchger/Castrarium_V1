@@ -190,9 +190,15 @@ type SearchBlock struct {
 }
 
 // SearchPath is one candidate request path, as a Go template rendered
-// against the search query (see templateContext). v1 always uses the
-// first path; Cardigann's own per-path `categories` selection (choosing
-// a path by requested category) is a later phase.
+// against the search query (see templateContext). Categories (#350)
+// scopes this path to a set of the definition's own tracker category ids
+// (one of caps.categorymappings' own `id` values each, not a standard
+// Torznab id) -- see selectSearchPath for how a query's requested
+// categories pick among several paths, Cardigann's own convention
+// (https://github.com/Jackett/Jackett/wiki/Definition-format#search): a
+// leading "!" entry negates the list, e.g. `["!", 901, 902]` meaning "use
+// this path unless only those categories were requested". A path with no
+// Categories at all is a catch-all.
 type SearchPath struct {
 	Path       string         `yaml:"path"`
 	Categories []string       `yaml:"categories,omitempty"`
