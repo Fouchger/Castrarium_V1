@@ -102,8 +102,8 @@ func TestRefreshCollections(t *testing.T) {
 	movies, err := db.ListCollectionMovies(ctx, pool, 9)
 	ok(err)
 	resource := collectionResourceOf(c, movies[9], c.LastInfoSync.UTC())
-	if len(resource.Movies) != 4 || resource.OwnedParts != 2 || resource.MissingMovies != 1 {
-		t.Fatalf("movies %d, owned %d, missing %d", len(resource.Movies), resource.OwnedParts, resource.MissingMovies)
+	if len(resource.Movies) != 4 || resource.MissingMovies != 1 {
+		t.Fatalf("movies %d, missing %d", len(resource.Movies), resource.MissingMovies)
 	}
 
 	added, err := db.GetMovieLibraryEntryByTmdbID(ctx, pool, 2)

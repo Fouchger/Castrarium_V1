@@ -651,11 +651,16 @@ export const OptionsDialog = ({
 /** Radarr's custom filter builder. */
 export const CustomFilterDialog = ({
   filter,
+  fields = FILTER_FIELDS,
+  fieldChoices,
   onSave,
   onRemove,
   onClose,
 }: {
   filter?: CustomFilter;
+  /** Another page's fields; their labels are this component's messages. */
+  fields?: typeof FILTER_FIELDS;
+  fieldChoices?: Record<string, string[][]>;
   onSave: (filter: CustomFilter) => void;
   onRemove: (key: string) => void;
   onClose: () => void;
@@ -667,7 +672,7 @@ export const CustomFilterDialog = ({
   const setRule = (i: number, patch: Partial<FilterRule>) =>
     setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const typeOf = (field: string) =>
-    FILTER_FIELDS.find(([f]) => f === field)?.[2] ?? 'string';
+    fields.find(([f]) => f === field)?.[2] ?? 'string';
   const choices: Record<string, [string, string][]> = {
     bool: [
       ['true', t('yes')],
@@ -709,7 +714,7 @@ export const CustomFilterDialog = ({
       <h4 className="mb-2 font-semibold">{t('filters')}</h4>
       {rules.map((rule, i) => {
         const type = typeOf(rule.field);
-        const options = choices[type];
+        const options = fieldChoices?.[rule.field] ?? choices[type];
         return (
           <div key={i} className="mb-2 flex gap-2">
             <select
@@ -721,11 +726,14 @@ export const CustomFilterDialog = ({
                 setRule(i, {
                   field: e.target.value,
                   op: OPERATORS[next][0],
-                  value: choices[next]?.[0][0] ?? '',
+                  value:
+                    fieldChoices?.[e.target.value]?.[0]?.[0] ??
+                    choices[next]?.[0][0] ??
+                    '',
                 });
               }}
             >
-              {FILTER_FIELDS.map(([field, message]) => (
+              {fields.map(([field, message]) => (
                 <option key={field} value={field}>
                   {t(message as keyof typeof messages)}
                 </option>

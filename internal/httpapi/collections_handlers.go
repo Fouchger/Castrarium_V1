@@ -29,11 +29,6 @@ type collectionResource struct {
 	SortTitle     string                   `json:"sortTitle"`
 	Movies        []models.CollectionMovie `json:"movies"`
 	MissingMovies int                      `json:"missingMovies"`
-	// The names the first Collections page read.
-	Name         string `json:"name"`
-	TotalParts   int    `json:"totalParts"`
-	OwnedParts   int    `json:"ownedParts"`
-	MissingParts int    `json:"missingParts"`
 }
 
 // collectionSortTitle drops a leading article, as Radarr sorts titles.
@@ -57,15 +52,11 @@ func collectionResourceOf(c models.MovieCollection, movies []models.CollectionMo
 			minimum = c.MinimumAvailability
 		}
 		m.IsAvailable = autosearch.IsAvailable(minimum, m.InCinemas, m.DigitalRelease, m.PhysicalRelease, now)
-		if m.IsExisting {
-			out.OwnedParts++
-		}
 		if !m.IsExisting && !m.IsExcluded {
 			out.MissingMovies++
 		}
 		out.Movies = append(out.Movies, m)
 	}
-	out.Name, out.TotalParts, out.MissingParts = c.Title, len(out.Movies), out.MissingMovies
 	return out
 }
 
