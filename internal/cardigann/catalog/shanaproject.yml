@@ -1,0 +1,60 @@
+# Ported from the Jackett project's own Shana Project definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# shanaproject.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md),
+# simplified for this engine's scope: the sort/order .Config toggles are
+# hardcoded to upstream's own defaults (newest first), and the elaborate
+# three-way date_full/date_abbr/date_noon Jackett-format dateparse chain
+# (our engine has no dateparse filter at all) is collapsed to one direct,
+# unparsed selector -- same accepted "cosmetic, non-blocking" gap as any
+# other site whose date format isn't in parseCardigannDate's list.
+# Real seeders/leechers aren't shown by the site either, so (like
+# upstream) they're hardcoded to 1.
+id: shanaproject
+name: Shana Project
+description: "Shana Project is a Public torrent site for anime"
+language: en-US
+type: public
+links:
+  - https://www.shanaproject.com/
+
+caps:
+  categorymappings:
+    - { id: Anime, cat: TV/Anime, desc: Anime }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search/?title={{ .Keywords }}&subber=&sort=date&dir=Descending"
+  rows:
+    selector: "div.release_block:not(div.release_head)"
+  fields:
+    category:
+      text: Anime
+    title:
+      selector: div.release_original_text
+      filters:
+        - name: re_replace
+          args: ["^(\\[.*\\]) (.*)", "$2 $1"]
+        - name: re_replace
+          args: ["(?i)(.mkv)", ""]
+    details:
+      selector: "a[href^=\"/series/\"]"
+      attribute: href
+    download:
+      selector: a.release_download
+      attribute: href
+    date:
+      selector: 'div.release_20 dd:contains(".m.")'
+      optional: true
+    size:
+      selector: div.release_size
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

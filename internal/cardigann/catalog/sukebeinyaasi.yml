@@ -1,0 +1,43 @@
+# sukebei.nyaa.si runs the same NyaaV2 codebase as nyaa.si (see nyaa.yml),
+# just for adult content, so this is authored directly against its page
+# structure the same way, not ported from Jackett/Prowlarr (whose own
+# definition uses .Config-driven filter/category/sort toggles this
+# engine's template rendering can't do inline -- see nyaa.yml's siblings
+# for that pattern elsewhere in this catalog).
+id: sukebeinyaasi
+name: sukebei.nyaa.si
+description: "sukebei.nyaa.si is a Public torrent site for adult Eastern Asian media"
+language: en-US
+type: public
+links:
+  - https://sukebei.nyaa.si/
+
+caps:
+  categorymappings:
+    - { id: "1_0", cat: XXX, desc: "Adult Art" }
+    - { id: "2_0", cat: XXX, desc: "Adult Real Life" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "?f=0&c=0_0&q={{ .Keywords }}"
+  rows:
+    selector: "tr.default,tr.danger,tr.success"
+  fields:
+    title:
+      selector: "td:nth-child(2) a:last-of-type"
+    details:
+      selector: "td:nth-child(2) a:last-of-type"
+      attribute: href
+    download:
+      selector: "td:nth-child(3) a[href^=\"magnet:\"]"
+      attribute: href
+    size:
+      selector: "td:nth-child(4)"
+    date:
+      selector: "td:nth-child(5)"
+    seeders:
+      selector: "td:nth-child(6)"
+    leechers:
+      selector: "td:nth-child(7)"
