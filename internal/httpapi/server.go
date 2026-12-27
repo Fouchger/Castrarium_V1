@@ -106,6 +106,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/"+string(svc)+"/{action}", handleDownloaderAction(svc))
 			}
 
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/torznab", s.handleGetGrabberTorznabSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/crossseed", s.handleListCrossSeedMatches)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/irc", s.handleListIrcDefinitions)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/grabber/irc", s.handleCreateIrcDefinition)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/grabber/irc/{id}", s.handleDeleteIrcDefinition)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/irc/{id}/filters", s.handleListIrcFilters)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/grabber/irc/{id}/filters", s.handleCreateIrcFilter)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/grabber/irc/{id}/filters/{filterId}", s.handleDeleteIrcFilter)
+
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun", s.handleGetGluetunSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun", s.handleSaveGluetunSettings)
 
@@ -260,6 +269,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/search", s.handleAutoSearchMovie)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
 		})
 		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
@@ -294,8 +304,10 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetSeriesMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameSeries)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/grab", s.handleGrabEpisodeRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/search", s.handleAutoSearchEpisode)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/rename", s.handleRenameEpisode)
 		})
 
 		r.Route("/indexer", func(r chi.Router) {
