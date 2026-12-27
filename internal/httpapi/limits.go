@@ -16,7 +16,7 @@ const authWindow = 15 * time.Minute
 
 // authLimits throttles the routes that accept credentials without a session.
 type authLimits struct {
-	login, loginIP, plex, resetRequest, resetConfirm *ratelimit.Limiter
+	login, loginIP, plex, mediaServer, resetRequest, resetConfirm *ratelimit.Limiter
 }
 
 func newAuthLimits() authLimits {
@@ -24,6 +24,7 @@ func newAuthLimits() authLimits {
 		login:        ratelimit.New(10, authWindow),
 		loginIP:      ratelimit.New(50, authWindow),
 		plex:         ratelimit.New(20, authWindow),
+		mediaServer:  ratelimit.New(20, authWindow),
 		resetRequest: ratelimit.New(5, authWindow),
 		resetConfirm: ratelimit.New(10, authWindow),
 	}

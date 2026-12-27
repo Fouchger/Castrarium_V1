@@ -44,19 +44,38 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
-	if settings.MediaServerType != models.MediaServerTypeNotConfigured &&
+	count, err := db.CountUsers(ctx, s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
+		return
+	}
+
+	// Before the first account exists, whichever server the setup wizard
+	// signs in to becomes the configured one.
+	if count > 0 && settings.MediaServerType != models.MediaServerTypeNotConfigured &&
 		(!settings.MediaServerLogin || settings.MediaServerType != models.MediaServerTypeJellyfin) {
 		writeError(w, http.StatusInternalServerError, "Jellyfin login is disabled")
 		return
 	}
 
 	serverURL := settings.Jellyfin.URL
+	if count == 0 && body.ServerURL != "" {
+		serverURL = body.ServerURL
+	}
 	if serverURL == "" {
-		if body.ServerURL == "" {
-			writeError(w, http.StatusBadRequest, "Server URL required.")
+		// Once an account exists, only an admin chooses the server.
+		if count > 0 {
+			writeError(w, http.StatusForbidden, "Access denied.")
 			return
 		}
-		serverURL = body.ServerURL
+		writeError(w, http.StatusBadRequest, "Server URL required.")
+		return
+	}
+
+	ip := clientIP(r)
+	if !s.limits.mediaServer.Take(ip) {
+		writeTooManyAttempts(w)
+		return
 	}
 
 	client := jellyfinapi.NewClient(serverURL)
@@ -65,6 +84,7 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "Access denied.")
 		return
 	}
+	s.limits.mediaServer.Refund(ip)
 
 	email := strings.ToLower(body.Email)
 
@@ -73,18 +93,6 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 		return
 	}
-	if isNotFound(err) {
-		if byEmail, emailErr := db.GetUserByEmail(ctx, s.DB, email); emailErr == nil {
-			user = byEmail
-		}
-	}
-
-	count, err := db.CountUsers(ctx, s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
-		return
-	}
-
 	if user.ID == 0 && count == 0 {
 		// First user ever: becomes the admin, Jellyfin becomes the
 		// configured media server, and the submitted server URL is saved —
@@ -92,6 +100,15 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		info, err := client.GetSystemInfo(account.AccessToken)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to reach that Jellyfin server.")
+			return
+		}
+		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+			m.MediaServerType = models.MediaServerTypeJellyfin
+			m.Jellyfin.URL = serverURL
+			m.Jellyfin.Name = info.ServerName
+			m.Jellyfin.ServerID = info.ID
+		}); err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}
 		created, err := db.CreateUser(ctx, s.DB, models.User{
@@ -106,18 +123,12 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}
-		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
-			m.MediaServerType = models.MediaServerTypeJellyfin
-			m.Jellyfin.URL = serverURL
-			m.Jellyfin.Name = info.ServerName
-			m.Jellyfin.ServerID = info.ID
-		}); err != nil {
+		user = created
+	} else if user.ID != 0 {
+		if user.Email, err = s.syncedEmail(ctx, user, email); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}
-		user = created
-	} else if user.ID != 0 {
-		user.Email = email
 		user.JellyfinToken = account.AccessToken
 		user.JellyfinID = &account.User.ID
 		user.JellyfinUsername = account.User.Name
@@ -133,6 +144,13 @@ func (s *Server) handleJellyfinLogin(w http.ResponseWriter, r *http.Request) {
 		// exists on the configured server, so (unlike Plex's NewPlexLogin
 		// toggle, which gates auto-importing a shared Plex user) any
 		// authenticated Jellyfin account is auto-provisioned here.
+		if taken, err := s.emailInUse(ctx, email); err != nil {
+			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
+			return
+		} else if taken {
+			writeError(w, http.StatusConflict, emailTakenMessage)
+			return
+		}
 		created, err := db.CreateUser(ctx, s.DB, models.User{
 			Email:            email,
 			JellyfinUsername: account.User.Name,
