@@ -2,6 +2,7 @@
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
+import { InteractiveLoginModal } from '@app/components/Indexers/InteractiveLoginModal';
 import type {
   CatalogEntry,
   Category,
@@ -73,6 +74,9 @@ const messages = defineMessages('components.Indexers.IndexerModals', {
   useCfsolver: 'Cloudflare bypass',
   useCfsolverHelp:
     'Enable if this site shows a Cloudflare challenge page instead of results.',
+  solveInteractively: 'Solve Login Interactively',
+  solveInteractivelyHelp:
+    'Opens a remote-controlled browser so you can sign in and solve a CAPTCHA by hand, then captures the resulting session cookie for you.',
   tags: 'Tags',
   tagsHelp: 'Comma-separated tags for this indexer',
   priority: 'Indexer Priority',
@@ -368,10 +372,15 @@ export const EditIndexerModal = ({
   // or the indexer's own settingFields (its definition, looked up
   // server-side) when editing one already saved.
   const settingFields = entry?.settings ?? indexer?.settingFields ?? [];
+  // Whether the Add/Edit UI can offer the "Solve Login Interactively"
+  // button (#481/#439), from whichever of entry/indexer is in hand.
+  const supportsInteractiveLogin =
+    entry?.supportsInteractiveLogin ?? indexer?.supportsInteractiveLogin ?? false;
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState<'test' | 'save' | null>(null);
   const [tested, setTested] = useState<boolean | null>(null);
   const [problem, setProblem] = useState('');
+  const [interactiveLogin, setInteractiveLogin] = useState(false);
 
   const set = (patch: Partial<typeof values>) => {
     setValues({ ...values, ...patch });
@@ -595,6 +604,16 @@ export const EditIndexerModal = ({
             intl.formatMessage(messages.useCfsolver),
             intl.formatMessage(messages.useCfsolverHelp)
           )}
+          {supportsInteractiveLogin && (
+            <FormRow
+              label=""
+              help={intl.formatMessage(messages.solveInteractivelyHelp)}
+            >
+              <Button onClick={() => setInteractiveLogin(true)}>
+                {intl.formatMessage(messages.solveInteractively)}
+              </Button>
+            </FormRow>
+          )}
           {settingFields.map((field) => (
             <FormRow key={field.name} label={field.label} htmlFor={field.name}>
               {field.type === 'password' ? (
@@ -649,6 +668,20 @@ export const EditIndexerModal = ({
         <p role="alert" className="break-words text-red-500">
           {problem}
         </p>
+      )}
+      {interactiveLogin && (
+        <InteractiveLoginModal
+          catalogId={values.catalogId}
+          onCaptured={(cookie) => {
+            // Every method:cookie definition's login.inputs key is named
+            // "cookie" by convention (see internal/cardigann/catalog's own
+            // examples) -- the same settings field a user would otherwise
+            // paste a DevTools-copied cookie into.
+            set({ config: { ...values.config, cookie } });
+            setInteractiveLogin(false);
+          }}
+          onClose={() => setInteractiveLogin(false)}
+        />
       )}
     </PModal>
   );
