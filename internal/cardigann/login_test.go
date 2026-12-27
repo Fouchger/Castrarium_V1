@@ -424,6 +424,75 @@ func TestLoginViaAPIKeyHeaderFailsWithWrongKey(t *testing.T) {
 	}
 }
 
+// Some TSUE-engine trackers (e.g. bitturk.yml, #352 batch 10) submit their
+// login form via AJAX to a different URL than the form's own `action`
+// attribute (or have none at all) -- login.submitpath names the real POST
+// target. Their security token is also embedded in a <script> tag's text,
+// extracted with a selectorinput's own filters rather than a plain
+// attribute/text read.
+func TestLoginSubmitPathAndSelectorInputFilters(t *testing.T) {
+	var gotPath, gotToken string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body>
+			<form id="loginbox_form"><input type="text" name="loginbox_membername"></form>
+			<script>var x = {stKey: "tok-xyz789", other: 1};</script>
+		</body></html>`))
+	})
+	mux.HandleFunc("/ajax/login.php", func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		gotToken = r.FormValue("securitytoken")
+		if r.FormValue("loginbox_membername") != "gooduser" || gotToken != "tok-xyz789" {
+			w.Write([]byte(`<html><body><div class="error">denied</div></body></html>`))
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "valid"})
+		w.Write([]byte("ok"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testsubmitpath",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:       "/",
+			Method:     "form",
+			Form:       "form#loginbox_form",
+			SubmitPath: "ajax/login.php",
+			Inputs: map[string]string{
+				"loginbox_membername": "{{ .Config.username }}",
+			},
+			SelectorInputs: map[string]LoginSelectorInput{
+				"securitytoken": {
+					Selector: `script:contains("stKey: ")`,
+					Filters: []Filter{
+						{Name: "regexp", Args: []string{`stKey: "(.+?)",`}},
+					},
+				},
+			},
+			Error: []LoginError{{Selector: "div.error"}},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"username": "gooduser"}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if gotPath != "/ajax/login.php" {
+		t.Errorf("login POSTed to %q, want /ajax/login.php", gotPath)
+	}
+	if gotToken != "tok-xyz789" {
+		t.Errorf("securitytoken sent = %q, want %q", gotToken, "tok-xyz789")
+	}
+}
+
 // A "$" rows selector (Jackett's convention, e.g. zamundalife.yml) means
 // the response body's own top-level array, for an API with no wrapper
 // object around the result list.

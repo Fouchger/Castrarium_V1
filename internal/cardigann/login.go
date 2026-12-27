@@ -118,7 +118,12 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 		return fmt.Errorf("cardigann: %s: login form %q not found on %s", def.ID, def.Login.Form, loginPageURL)
 	}
 	postURL := loginPageURL
-	if action, ok := form.Attr("action"); ok && action != "" {
+	if def.Login.SubmitPath != "" {
+		postURL, err = resolveRelative(loginPageURL, def.Login.SubmitPath)
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: invalid login submitpath %q: %w", def.ID, def.Login.SubmitPath, err)
+		}
+	} else if action, ok := form.Attr("action"); ok && action != "" {
 		postURL, err = resolveRelative(loginPageURL, action)
 		if err != nil {
 			return fmt.Errorf("cardigann: %s: invalid login form action %q: %w", def.ID, action, err)
@@ -138,12 +143,17 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 		if sel.Length() == 0 {
 			return fmt.Errorf("cardigann: %s: login selectorinput %s: selector %q not found on %s", def.ID, name, si.Selector, loginPageURL)
 		}
+		var raw string
 		if si.Attribute != "" {
-			v, _ := sel.Attr(si.Attribute)
-			values.Set(name, v)
+			raw, _ = sel.Attr(si.Attribute)
 		} else {
-			values.Set(name, strings.TrimSpace(sel.Text()))
+			raw = strings.TrimSpace(sel.Text())
 		}
+		v, err := applyFilters(raw, si.Filters)
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: login selectorinput %s: %w", def.ID, name, err)
+		}
+		values.Set(name, v)
 	}
 
 	postReq, err := http.NewRequestWithContext(ctx, http.MethodPost, postURL.String(), strings.NewReader(values.Encode()))

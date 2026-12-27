@@ -1,0 +1,100 @@
+# Ported from the Jackett project's own BlurayTracker definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bluraytracker.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a TSUE
+# 2.2 tracker (no CSRF selectorinput needed here, unlike bitturk.yml/
+# btnext.yml this batch -- just login.submitpath). The rows selector's
+# `{{ if .Config.freeleech }}` conditional is dropped -- search covers
+# every torrent -- as is the `case:` volume-factor mapping (hardcoded to
+# upstream's own "*" default) and the elaborate multi-format date chain,
+# simplified to the unix-timestamp attribute with a "now" fallback.
+# Download and magnet hrefs are tried by one selector. Not verified
+# against a live account: no test account is available.
+id: bluraytracker
+name: BlurayTracker
+description: "BlurayTracker is a CZECH Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: cs-CZ
+type: private
+
+links:
+  - https://bluraytracker.cz/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "?p=home&pid=1"
+  method: form
+  form: form#sls_form
+  submitpath: ajax/login.php
+  inputs:
+    action: login
+    loginbox_membername: "{{ .Config.username }}"
+    loginbox_password: "{{ .Config.password }}"
+    loginbox_remember: true
+  error:
+    - selector: div.error
+  test:
+    path: "?p=home&pid=1"
+    selector: div#member_info_bar
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Filmy" }
+    - { id: "40", cat: TV, desc: "TV" }
+    - { id: "7", cat: Audio, desc: "Hudba" }
+    - { id: "6", cat: PC, desc: "Aplikace/Programy" }
+    - { id: "2", cat: PC/Games, desc: "Hry" }
+    - { id: "42", cat: Books, desc: "Knihy A Časopisy" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: /
+  inputs:
+    p: torrents
+    pid: "32"
+    keywords: "{{ .Keywords }}"
+    search_type: name
+  rows:
+    selector: 'div.torrent-box[id^="torrent_"]'
+  fields:
+    category:
+      selector: 'a[href*="?p=torrents&pid=10&cid="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cid
+    title:
+      selector: 'a[href*="?p=torrents&pid=10&action=details&tid="]'
+    details:
+      selector: 'a[href*="?p=torrents&pid=10&action=details&tid="]'
+      attribute: href
+    download:
+      selector: 'a[href*="?p=torrents&pid=10&action=download&tid="], a[href^="magnet:?xt="]'
+      attribute: href
+    date:
+      selector: "div.torrentOwner abbr"
+      attribute: data-time
+      optional: true
+      default: now
+    size:
+      selector: 'a[rel="torrent_size"]'
+    seeders:
+      selector: 'a[rel="torrent_seeders"]'
+    leechers:
+      selector: 'a[rel="torrent_leechers"]'
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 0.5
