@@ -218,7 +218,7 @@ func main() {
 			applog.Warnf("DiskScan", "scheduled scan: %v", err)
 		}
 	})
-	jobs.Register(collectionSyncJobID, "Refresh Monitored Collections", collectionSyncInterval, func(ctx context.Context) {
+	jobs.Register(collectionSyncJobID, "Refresh Collections", collectionSyncInterval, func(ctx context.Context) {
 		httpapi.SyncMonitoredCollections(ctx, pool)
 	})
 	jobs.Register(movieRefreshJobID, "Refresh Movies", movieRefreshInterval, func(ctx context.Context) {

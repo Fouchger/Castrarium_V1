@@ -333,11 +333,14 @@ func (s *Server) moviesByIDs(ctx context.Context, ids []int) ([]models.MovieLibr
 }
 
 // handleMovieCommand implements POST /api/v1/movies/commands: Radarr's
-// RefreshMovie, MoviesSearch, RenameFiles, RssSync and DeleteMovieFiles.
+// RefreshMovie, MoviesSearch, RenameFiles, RssSync, DeleteMovieFiles
+// and RefreshCollections.
 func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name     string `json:"name"`
 		MovieIDs []int  `json:"movieIds"`
+		// CollectionIDs limits RefreshCollections; none means all.
+		CollectionIDs []int `json:"collectionIds"`
 		// Files are the movie file ids RenameFiles renames.
 		Files []int `json:"files"`
 	}
@@ -353,6 +356,11 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 		}
 		job.RunNow()
 		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+
+	if body.Name == refreshCollectionsName {
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": startCollectionRefresh(s.DB, body.CollectionIDs, true)})
 		return
 	}
 

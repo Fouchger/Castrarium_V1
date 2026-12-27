@@ -108,6 +108,9 @@ test_movies() {
   api_call GET "/history"
   api_call GET "/calendar"
   api_call GET "/collections"
+  api_call PUT "/collections" '{}' '^400$'
+  api_call PUT "/collections/999999" '{"monitored":false}' '^404$'
+  api_call POST "/movies/commands" '{"name":"RefreshCollections"}' '^202$'
 
   section "Movies: Library Import"
   api_call GET "/libraryimport/folders"
