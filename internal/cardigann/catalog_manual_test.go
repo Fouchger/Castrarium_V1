@@ -200,7 +200,7 @@ func TestManualCatalog1337x(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cfsolver.Solve: %v", err)
 	}
-	results, err := ParseResults(def, solved.HTML)
+	results, err := ParseResults(def, solved.HTML, nil)
 	if err != nil {
 		t.Fatalf("ParseResults: %v", err)
 	}

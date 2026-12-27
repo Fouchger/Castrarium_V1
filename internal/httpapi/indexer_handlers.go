@@ -62,7 +62,7 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 		case def.Login != nil:
 			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query}, settings.Config, nil)
 		case settings.UseCfsolver:
-			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query})
+			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query}, settings.Config)
 		default:
 			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query}, settings.Config, nil)
 		}

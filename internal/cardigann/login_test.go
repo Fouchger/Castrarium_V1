@@ -195,7 +195,7 @@ func TestSearchWithLoginFailsWithoutCredentials(t *testing.T) {
 
 func TestParseJSONResults(t *testing.T) {
 	def := jsonTestDefinition("https://example.invalid")
-	results, err := ParseJSONResults(def, []byte(jsonRowsFixture))
+	results, err := ParseJSONResults(def, []byte(jsonRowsFixture), nil)
 	if err != nil {
 		t.Fatalf("ParseJSONResults: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestFetchAuthenticatedFailsWithoutSession(t *testing.T) {
 
 func TestParseJSONResultsRowsSelectorNotArray(t *testing.T) {
 	def := jsonTestDefinition("https://example.invalid")
-	if _, err := ParseJSONResults(def, []byte(`{"torrentList": "not an array"}`)); err == nil {
+	if _, err := ParseJSONResults(def, []byte(`{"torrentList": "not an array"}`), nil); err == nil {
 		t.Fatal("expected error when rows selector doesn't select an array, got nil")
 	}
 }
@@ -663,7 +663,7 @@ func TestParseJSONResultsRootArraySelector(t *testing.T) {
 	def := jsonTestDefinition("https://example.invalid")
 	def.Search.Rows.Selector = "$"
 	const body = `[{"fid": "1", "filename": "a.torrent", "name": "A", "size": 100, "seeders": 1, "leechers": 0, "addedTimestamp": "2024-05-01 12:00:00"}]`
-	results, err := ParseJSONResults(def, []byte(body))
+	results, err := ParseJSONResults(def, []byte(body), nil)
 	if err != nil {
 		t.Fatalf("ParseJSONResults: %v", err)
 	}

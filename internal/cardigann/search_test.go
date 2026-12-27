@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -161,5 +162,31 @@ func TestSearchAppliesSearchHeadersWithNoLogin(t *testing.T) {
 	}
 	if gotReferer != server.URL+"/" {
 		t.Errorf("Referer header = %q, want %q", gotReferer, server.URL+"/")
+	}
+}
+
+// A field's own text: template can reference .Config, not just .Result --
+// a tracker whose download link embeds the user's own passkey/API key
+// directly in a field, rather than in the search path (#432).
+func TestSearchFieldTextTemplateCanReferenceConfig(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(fixtureHTML))
+	}))
+	defer server.Close()
+
+	def := testDefinition(server.URL)
+	def.Search.Fields["download"] = Field{Text: "{{ .Result.details }}?passkey={{ .Config.passkey }}"}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, map[string]string{"passkey": "abc123"}, server.Client())
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(results))
+	}
+	for _, r := range results {
+		if !strings.HasSuffix(r.Download, "?passkey=abc123") {
+			t.Errorf("Download = %q, want suffix ?passkey=abc123", r.Download)
+		}
 	}
 }

@@ -1,0 +1,95 @@
+# Ported from the Jackett project's own 1ptbar-api definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# 1ptbar-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: a GET-based `login:` with no form (an API
+# token sent as a Bearer Authorization header, checked by #431's
+# applyRequestHeaders wiring, which already applies search.headers during
+# Login() too) and a `download:`/`details:` field built from
+# .Config.passkey, which needs #432's fix to resolve at all. Upstream's
+# `inputs:` block (this engine has no search.inputs support) is inlined
+# onto the path as a literal query string; its `$raw` category-filter
+# loop, `keywordsfilters` dotted-title cleanup, and the freeleech-only
+# row filter (a .Config-driven selector toggle) are all dropped. Relies
+# on a downstream base-URL resolver for the relative details/download
+# paths (see torrentleech.yml's own precedent, #383), so no .Config.sitelink
+# (which this engine doesn't populate) is needed. #352 batch 33 (#432).
+id: 1ptbar-api
+name: 1ptbar (API)
+description: "1ptbar is a CHINESE Private Torrent Tracker for MOVIES / TV / E-LEARNING"
+language: zh-CN
+type: private
+links:
+  - https://1ptba.com/
+
+caps:
+  categorymappings:
+    - { id: 401, cat: Movies, desc: "Movie(電影)", default: true }
+    - { id: 402, cat: TV, desc: "TV Series(電視影劇)", default: true }
+    - { id: 403, cat: TV, desc: "TV Shows(電視綜藝)", default: true }
+    - { id: 404, cat: TV/Documentary, desc: "Documentaries(紀錄教育)", default: true }
+    - { id: 405, cat: TV/Anime, desc: "Animations(卡通動漫)", default: true }
+    - { id: 406, cat: Audio/Video, desc: "Music Videos(音樂短片/演唱會)", default: true }
+    - { id: 407, cat: TV/Sport, desc: "Sports(體育賽事)", default: true }
+    - { id: 408, cat: Audio, desc: "HQ Audio(高品质音频)", default: true }
+    - { id: 410, cat: PC/0day, desc: "Software(軟體)", default: true }
+    - { id: 411, cat: PC/Games, desc: "Games(電子遊戲)", default: true }
+    - { id: 412, cat: Books/EBook, desc: "eBook(電子書)", default: true }
+    - { id: 409, cat: Other, desc: "Misc(其他)", default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: apikey
+    type: text
+    label: API Token
+    required: true
+  - name: passkey
+    type: text
+    label: Passkey
+    required: true
+
+login:
+  path: api/v1/torrents
+  method: get
+  inputs:
+    per_page: 1
+  error:
+    - selector: ":root:contains(\"Unauthenticated\")"
+      message:
+        text: "The API token was not accepted."
+
+search:
+  paths:
+    - path: "api/v1/torrents?filter[title]={{ .Keywords }}&per_page=100&sorts=-id"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data.data
+  fields:
+    category:
+      selector: category
+    _id:
+      selector: id
+    title:
+      selector: name
+    details:
+      text: "details.php?id={{ .Result._id }}&hit=1"
+    download:
+      text: "download.php?id={{ .Result._id }}&passkey={{ .Config.passkey }}"
+    infohash:
+      selector: hash
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      text: now
+    downloadvolumefactor:
+      selector: promotion_info.down_multiplier
+    uploadvolumefactor:
+      selector: promotion_info.up_multiplier
