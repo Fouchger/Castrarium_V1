@@ -82,6 +82,13 @@ const messages = defineMessages('components.Indexers.IndexerModals', {
   priority: 'Indexer Priority',
   priorityHelp:
     'Indexer Priority from 1 (Highest) to 50 (Lowest). Default: 25.',
+  seedRatio: 'Seed Ratio',
+  seedRatioHelp:
+    "Overrides qbittorrent's default seed ratio limit for a release grabbed from this indexer.",
+  seedTime: 'Seed Time',
+  seedTimeHelp:
+    "Minutes. Overrides qbittorrent's default seeding time limit for a release grabbed from this indexer.",
+  seedNoOverride: 'qbittorrent default',
   advanced: 'Show advanced settings',
   test: 'Test',
   testSuccess: 'Indexer test succeeded.',
@@ -365,6 +372,8 @@ export const EditIndexerModal = ({
           categories: [] as number[],
           priority: 25,
           tags: '',
+          seedRatio: undefined as number | undefined,
+          seedTime: undefined as number | undefined,
         }
   );
   // The definition's credential/option fields (#383), e.g. a private
@@ -663,6 +672,47 @@ export const EditIndexerModal = ({
             onChange={(e) => set({ priority: Number(e.target.value) })}
           />
         </FormRow>
+      )}
+      {advanced && values.protocol === 'torrent' && (
+        <>
+          <FormRow
+            label={intl.formatMessage(messages.seedRatio)}
+            help={intl.formatMessage(messages.seedRatioHelp)}
+            htmlFor="seedRatio"
+          >
+            <input
+              id="seedRatio"
+              type="number"
+              min={0}
+              step={0.1}
+              placeholder={intl.formatMessage(messages.seedNoOverride)}
+              value={values.seedRatio ?? ''}
+              onChange={(e) =>
+                set({
+                  seedRatio: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            />
+          </FormRow>
+          <FormRow
+            label={intl.formatMessage(messages.seedTime)}
+            help={intl.formatMessage(messages.seedTimeHelp)}
+            htmlFor="seedTime"
+          >
+            <input
+              id="seedTime"
+              type="number"
+              min={0}
+              placeholder={intl.formatMessage(messages.seedNoOverride)}
+              value={values.seedTime ?? ''}
+              onChange={(e) =>
+                set({
+                  seedTime: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            />
+          </FormRow>
+        </>
       )}
       {problem && (
         <p role="alert" className="break-words text-red-500">

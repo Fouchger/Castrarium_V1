@@ -18,6 +18,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // cardigannSettings is what a Cardigann-backed Indexer row stores in its
@@ -47,9 +48,13 @@ func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
 // autosearch can't import this package without a cycle) — before #289,
 // autosearch called indexers.Search directly and so never searched a
 // Cardigann-backed indexer at all.
-func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories []int) (releases []indexers.Release, err error) {
+func SearchIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, query string, categories []int) (releases []indexers.Release, err error) {
 	// Every caller logs or returns this error, and it can quote the indexer key.
 	defer func() { err = redact.Error(err) }()
+	proxy, err := resolveIndexerProxy(ctx, pool, ix)
+	if err != nil {
+		return nil, err
+	}
 	switch ix.Implementation {
 	case models.IndexerImplementationCardigann:
 		settings := cardigannSettingsOf(ix)
@@ -63,13 +68,21 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 			// A login-gated indexer that's also Cloudflare-protected
 			// (#438): the challenge-solve and the login session need to
 			// share one client, not run one after the other separately.
-			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config)
+			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, proxy)
 		case def.Login != nil:
-			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, nil)
+			client, cerr := proxiedClient(proxy)
+			if cerr != nil {
+				return nil, cerr
+			}
+			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, client)
 		case settings.UseCfsolver:
-			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config)
+			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, proxy)
 		default:
-			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, nil)
+			client, cerr := proxiedClient(proxy)
+			if cerr != nil {
+				return nil, cerr
+			}
+			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, client)
 		}
 		if err != nil {
 			return nil, err
@@ -81,6 +94,7 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 			APIPath:    ix.APIPath,
 			APIKey:     ix.APIKey,
 			Categories: ix.Categories,
+			Proxy:      proxy,
 		}, query, categories)
 	}
 }
@@ -93,16 +107,21 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 // with no hits doesn't mean the indexer is misconfigured.
 const cardigannTestKeyword = "test"
 
-func testIndexer(ctx context.Context, ix db.Indexer) (err error) {
+func testIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer) (err error) {
 	defer func() { err = redact.Error(err) }()
 	if ix.Implementation == models.IndexerImplementationCardigann {
-		_, err := SearchIndexer(ctx, ix, cardigannTestKeyword, nil)
+		_, err := SearchIndexer(ctx, pool, ix, cardigannTestKeyword, nil)
+		return err
+	}
+	proxy, err := resolveIndexerProxy(ctx, pool, ix)
+	if err != nil {
 		return err
 	}
 	return indexers.TestCaps(ctx, indexers.Target{
 		BaseURL: ix.BaseURL,
 		APIPath: ix.APIPath,
 		APIKey:  ix.APIKey,
+		Proxy:   proxy,
 	})
 }
 
@@ -364,6 +383,9 @@ type indexerBody struct {
 	Categories     []int             `json:"categories"`
 	Priority       int               `json:"priority"`
 	Tags           []string          `json:"tags"`
+	// SeedRatio/SeedTime (#349): see db.Indexer's own doc comment.
+	SeedRatio      *float64          `json:"seedRatio,omitempty"`
+	SeedTime       *int              `json:"seedTime,omitempty"`
 }
 
 func (b indexerBody) implementation() string {
@@ -405,6 +427,8 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 			Categories:     categories,
 			Priority:       priority,
 			Tags:           b.Tags,
+			SeedRatio:      b.SeedRatio,
+			SeedTime:       b.SeedTime,
 			Settings:       settings,
 		}, nil
 	}
@@ -424,6 +448,8 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 		Categories:     b.Categories,
 		Priority:       priority,
 		Tags:           b.Tags,
+		SeedRatio:      b.SeedRatio,
+		SeedTime:       b.SeedTime,
 	}, nil
 }
 
@@ -537,7 +563,7 @@ func (s *Server) handleDeleteIndexer(w http.ResponseWriter, r *http.Request) {
 // runIndexerTest tests a saved indexer and records the attempt to history.
 func (s *Server) runIndexerTest(ctx context.Context, ix db.Indexer) error {
 	start := time.Now()
-	testErr := testIndexer(ctx, ix)
+	testErr := testIndexer(ctx, s.DB, ix)
 	entry := db.IndexerHistoryEntry{
 		IndexerID: ix.ID,
 		EventType: models.IndexerHistoryEventQuery,
@@ -617,7 +643,7 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 // carries who asked (source, host, user agent).
 func (s *Server) queryIndexer(ctx context.Context, ix db.Indexer, query string, categories []int, entry db.IndexerHistoryEntry) ([]indexers.Release, error) {
 	start := time.Now()
-	releases, err := SearchIndexer(ctx, ix, query, categories)
+	releases, err := SearchIndexer(ctx, s.DB, ix, query, categories)
 	entry.IndexerID = ix.ID
 	entry.EventType = models.IndexerHistoryEventQuery
 	entry.Query = query

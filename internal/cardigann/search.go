@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/cfsolver"
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 	"github.com/PuerkitoBio/goquery"
 	"golang.org/x/text/encoding/htmlindex"
 )
@@ -44,7 +45,7 @@ type Result struct {
 	Date     string
 }
 
-const defaultTimeout = 20 * time.Second
+const DefaultTimeout = 20 * time.Second
 
 // BuildSearchURL renders the definition's first search path against q and
 // resolves it against the definition's base link. Split out from Search
@@ -177,7 +178,7 @@ func searchRequestBody(def *Definition, q Query, config map[string]string) (stri
 func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[string]string, client *http.Client) ([]Result, error) {
 	if client == nil {
 		var err error
-		client, err = NewSessionClient()
+		client, err = NewSessionClient(nil)
 		if err != nil {
 			return nil, err
 		}
@@ -204,16 +205,16 @@ func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[s
 // Search over that same client, so the challenge-solve cookies and the
 // login-set session cookie end up reused together, same as Jackett's own
 // FlareSolverr-backed engine does.
-func SearchWithLoginViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string) ([]Result, error) {
+func SearchWithLoginViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string, proxy *indexerproxy.Config) ([]Result, error) {
 	base, err := url.Parse(def.Links[0])
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
 	}
-	solved, err := cfsolver.Solve(ctx, base.String())
+	solved, err := cfsolver.Solve(ctx, base.String(), proxy)
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(proxy)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +244,7 @@ func SearchWithLoginViaCfsolver(ctx context.Context, def *Definition, q Query, c
 // Transport harmlessly, so it's skipped in that case.
 func Search(ctx context.Context, def *Definition, q Query, config map[string]string, client *http.Client) ([]Result, error) {
 	if client == nil {
-		client = &http.Client{Timeout: defaultTimeout}
+		client = &http.Client{Timeout: DefaultTimeout}
 	}
 	if def.Login == nil {
 		if err := applySearchHeaders(def, client, config); err != nil {
@@ -360,16 +361,18 @@ func responseType(def *Definition) string {
 // through internal/cfsolver's browser-driven solver instead, and parses
 // the result the same way Search does. See cfsolver's own package doc for
 // how/why, and catalog_manual_test.go's TestManualCatalog1337x for this
-// package's one cataloged Cloudflare-protected site — and the known,
-// separately-tracked limitation where cfsolver doesn't clear its specific
-// challenge variant, which this function inherits rather than works
-// around (that's a cfsolver fix, not a cardigann one).
-func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string) ([]Result, error) {
+// package's one cataloged Cloudflare-protected site — and #211: that
+// site's challenge variant is a Cloudflare IP-reputation block on
+// Castrarium's own (datacenter) egress IP, not a browser-fingerprint
+// check, so no amount of stealth in cfsolver's own browser clears it;
+// proxy (nil by default, same as before #349) routes cfsolver's solving
+// browser through a residential/mobile-reputation IP instead, which does.
+func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string, proxy *indexerproxy.Config) ([]Result, error) {
 	reqURL, err := BuildSearchURL(def, q, config)
 	if err != nil {
 		return nil, err
 	}
-	solved, err := cfsolver.Solve(ctx, reqURL)
+	solved, err := cfsolver.Solve(ctx, reqURL, proxy)
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
 	}
@@ -698,9 +701,16 @@ func magnetURIFromInfohash(hash, title string) string {
 // FetchDownloadPage fetches detailsURL with a plain, unauthenticated
 // client -- the public-tracker counterpart to login.go's
 // FetchAuthenticated, for a two-step download (#433, def.Download) on a
-// definition with no login at all.
-func FetchDownloadPage(ctx context.Context, def *Definition, detailsURL string) ([]byte, error) {
-	client := &http.Client{Timeout: defaultTimeout}
+// definition with no login at all. proxy (#211/#349) is the same indexer
+// proxy the search request itself used, if any -- 1337x's own details
+// page, fetched here, sits behind the exact same Cloudflare IP-reputation
+// block as its search results do.
+func FetchDownloadPage(ctx context.Context, def *Definition, detailsURL string, proxy *indexerproxy.Config) ([]byte, error) {
+	transport, err := proxy.Transport()
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %w", err)
+	}
+	client := &http.Client{Timeout: DefaultTimeout, Transport: transport}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, detailsURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: build details request: %w", def.ID, err)

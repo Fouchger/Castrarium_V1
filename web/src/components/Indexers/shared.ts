@@ -24,6 +24,10 @@ export interface Indexer {
   categories: number[];
   priority: number;
   tags: string[];
+  // Per-indexer seed ratio/time overrides (#349), applied to qbittorrent
+  // at grab time; undefined means "no override".
+  seedRatio?: number;
+  seedTime?: number;
   createdAt: string;
   settings?: {
     catalogId?: string;
@@ -113,6 +117,8 @@ export const indexerBody = (ix: Indexer) => ({
   categories: ix.categories,
   priority: ix.priority,
   tags: ix.tags,
+  seedRatio: ix.seedRatio,
+  seedTime: ix.seedTime,
 });
 
 export const feedUrl = (id: number) =>

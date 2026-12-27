@@ -374,6 +374,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Delete("/interactive-login/{sessionId}", s.handleCancelInteractiveLogin)
 			})
 		})
+
+		// Indexer Proxies (#349/#211): Prowlarr's Settings > Indexers >
+		// Proxies, a named proxy an indexer opts into by sharing a tag.
+		r.Route("/indexerproxy", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListIndexerProxies)
+			r.Post("/", s.handleCreateIndexerProxy)
+			r.Get("/{id}", s.handleGetIndexerProxy)
+			r.Put("/{id}", s.handleUpdateIndexerProxy)
+			r.Delete("/{id}", s.handleDeleteIndexerProxy)
+		})
 	})
 
 	// The frontend's CachedImage component rewrites TMDB/TVDB poster URLs to

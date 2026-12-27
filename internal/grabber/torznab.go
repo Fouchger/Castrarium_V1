@@ -99,7 +99,7 @@ func (a *App) handleTorznabSearch(w http.ResponseWriter, r *http.Request) {
 		if !ix.Enabled {
 			continue
 		}
-		releases, err := httpapi.SearchIndexer(r.Context(), ix, query, categories)
+		releases, err := httpapi.SearchIndexer(r.Context(), a.DB, ix, query, categories)
 		if err != nil {
 			// One indexer failing (down, rate-limited, login expired)
 			// shouldn't fail the whole merged search — the same tolerance

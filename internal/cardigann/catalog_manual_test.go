@@ -196,7 +196,7 @@ func TestManualCatalog1337x(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildSearchURL: %v", err)
 	}
-	solved, err := cfsolver.Solve(context.Background(), searchURL)
+	solved, err := cfsolver.Solve(context.Background(), searchURL, nil)
 	if err != nil {
 		t.Fatalf("cfsolver.Solve: %v", err)
 	}
