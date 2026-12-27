@@ -3,6 +3,7 @@ export type Availability = 'announced' | 'inCinemas' | 'released';
 
 export interface Movie {
   id: number;
+  version?: number;
   tmdbId: number;
   title: string;
   year?: number;

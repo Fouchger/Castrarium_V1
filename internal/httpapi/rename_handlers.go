@@ -80,7 +80,7 @@ func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	newPath, err := mediaimport.RenameMovie(existingPath, movieDir(movie), movie.Title, movie.Year)
+	newPath, err := mediaimport.RenameMovie(existingPath, movieDir(movie), movie.Title, movie.Year, movie.Version)
 	if err != nil {
 		applog.Warnf("Movies", "handleRenameMovie: renaming movie %d: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Unable to rename the file.")

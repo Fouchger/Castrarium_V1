@@ -34,3 +34,7 @@ When code is ported or closely translated from this project:
 | 2026-12-27 | `internal/httpapi/movie_index_handlers.go`, `internal/db/movie_index.go` | `Movie.cs`, `SkyHookProxy.cs`, `MovieEditorController.cs` | Movie index backend (#477), translated to Go; metadata comes from TMDB directly |
 | 2026-12-27 | `web/src/components/LibraryMovie/` | `frontend/src/Movie/Details/`, `frontend/src/Movie/History/`, `frontend/src/InteractiveSearch/`, `frontend/src/MovieFile/` | Movie details page and its dialogs (#477), rewritten in TypeScript and Tailwind |
 | 2026-12-27 | `internal/httpapi/movie_details_handlers.go`, `internal/db/movie_details.go` | `Movie.cs`, `MovieFileController.cs`, `ExtraFileController.cs`, `HistoryController.cs` | Movie page backend (#477), translated to Go |
+
+Comparing duplicate copies in Library Import (`internal/httpapi/movie_copies.go`,
+`web/src/components/MovieLibraryImport/Duplicates.tsx`) is Castrarium's own;
+Radarr has no equivalent.
