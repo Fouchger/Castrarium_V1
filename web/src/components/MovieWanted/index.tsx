@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Transition } from '@headlessui/react';
 import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
@@ -179,7 +180,14 @@ const MovieWanted = ({ variant }: MovieWantedProps) => {
             <tbody>
               {movies.map((movie) => (
                 <tr key={movie.id} className="border-b border-gray-200 dark:border-gray-800">
-                  <td className="py-2">{movie.title}</td>
+                  <td className="py-2">
+                    <Link
+                      href={`/movies/${movie.id}`}
+                      className="hover:text-indigo-400"
+                    >
+                      {movie.title}
+                    </Link>
+                  </td>
                   <td className="py-2">{movie.year}</td>
                   {variant === 'cutoffUnmet' && (
                     <td className="py-2">{movie.fileQuality}</td>
