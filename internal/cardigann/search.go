@@ -317,10 +317,12 @@ func jsonFieldValue(row map[string]any, selector string) (value string, found bo
 // jsonPathLookup walks a dot-separated path of object keys from root,
 // erroring only on a structural mismatch (a path segment indexing into
 // something other than a JSON object) -- a simply-missing key is left to
-// the caller to treat as "not found" rather than an error.
+// the caller to treat as "not found" rather than an error. "$" (Jackett's
+// own convention, e.g. zamundalife.yml) means the root value itself, for
+// an API whose response body is a bare array rather than an object.
 func jsonPathLookup(root any, path string) (any, error) {
 	cur := root
-	if path == "" {
+	if path == "" || path == "$" {
 		return cur, nil
 	}
 	for _, segment := range strings.Split(path, ".") {
