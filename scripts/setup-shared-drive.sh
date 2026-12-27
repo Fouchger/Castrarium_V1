@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Castrarium — optional helper: mount SMB/CIFS network shares (a NAS) on
-# this host so they can be registered as Movies Root Folders
-# (Settings > Root Folders) and used by Library Import / Add Movie.
+# this host so they can be registered as library Folders
+# (Settings > Folders) and used by Library Import / Add Movie.
 #
 # Not run by install.sh and not required to use Castrarium — only useful
 # if you want Root Folders to point at a real NAS instead of local disk.
@@ -184,4 +184,4 @@ if [[ "$ALL_OK" == true ]]; then
 else
   warn "One or more shares failed to mount — see above."
 fi
-info "To use these in Castrarium: mount the right host parent directory into the app container via docker-compose.yml's /data volume, then register the resulting in-container path(s) under Settings > Root Folders."
+info "To use these in Castrarium: mount the right host parent directory into the app container via docker-compose.yml's /data volume, then register the resulting in-container path(s) under Settings > Folders."
