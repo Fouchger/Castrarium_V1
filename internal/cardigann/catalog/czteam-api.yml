@@ -1,0 +1,73 @@
+# Ported from the Jackett project's own CzTeam (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# czteam-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its API key
+# travels as a `passkey` query parameter on a plain GET rather than a
+# header -- using new support for rendering login.inputs into the login
+# GET's own query string (#352 batch 12), covered by a new unit test.
+# `rows: selector: $` is this engine's root-array JSON selector (#352
+# batch 4). The `case:`-based freeleech/double-upload mappings have no
+# equivalent field type here, hardcoded to upstream's own "*" defaults.
+# Not verified against a live account: no test passkey is available.
+id: czteam-api
+name: "CzTeam (API)"
+description: "CzTeam is a CZECH Private Torrent Tracker for GENERAL"
+language: cs-CZ
+type: private
+
+links:
+  - https://czteam.me/
+
+settings:
+  - name: passkey
+    type: text
+    label: Passkey
+    required: true
+
+login:
+  path: api.php
+  method: get
+  inputs:
+    action: latest-torrents
+    passkey: "{{ .Config.passkey }}"
+    limit: "1"
+  error:
+    - selector: ':root:contains("error")'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api.php?action=search-torrents&passkey={{ .Config.passkey }}&query={{ .Keywords }}&limit=100"
+      response:
+        type: json
+  rows:
+    selector: $
+  fields:
+    title:
+      selector: name
+    details:
+      selector: url
+    download:
+      selector: download_link
+    category:
+      selector: category_id
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    size:
+      selector: size
+    date:
+      selector: upload_date
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 259200
