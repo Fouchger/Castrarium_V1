@@ -542,6 +542,7 @@ type MovieDetails struct {
 	TheatricalDate      string              `json:"theatricalDate,omitempty"`
 	DigitalDate         string              `json:"digitalDate,omitempty"`
 	PhysicalDate        string              `json:"physicalDate,omitempty"`
+	AlternativeTitles   []AlternativeTitle  `json:"alternativeTitles,omitempty"`
 }
 
 type TvDetails struct {
@@ -571,7 +572,17 @@ type TvDetails struct {
 	NextAirDate         string              `json:"nextAirDate,omitempty"`
 }
 
+// AlternativeTitle is a title a movie is known by in one country.
+type AlternativeTitle struct {
+	Country string `json:"iso_3166_1"`
+	Title   string `json:"title"`
+	Type    string `json:"type"`
+}
+
 type rawMovieDetails struct {
+	AlternativeTitles   struct {
+		Titles []AlternativeTitle `json:"titles"`
+	} `json:"alternative_titles"`
 	ID                  int                 `json:"id"`
 	Title               string              `json:"title"`
 	Overview            string              `json:"overview"`
@@ -641,7 +652,7 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 	raw, err := cache.Fetch(movieCache, fmt.Sprintf("%d", id), func() (rawMovieDetails, error) {
 		params := url.Values{
 			"api_key":            {apiKey},
-			"append_to_response": {"credits,keywords,release_dates,videos,watch/providers"},
+			"append_to_response": {"credits,keywords,release_dates,videos,watch/providers,alternative_titles"},
 		}
 		resp, err := httpClient.Get(fmt.Sprintf("%s/movie/%d?%s", baseURL, id, params.Encode()))
 		if err != nil {
@@ -670,6 +681,7 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 		Cast: toCast(raw.Credits.Cast), Crew: toCrew(raw.Credits.Crew), Keywords: raw.Keywords.Keywords,
 		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ImdbID,
 		OriginalTitle: raw.OriginalTitle, Popularity: raw.Popularity, VoteCount: raw.VoteCount,
+		AlternativeTitles: raw.AlternativeTitles.Titles,
 	}
 	if raw.BelongsToCollection != nil {
 		out.Collection = &Collection{

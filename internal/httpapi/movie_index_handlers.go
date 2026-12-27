@@ -108,15 +108,13 @@ func (s *Server) queuedMovies(ctx context.Context) map[int]bool {
 	return out
 }
 
-// handleListMovieLibrary implements GET /api/v1/movies: the Movies index.
-func (s *Server) handleListMovieLibrary(w http.ResponseWriter, r *http.Request) {
-	items, err := db.ListMovieIndex(r.Context(), s.DB)
+// movieIndex is the library with what is worked out rather than stored.
+func (s *Server) movieIndex(ctx context.Context) ([]models.MovieIndexItem, error) {
+	items, err := db.ListMovieIndex(ctx, s.DB)
 	if err != nil {
-		applog.Warnf("Movies", "listing the library: %v", err)
-		writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
-		return
+		return nil, err
 	}
-	queued := s.queuedMovies(r.Context())
+	queued := s.queuedMovies(ctx)
 	now := time.Now()
 	for i := range items {
 		m := &items[i]
@@ -125,6 +123,17 @@ func (s *Server) handleListMovieLibrary(w http.ResponseWriter, r *http.Request) 
 		m.ReleaseDate = movieReleaseDate(m.MinimumAvailability, m.InCinemas, m.DigitalRelease, m.PhysicalRelease)
 		m.IsAvailable = autosearch.IsAvailable(m.MinimumAvailability, m.InCinemas, m.DigitalRelease, m.PhysicalRelease, now)
 		m.Queued = queued[m.ID]
+	}
+	return items, nil
+}
+
+// handleListMovieLibrary implements GET /api/v1/movies: the Movies index.
+func (s *Server) handleListMovieLibrary(w http.ResponseWriter, r *http.Request) {
+	items, err := s.movieIndex(r.Context())
+	if err != nil {
+		applog.Warnf("Movies", "listing the library: %v", err)
+		writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
+		return
 	}
 	writeJSON(w, http.StatusOK, items)
 }

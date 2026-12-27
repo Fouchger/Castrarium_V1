@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { CustomFilter, FilterRule, Movie, Options } from './types';
 
-export const moviePath = (m: Movie) => `/movie/${m.tmdbId}`;
+export const moviePath = (m: Movie) => `/movies/${m.id}`;
 
 export const sortTitle = (m: Movie) =>
   m.title.toLowerCase().replace(/^(the|an|a) /, '');
