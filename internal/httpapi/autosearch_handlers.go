@@ -30,7 +30,7 @@ func (s *Server) handleAutoSearchMovie(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "The search queue isn't available.")
 		return
 	}
-	if err := autosearch.EnqueueMovie(s.Queue, id); err != nil {
+	if err := autosearch.EnqueueMovieManual(s.Queue, id); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to start the search.")
 		return
 	}

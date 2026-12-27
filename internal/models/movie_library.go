@@ -22,4 +22,17 @@ type MovieLibraryEntry struct {
 	QualityCutoff    string    `json:"-"`
 	CutoffUnmet      bool      `json:"cutoffUnmet"`
 	AddedAt          time.Time `json:"addedAt"`
+	// FolderPath is the movie's own folder, "" if not recorded yet.
+	FolderPath          string `json:"-"`
+	MinimumAvailability string `json:"minimumAvailability"`
+}
+
+// MovieCollection is a TMDB collection's monitoring options, Radarr's
+// MovieCollection.
+type MovieCollection struct {
+	TmdbID              int    `json:"tmdbId"`
+	Monitored           bool   `json:"monitored"`
+	QualityProfileID    int    `json:"qualityProfileId"`
+	RootFolder          string `json:"rootFolder"`
+	MinimumAvailability string `json:"minimumAvailability"`
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
 // TypeSearchMovie is the one task type this package registers: search,
@@ -35,6 +36,9 @@ const TypeSearchMovie = "movie:autosearch"
 
 type searchPayload struct {
 	MovieID int `json:"movieId"`
+	// Manual is a search the user asked for, which skips the availability
+	// check as Radarr's does.
+	Manual bool `json:"manual,omitempty"`
 }
 
 // GrabFunc hands a selected release to the existing grab path
@@ -61,7 +65,16 @@ const taskUniqueTTL = 2 * time.Hour
 // "Search" trigger (internal/httpapi) and the periodic scan (cmd/server)
 // call this rather than searching inline.
 func EnqueueMovie(q *jobqueue.Queue, movieID int) error {
-	body, err := json.Marshal(searchPayload{MovieID: movieID})
+	return enqueueMovie(q, searchPayload{MovieID: movieID})
+}
+
+// EnqueueMovieManual is EnqueueMovie for a search the user asked for.
+func EnqueueMovieManual(q *jobqueue.Queue, movieID int) error {
+	return enqueueMovie(q, searchPayload{MovieID: movieID, Manual: true})
+}
+
+func enqueueMovie(q *jobqueue.Queue, p searchPayload) error {
+	body, err := json.Marshal(p)
 	if err != nil {
 		return fmt.Errorf("autosearch: encoding payload: %w", err)
 	}
@@ -76,11 +89,11 @@ func RegisterHandler(q *jobqueue.Queue, pool *pgxpool.Pool, search SearchFunc, g
 		if err := json.Unmarshal(t.Payload(), &p); err != nil {
 			return fmt.Errorf("autosearch: decoding payload: %w", err)
 		}
-		return searchAndGrab(ctx, pool, p.MovieID, search, grab)
+		return searchAndGrab(ctx, pool, p.MovieID, p.Manual, search, grab)
 	})
 }
 
-func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, search SearchFunc, grab GrabFunc) error {
+func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, manual bool, search SearchFunc, grab GrabFunc) error {
 	movie, err := db.GetMovieLibraryEntry(ctx, pool, movieID)
 	if err != nil {
 		return fmt.Errorf("autosearch: loading movie %d: %w", movieID, err)
@@ -95,6 +108,21 @@ func searchAndGrab(ctx context.Context, pool *pgxpool.Pool, movieID int, search 
 		// actually running.
 		applog.Infof("AutoSearch", "skipping %q: no longer wanted", movie.Title)
 		return nil
+	}
+
+	if !manual && movie.MinimumAvailability != "announced" {
+		details, err := tmdb.GetMovieDetails(movie.TmdbID)
+		if err != nil {
+			return fmt.Errorf("autosearch: release dates of %q: %w", movie.Title, err)
+		}
+		cinema := details.TheatricalDate
+		if cinema == "" {
+			cinema = details.ReleaseDate
+		}
+		if !isAvailable(movie.MinimumAvailability, releaseDates{InCinemas: cinema, Digital: details.DigitalDate, Physical: details.PhysicalDate}, time.Now()) {
+			applog.Infof("AutoSearch", "skipping %q: not yet available", movie.Title)
+			return nil
+		}
 	}
 
 	indexerList, err := db.ListIndexers(ctx, pool)

@@ -1,7 +1,11 @@
 import Header from '@app/components/Common/Header';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
+import { BookmarkIcon as BookmarkOutlineIcon } from '@heroicons/react/24/outline';
+import { BookmarkIcon } from '@heroicons/react/24/solid';
+import axios from 'axios';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -14,6 +18,8 @@ const messages = defineMessages('components.MovieCollections', {
   empty: "None of the library's movies belong to a TMDB collection yet.",
   owned: '{owned} / {total} owned',
   complete: 'Complete',
+  monitored: 'Monitored',
+  unmonitored: 'Unmonitored',
 });
 
 interface Collection {
@@ -23,6 +29,7 @@ interface Collection {
   totalParts: number;
   ownedParts: number;
   missingParts: number;
+  monitored: boolean;
 }
 
 const posterUrl = (path?: string) =>
@@ -32,7 +39,17 @@ const posterUrl = (path?: string) =>
 
 const MovieCollections = () => {
   const intl = useIntl();
-  const { data: collections } = useSWR<Collection[]>('/api/v1/collections');
+  const { hasPermission } = useUser();
+  const { data: collections, mutate } = useSWR<Collection[]>(
+    '/api/v1/collections'
+  );
+
+  const toggle = async (c: Collection) => {
+    await axios.put(`/api/v1/collections/${c.id}/monitor`, {
+      monitored: !c.monitored,
+    });
+    mutate();
+  };
   const title = intl.formatMessage(messages.collections);
 
   return (
@@ -51,7 +68,24 @@ const MovieCollections = () => {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={posterUrl(c.posterPath)} alt={c.name} className="w-full" />
                 <div className="p-2">
-                  <div className="truncate text-sm text-gray-900 dark:text-white">{c.name}</div>
+                  <div className="flex items-center gap-1 text-sm text-gray-900 dark:text-white">
+                    <button
+                      type="button"
+                      title={intl.formatMessage(
+                        c.monitored ? messages.monitored : messages.unmonitored
+                      )}
+                      aria-pressed={c.monitored}
+                      onClick={() => toggle(c)}
+                      hidden={!hasPermission(Permission.ADMIN)}
+                    >
+                      {c.monitored ? (
+                        <BookmarkIcon className="h-4 w-4" />
+                      ) : (
+                        <BookmarkOutlineIcon className="h-4 w-4" />
+                      )}
+                    </button>
+                    <span className="truncate">{c.name}</span>
+                  </div>
                   <div className="text-xs text-gray-600 dark:text-gray-400">
                     {c.missingParts === 0
                       ? intl.formatMessage(messages.complete)
