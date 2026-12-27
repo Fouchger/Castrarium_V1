@@ -120,8 +120,8 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
 			continue
 		}
-		if err := setMovieFileSize(ctx, pool, history.MovieID, destPath); err != nil {
-			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file size of movie %d: %v", history.MovieID, err)
+		if err := recordImportedFile(ctx, pool, movie, destPath, history.Quality, history.SourceTitle); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file of movie %d: %v", history.MovieID, err)
 		}
 		plexsync.CompleteAndNotify(ctx, pool, "movie", movie.TmdbID, false)
 		if err := db.AddDownloadHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {

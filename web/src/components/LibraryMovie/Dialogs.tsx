@@ -1,5 +1,4 @@
-// Ported from Radarr's Movie History, InteractiveSearch and Manage Files
-// dialogs. See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
+// Ported from Radarr's Movie History and InteractiveSearch dialogs. See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 import movieMessages from '@app/components/MovieLibrary/messages';
 import { Dialog } from '@app/components/SeriesLibrary/Dialogs';
 import { formatBytes, formatDate } from '@app/components/SeriesLibrary/utils';
@@ -10,7 +9,7 @@ import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 import messages from './messages';
-import type { HistoryEntry, MovieDetail, MovieFile } from './types';
+import type { HistoryEntry, MovieDetail } from './types';
 
 export const wide = '!max-w-6xl';
 export const table =
@@ -242,143 +241,6 @@ export const InteractiveSearchDialog = ({
               </tbody>
             </table>
           )}
-        </div>
-      )}
-    </Dialog>
-  );
-};
-
-/**
- * Deletes the chosen movie files after asking. With `preselected`, only that
- * question is asked; otherwise it is Radarr's Manage Files.
- */
-export const ManageFilesDialog = ({
-  movie,
-  files,
-  preselected,
-  onClose,
-  onChanged,
-}: {
-  movie: MovieDetail;
-  files: MovieFile[];
-  preselected?: string;
-  onClose: () => void;
-  onChanged: () => void;
-}) => {
-  const intl = useIntl();
-  const t = (m: keyof typeof messages) => intl.formatMessage(messages[m]);
-  const { addToast } = useToasts();
-  const [selected, setSelected] = useState<string[]>(
-    preselected ? [preselected] : []
-  );
-  const [confirming, setConfirming] = useState(!!preselected);
-  const [busy, setBusy] = useState(false);
-  const movieFiles = files.filter((f) => f.type === 'movie');
-
-  const remove = async () => {
-    setBusy(true);
-    try {
-      await axios.delete(`/api/v1/movies/${movie.id}/files`, {
-        data: { paths: selected },
-      });
-      setSelected([]);
-      setConfirming(false);
-      onChanged();
-      if (preselected) onClose();
-    } catch (e) {
-      addToast(
-        (axios.isAxiosError(e) && e.response?.data?.message) ||
-          intl.formatMessage(movieMessages.actionfailed),
-        { appearance: 'error', autoDismiss: true }
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog
-      title={`${t(preselected ? 'deletefile' : 'managefiles')} - ${movie.title}`}
-      onCancel={
-        confirming && !preselected ? () => setConfirming(false) : onClose
-      }
-      cancelText={intl.formatMessage(
-        confirming ? movieMessages.cancel : movieMessages.close
-      )}
-      onOk={() => (confirming ? remove() : setConfirming(true))}
-      okText={
-        confirming
-          ? intl.formatMessage(movieMessages.delete)
-          : t('deleteselected')
-      }
-      okButtonType="danger"
-      okDisabled={busy || !selected.length}
-      dialogClass={wide}
-    >
-      {confirming ? (
-        <p className="break-all">
-          {intl.formatMessage(messages.deleteconfirm, {
-            path: selected.join(', '),
-          })}
-        </p>
-      ) : !movieFiles.length ? (
-        <p>{t('nofiles')}</p>
-      ) : (
-        <div className="max-h-96 overflow-auto">
-          <table className={table}>
-            <thead>
-              <tr className={row}>
-                <th className="p-2">
-                  <input
-                    type="checkbox"
-                    aria-label={intl.formatMessage(movieMessages.all)}
-                    checked={selected.length === movieFiles.length}
-                    onChange={(e) =>
-                      setSelected(
-                        e.target.checked
-                          ? movieFiles.map((f) => f.relativePath)
-                          : []
-                      )
-                    }
-                  />
-                </th>
-                {[
-                  messages.relativepath,
-                  movieMessages.sizeondisk,
-                  movieMessages.moviefilequalities,
-                ].map((m) => (
-                  <th key={m.id} className="p-2">
-                    {intl.formatMessage(m)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {movieFiles.map((f) => (
-                <tr key={f.relativePath} className={row}>
-                  <td className="p-2">
-                    <input
-                      type="checkbox"
-                      aria-label={f.relativePath}
-                      checked={selected.includes(f.relativePath)}
-                      onChange={(e) =>
-                        setSelected(
-                          e.target.checked
-                            ? [...selected, f.relativePath]
-                            : selected.filter((p) => p !== f.relativePath)
-                        )
-                      }
-                    />
-                  </td>
-                  <td className="break-all p-2">{f.relativePath}</td>
-                  <td className="whitespace-nowrap p-2">
-                    {formatBytes(f.size)}
-                  </td>
-                  <td className="p-2">{f.quality}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
     </Dialog>

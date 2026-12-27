@@ -286,6 +286,9 @@ func MarkMovieFileMissing(ctx context.Context, pool *pgxpool.Pool, id int) error
 	if err != nil {
 		return err
 	}
+	if err := DeleteMovieFileRecords(ctx, pool, id); err != nil {
+		return err
+	}
 	_, err = pool.Exec(ctx,
 		`UPDATE media SET status = $1, updated_at = now() WHERE media_type = 'movie' AND tmdb_id = $2 AND status = $3
 		 AND NOT EXISTS (SELECT 1 FROM movie_library WHERE tmdb_id = $2 AND has_file)`,

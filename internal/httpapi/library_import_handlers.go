@@ -20,7 +20,6 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
-	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
@@ -288,17 +287,19 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 			return "Added, but its collection could not be monitored."
 		}
 	}
-	file := findMovieFile(path)
-	if file == "" {
+	if findMovieFile(path) == "" {
 		return ""
 	}
-	if err := db.MarkMovieImported(r.Context(), s.DB, entry.ID, models.ParseQuality(filepath.Base(file))); err != nil {
-		applog.Warnf("LibraryImport", "MarkMovieImported for tmdbId %d failed: %v", item.TmdbID, err)
+	movie, err := db.GetMovieLibraryEntry(r.Context(), s.DB, entry.ID)
+	if err == nil {
+		var files []models.MovieFile
+		if files, err = syncMovieFiles(r.Context(), s.DB, movie, path); err == nil {
+			err = applyMovieFiles(r.Context(), s.DB, movie, files)
+		}
+	}
+	if err != nil {
+		applog.Warnf("LibraryImport", "Recording the file of tmdbId %d failed: %v", item.TmdbID, err)
 		return "Added, but it could not be marked as downloaded."
 	}
-	if err := setMovieFileSize(r.Context(), s.DB, entry.ID, file); err != nil {
-		applog.Warnf("LibraryImport", "Recording the file size of tmdbId %d failed: %v", item.TmdbID, err)
-	}
-	plexsync.CompleteAndNotify(r.Context(), s.DB, "movie", item.TmdbID, false)
 	return ""
 }

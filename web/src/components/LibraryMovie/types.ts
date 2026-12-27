@@ -30,3 +30,77 @@ export interface HistoryEntry {
   indexerName?: string;
   createdAt: string;
 }
+
+export interface Language {
+  id: number;
+  name: string;
+}
+
+export interface MediaInfo {
+  videoBitDepth: number;
+  videoBitrate: number;
+  videoCodec: string;
+  videoFps: number;
+  videoDynamicRange: string;
+  videoDynamicRangeType: string;
+  resolution: string;
+  runTime: string;
+  scanType: string;
+  audioStreams: {
+    language: string;
+    title?: string;
+    codec: string;
+    channels: number;
+    channelPositions: string;
+    bitrate: number;
+  }[];
+  subtitleStreams: {
+    language: string;
+    title?: string;
+    format: string;
+    forced?: boolean;
+    hearingImpaired?: boolean;
+  }[];
+}
+
+export interface MovieFileRecord {
+  id: number;
+  relativePath: string;
+  size: number;
+  dateAdded: string;
+  quality: string;
+  proper: boolean;
+  real: boolean;
+  languages: Language[];
+  releaseGroup: string;
+  edition: string;
+  indexerFlags: number;
+  mediaInfo: MediaInfo | null;
+  qualityCutoffNotMet: boolean;
+}
+
+export interface ManualImportItem {
+  relativePath: string;
+  movieFileId?: number;
+  size: number;
+  quality: string;
+  proper: boolean;
+  real: boolean;
+  languages: Language[];
+  releaseGroup: string;
+  indexerFlags: number;
+}
+
+export interface FileOptions {
+  qualities: string[];
+  languages: Language[];
+  indexerFlags: { id: number; name: string }[];
+}
+
+export interface MovieCommand {
+  id: number;
+  name: string;
+  movieIds: number[] | null;
+  status: 'started' | 'completed' | 'failed';
+  message: string;
+}

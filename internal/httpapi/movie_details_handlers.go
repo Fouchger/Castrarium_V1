@@ -4,17 +4,14 @@ package httpapi
 // its history. See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 
 import (
-	"encoding/json"
 	"io/fs"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -145,7 +142,7 @@ func (s *Server) handleListMovieFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	files := listMovieFiles(dir)
 	// The quality recorded when the file was imported says more than its name.
-	if main := findMovieFile(dir); main != "" && movie.FileQuality != "" {
+	if main := mainMovieFile(r.Context(), s.DB, movie, dir); main != "" && movie.FileQuality != "" {
 		for i := range files {
 			if filepath.Join(dir, filepath.FromSlash(files[i].RelativePath)) == main {
 				files[i].Quality = movie.FileQuality
@@ -153,64 +150,6 @@ func (s *Server) handleListMovieFiles(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, files)
-}
-
-// handleDeleteMovieFile implements DELETE /api/v1/movies/{id}/files: removes
-// the chosen movie files from disk.
-func (s *Server) handleDeleteMovieFile(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	var body struct {
-		Paths []string `json:"paths"`
-	}
-	if err != nil || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Paths) == 0 {
-		writeError(w, http.StatusBadRequest, "A valid paths is required.")
-		return
-	}
-	ctx := r.Context()
-	movie, err := db.GetMovieLibraryEntry(ctx, s.DB, id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "Movie not found.")
-		return
-	}
-	dir, err := s.ownMovieDir(ctx, movie)
-	if err != nil {
-		applog.Warnf("Movies", "deleting files of %q: %v", movie.Title, err)
-		writeError(w, http.StatusBadRequest, "This movie's folder is not its own, so nothing was deleted.")
-		return
-	}
-	// Only a path the listing itself offers is removed.
-	known := map[string]bool{}
-	for _, f := range listMovieFiles(dir) {
-		if f.Type == "movie" {
-			known[f.RelativePath] = true
-		}
-	}
-	for _, p := range body.Paths {
-		if !known[p] {
-			writeError(w, http.StatusBadRequest, "That is not a movie file in this movie's folder.")
-			return
-		}
-	}
-	main := findMovieFile(dir)
-	for _, p := range body.Paths {
-		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(p))); err != nil && !os.IsNotExist(err) {
-			applog.Warnf("Movies", "deleting %s: %v", p, err)
-			writeError(w, http.StatusInternalServerError, "Unable to delete the file.")
-			return
-		}
-	}
-	left := findMovieFile(dir)
-	if left == "" {
-		err = db.MarkMovieFileMissing(ctx, s.DB, id)
-	} else if err = setMovieFileSize(ctx, s.DB, id, left); err == nil && left != main {
-		// Another file is now the movie's, so its quality is what counts.
-		err = db.MarkMovieImported(ctx, s.DB, id, models.ParseQuality(filepath.Base(left)))
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Deleted, but unable to update the movie.")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleMovieHistory implements GET /api/v1/movies/{id}/history.

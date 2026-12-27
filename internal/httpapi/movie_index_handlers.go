@@ -10,6 +10,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -167,7 +168,7 @@ func movieMetadata(d tmdb.MovieDetails) models.MovieMetadata {
 }
 
 // refreshMovie re-reads a movie from TMDB.
-func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) {
+func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) error {
 	details, err := tmdb.GetMovieDetails(tmdbID)
 	if err == nil {
 		err = db.SetMovieMetadata(ctx, pool, id, movieMetadata(details))
@@ -175,15 +176,32 @@ func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) {
 	if err != nil {
 		applog.Warnf("Movies", "refreshing movie %d: %v", id, err)
 	}
+	return err
 }
 
-// refreshAndScanMovie is Radarr's RefreshMovie: metadata, then the disk.
-func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry) {
-	refreshMovie(ctx, pool, movie.ID, movie.TmdbID)
+// refreshAndScanMovie is Radarr's RefreshMovie: metadata, then the disk. It
+// reports each step to progress, and returns why the disk was left unscanned
+// (warning) or what failed, in Radarr's words.
+func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry, progress func(string)) (warning string, failed error) {
+	progress("Updating info for " + movie.Title)
+	if err := refreshMovie(ctx, pool, movie.ID, movie.TmdbID); err != nil {
+		if strings.HasSuffix(err.Error(), "status 404") {
+			return "", fmt.Errorf("Movie '%s' (TMDb %d) was not found, it may have been removed from The Movie Database.", movie.Title, movie.TmdbID)
+		}
+		failed = fmt.Errorf("Couldn't refresh info for %s", movie.Title)
+	}
+	if movie.RootFolder != "" && !isDir(movieDir(movie)) {
+		if warning = rootFolderProblem(movie.RootFolder); warning != "" {
+			return warning, failed
+		}
+	}
+	progress("Scanning disk for " + movie.Title)
 	var result diskScanResult
 	if err := scanMovie(ctx, pool, movie, &result); err != nil {
 		applog.Warnf("DiskScan", "scanning %q: %v", movie.Title, err)
+		failed = errors.Join(failed, fmt.Errorf("Couldn't rescan movie %s", movie.Title))
 	}
+	return "", failed
 }
 
 // RefreshMovies is Radarr's scheduled Refresh Movie: every movie, or only
@@ -207,49 +225,99 @@ func RefreshMovies(ctx context.Context, pool *pgxpool.Pool, unrefreshedOnly bool
 	}
 	for _, m := range movies {
 		if !unrefreshedOnly || only[m.ID] {
-			refreshAndScanMovie(ctx, pool, m)
+			// Failures are logged where they happen.
+			_, _ = refreshAndScanMovie(ctx, pool, m, func(string) {})
 		}
 	}
 }
 
-// movieCommands counts the commands in progress, by name.
+// movieCommand is a command run for the Movies pages, as Radarr reports one.
+type movieCommand struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	MovieIDs []int  `json:"movieIds"`
+	// Status is "started", "completed" or "failed".
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	ended   time.Time
+}
+
+// commandKept is how long a finished command's result can still be read.
+const commandKept = 5 * time.Minute
+
 var movieCommands = struct {
 	sync.Mutex
-	running map[string]int
-}{running: map[string]int{}}
+	next int
+	list []*movieCommand
+}{}
 
-func runMovieCommand(name string, run func(context.Context)) {
+// runMovieCommand runs a command in the background and returns its id. run
+// reports progress and returns the message to finish with.
+func runMovieCommand(name string, movieIDs []int, run func(context.Context, func(string)) (string, error)) int {
 	movieCommands.Lock()
-	movieCommands.running[name]++
+	movieCommands.next++
+	command := &movieCommand{ID: movieCommands.next, Name: name, MovieIDs: movieIDs, Status: "started"}
+	movieCommands.list = append(slices.DeleteFunc(movieCommands.list, func(c *movieCommand) bool {
+		return c.Status != "started" && time.Since(c.ended) > commandKept
+	}), command)
 	movieCommands.Unlock()
+
+	update := func(apply func()) {
+		movieCommands.Lock()
+		defer movieCommands.Unlock()
+		apply()
+	}
 	go func() {
+		message, err := "", error(nil)
 		defer func() {
 			if r := recover(); r != nil {
 				applog.Errorf("Movies", "%s: recovered from panic: %v", name, r)
+				err = errors.New("Failed")
 			}
-			movieCommands.Lock()
-			if movieCommands.running[name]--; movieCommands.running[name] <= 0 {
-				delete(movieCommands.running, name)
-			}
-			movieCommands.Unlock()
+			update(func() {
+				command.Status, command.Message, command.ended = "completed", message, time.Now()
+				if err != nil {
+					command.Status, command.Message = "failed", strings.TrimSpace(err.Error()+" "+message)
+				} else if message == "" {
+					command.Message = "Completed"
+				}
+			})
 		}()
-		run(context.Background())
+		message, err = run(context.Background(), func(step string) { update(func() { command.Message = step }) })
 	}()
+	return command.ID
+}
+
+// movieCommandList copies the commands still known.
+func movieCommandList() []movieCommand {
+	movieCommands.Lock()
+	defer movieCommands.Unlock()
+	out := []movieCommand{}
+	for _, c := range movieCommands.list {
+		out = append(out, *c)
+	}
+	return out
 }
 
 // handleListMovieCommands implements GET /api/v1/movies/commands, what the
 // toolbar spins on.
 func (s *Server) handleListMovieCommands(w http.ResponseWriter, _ *http.Request) {
-	movieCommands.Lock()
 	running := []string{}
-	for name := range movieCommands.running {
-		running = append(running, name)
+	for _, c := range movieCommandList() {
+		if c.Status == "started" && !slices.Contains(running, c.Name) {
+			running = append(running, c.Name)
+		}
 	}
-	movieCommands.Unlock()
 	if job := jobs.ByID(movieRssSyncJobID); job != nil && job.Status().Running {
 		running = append(running, "RssSync")
 	}
 	writeJSON(w, http.StatusOK, running)
+}
+
+// handleMovieCommandStatus implements GET /api/v1/movies/commands/status:
+// each recent command with its movies, progress and result.
+func (s *Server) handleMovieCommandStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, movieCommandList())
 }
 
 func (s *Server) moviesByIDs(ctx context.Context, ids []int) ([]models.MovieLibraryEntry, error) {
@@ -293,11 +361,22 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	switch body.Name {
 	case "RefreshMovie":
-		runMovieCommand(body.Name, func(ctx context.Context) {
+		id := runMovieCommand(body.Name, body.MovieIDs, func(ctx context.Context, progress func(string)) (string, error) {
+			var messages []string
+			var failed error
 			for _, movie := range library {
-				refreshAndScanMovie(ctx, s.DB, movie)
+				warning, err := refreshAndScanMovie(ctx, s.DB, movie, progress)
+				if warning != "" {
+					messages = append(messages, warning)
+				}
+				if err != nil {
+					failed = errors.Join(failed, err)
+				}
 			}
+			return strings.Join(messages, " "), failed
 		})
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": id})
+		return
 	case "MoviesSearch":
 		if s.Queue == nil {
 			writeError(w, http.StatusServiceUnavailable, "Search is not ready yet.")
@@ -309,12 +388,15 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "DeleteMovieFiles":
-		runMovieCommand(body.Name, func(ctx context.Context) {
+		runMovieCommand(body.Name, body.MovieIDs, func(ctx context.Context, _ func(string)) (string, error) {
+			var failed error
 			for _, movie := range library {
 				if err := s.deleteMovieFiles(ctx, movie); err != nil {
 					applog.Warnf("Movies", "deleting files of %q: %v", movie.Title, err)
+					failed = errors.Join(failed, fmt.Errorf("Unable to delete the files of %s", movie.Title))
 				}
 			}
+			return "", failed
 		})
 	default:
 		writeError(w, http.StatusBadRequest, "Unknown command.")
@@ -560,7 +642,7 @@ func (s *Server) handlePreviewMovieRename(w http.ResponseWriter, r *http.Request
 	}
 	out := []movieRename{}
 	for _, movie := range library {
-		existing := findMovieFile(movieDir(movie))
+		existing := mainMovieFile(r.Context(), s.DB, movie, movieDir(movie))
 		if existing == "" {
 			continue
 		}

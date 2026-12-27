@@ -74,7 +74,7 @@ func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existingPath := findMovieFile(movieDir(movie))
+	existingPath := mainMovieFile(r.Context(), s.DB, movie, movieDir(movie))
 	if existingPath == "" {
 		writeError(w, http.StatusNotFound, "Could not find this movie's file on disk.")
 		return
@@ -85,6 +85,11 @@ func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
 		applog.Warnf("Movies", "handleRenameMovie: renaming movie %d: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Unable to rename the file.")
 		return
+	}
+
+	// The renamed file keeps its record.
+	if _, err := syncMovieFiles(r.Context(), s.DB, movie, movieDir(movie)); err != nil {
+		applog.Warnf("Movies", "handleRenameMovie: recording the new name of movie %d: %v", id, err)
 	}
 
 	if history, err := db.FindLatestGrab(r.Context(), s.DB, id); err == nil {

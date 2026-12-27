@@ -82,7 +82,12 @@ test_movies() {
     api_call GET "/movies/$movie_id"
     api_call GET "/movies/$movie_id/files"
     api_call GET "/movies/$movie_id/history"
-    api_call DELETE "/movies/$movie_id/files" '{"paths":["../../etc/passwd"]}' '^400$'
+    api_call GET "/movies/$movie_id/moviefiles"
+    api_call GET "/movies/$movie_id/manualimport"
+    api_call DELETE "/movies/$movie_id/moviefiles" '{"ids":[]}' '^400$'
+    api_call POST "/movies/$movie_id/manualimport" '{"files":[{"relativePath":"../../etc/passwd"}]}' '^400$'
+    api_call GET "/movies/fileoptions"
+    api_call GET "/movies/commands/status"
   fi
 
   section "Movies: Wanted, Activity, Calendar, Collections"

@@ -34,6 +34,9 @@ When code is ported or closely translated from this project:
 | 2026-12-27 | `internal/httpapi/movie_index_handlers.go`, `internal/db/movie_index.go` | `Movie.cs`, `SkyHookProxy.cs`, `MovieEditorController.cs` | Movie index backend (#477), translated to Go; metadata comes from TMDB directly |
 | 2026-12-27 | `web/src/components/LibraryMovie/` | `frontend/src/Movie/Details/`, `frontend/src/Movie/History/`, `frontend/src/InteractiveSearch/`, `frontend/src/MovieFile/` | Movie details page and its dialogs (#477), rewritten in TypeScript and Tailwind |
 | 2026-12-27 | `internal/httpapi/movie_details_handlers.go`, `internal/db/movie_details.go` | `Movie.cs`, `MovieFileController.cs`, `ExtraFileController.cs`, `HistoryController.cs` | Movie page backend (#477), translated to Go |
+| 2026-12-28 | `internal/models/language.go`, `internal/models/release.go` | `Language.cs`, `IsoLanguages.cs`, `LanguageParser.cs`, `ReleaseGroupParser.cs`, `ParserCommon.cs`, `Parser.cs` (edition), `QualityParser.cs` (revision), `IndexerFlags.cs` | File name parsing (#496), translated to Go; lookarounds rewritten for RE2 |
+| 2026-12-28 | `internal/mediainfo/`, `internal/httpapi/movie_files.go`, `internal/httpapi/movie_index_handlers.go` (commands) | `VideoFileInfoReader.cs`, `MediaInfoFormatter.cs`, `MediaInfoResource.cs`, `DiskScanService.cs`, `MediaFileTableCleanupService.cs`, `MediaFileDeletionService.cs`, `ManualImportService.cs`, `AggregateLanguage.cs`, `MovieFileController.cs`, `RefreshMovieService.cs` | Movie file records, Manage Files and Refresh & Scan (#492, #496) |
+| 2026-12-28 | `web/src/components/LibraryMovie/` | `frontend/src/MovieFile/`, `frontend/src/InteractiveImport/`, `formatBitrate.ts` | Files table, Edit Movie File, media info and Manage Files (#496) |
 
 Comparing duplicate copies in Library Import (`internal/httpapi/movie_copies.go`,
 `web/src/components/MovieLibraryImport/Duplicates.tsx`) is Castrarium's own;

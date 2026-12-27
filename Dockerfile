@@ -34,10 +34,11 @@ ENTRYPOINT ["/usr/local/bin/castrarium-grabber"]
 
 # --- Runtime ----------------------------------------------------------------
 FROM node:20-alpine
+# ffmpeg is for ffprobe, which reads each movie file's media info.
 # docker-cli + the compose plugin let Settings > Downloaders (internal/
 # dockerctl) run `docker compose up/stop/pull/restart` against the sibling
 # gluetun/qbittorrent services over the mounted /var/run/docker.sock.
-RUN apk add --no-cache docker-cli docker-cli-compose
+RUN apk add --no-cache docker-cli docker-cli-compose ffmpeg
 WORKDIR /app
 
 COPY --from=go-build /out/castrarium /usr/local/bin/castrarium

@@ -166,11 +166,6 @@ func ApplyMovieTags(ctx context.Context, pool *pgxpool.Pool, movieID int, tags [
 	return err
 }
 
-// SetMovieFileSize records the size of a movie's file.
-func SetMovieFileSize(ctx context.Context, pool *pgxpool.Pool, movieID int, size int64) error {
-	_, err := pool.Exec(ctx, `UPDATE movie_library SET file_size = $1 WHERE id = $2`, size, movieID)
-	return err
-}
 
 // AddImportExclusion keeps monitored collections from adding a movie again.
 func AddImportExclusion(ctx context.Context, pool *pgxpool.Pool, tmdbID int, title string) error {
