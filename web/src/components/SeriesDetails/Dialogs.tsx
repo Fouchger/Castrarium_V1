@@ -1,14 +1,18 @@
 // Ported from Sonarr's Episode details, History, InteractiveSearch and Manage
 // Episodes dialogs. See THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
 import { Dialog } from '@app/components/SeriesLibrary/Dialogs';
+import seriesMessages from '@app/components/SeriesLibrary/messages';
 import { formatBytes, formatDate } from '@app/components/SeriesLibrary/utils';
 import useToasts from '@app/hooks/useToasts';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { BookmarkIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
+import EpisodeSummary from './EpisodeSummary';
 import messages from './messages';
+import { Status } from './Season';
 import { code, type Episode, type SeriesDetail } from './types';
 
 const wide = '!max-w-6xl';
@@ -270,11 +274,34 @@ export const EpisodeDialog = ({
   const [tab, setTab] = useState(initialTab);
   return (
     <Dialog
-      title={`${series.title} - ${code(episode.seasonNumber, episode.episodeNumber)} - ${episode.title}`}
       onCancel={onClose}
       cancelText={intl.formatMessage(messages.close)}
       dialogClass={wide}
     >
+      <div className="mb-3">
+        <div className="text-sm">
+          <span className="text-indigo-500">{series.title}</span>
+          <span className="text-gray-500">
+            {' '}
+            / {episode.seasonNumber}x
+            {String(episode.episodeNumber).padStart(2, '0')}
+          </span>
+        </div>
+        <h2 className="text-xl font-bold">
+          {episode.title || intl.formatMessage(messages.tba)}
+        </h2>
+        <div className="mt-1 flex gap-2 text-xs">
+          <span className="flex items-center gap-1 rounded-full bg-gray-200 px-2 py-0.5 dark:bg-gray-700">
+            <BookmarkIcon
+              className={`h-3 w-3 ${episode.monitored ? '' : 'opacity-25'}`}
+            />
+            {intl.formatMessage(
+              seriesMessages[episode.monitored ? 'monitored' : 'unmonitored']
+            )}
+          </span>
+          <Status episode={episode} text />
+        </div>
+      </div>
       <div className="mb-3 flex gap-2 border-b border-gray-300 dark:border-gray-700">
         {(['details', 'history', 'search'] as EpisodeTab[]).map((name) => (
           <button
@@ -288,27 +315,11 @@ export const EpisodeDialog = ({
         ))}
       </div>
       {tab === 'details' && (
-        <div className="space-y-2 text-sm">
-          {episode.airDate && (
-            <p>
-              {intl.formatMessage(messages.airs, {
-                date: formatDate(episode.airDate),
-              })}
-              {series.network ? ` · ${series.network}` : ''} ·{' '}
-              {series.qualityProfile}
-            </p>
-          )}
-          <p>
-            {episode.overview || intl.formatMessage(messages.nooverview)}
-          </p>
-          <p className="break-all font-mono text-xs">
-            {episode.hasFile
-              ? [episode.path, formatBytes(episode.size), episode.quality]
-                  .filter(Boolean)
-                  .join(' · ')
-              : intl.formatMessage(messages.nofile)}
-          </p>
-        </div>
+        <EpisodeSummary
+          series={series}
+          episode={episode}
+          onChanged={onChanged}
+        />
       )}
       {tab === 'history' && (
         <History seriesId={series.id} episodeId={episode.id} />
