@@ -304,9 +304,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/series", s.handleRunSeriesLibraryImport)
 		})
 
+		r.With(auth.RequirePermission(0)).Get("/tag", s.handleListTags)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/tag", s.handleAddTag)
 		r.Route("/series", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/", s.handleListSeriesLibrary)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/", s.handleAddSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/editor", s.handleEditSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/editor", s.handleDeleteSeriesBulk)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/monitor", s.handleMonitorSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/commands", s.handleListSeriesCommands)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/commands", s.handleSeriesCommand)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewSeriesRename)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetSeriesMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)

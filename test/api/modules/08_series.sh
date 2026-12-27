@@ -83,6 +83,28 @@ test_series() {
   api_call GET "/libraryimport/series/scan"
   api_call POST "/libraryimport/series" '{"items":[]}'
 
+  section "Series: index, editor and commands"
+  api_call GET "/tag"
+  api_call POST "/tag" '{"label":"ApiTest"}'
+  local tag_id
+  tag_id="$(grep -o '"id":[0-9]*' "$LAST_BODY_FILE" | head -1 | grep -o '[0-9]*')"
+  api_call GET "/series/commands"
+  api_call POST "/series/commands" '{"name":"RssSync"}' '^202$'
+  api_call POST "/series/commands" '{"name":"Nope","seriesIds":[1]}' '^400$'
+  api_call PUT "/series/editor" '{"seriesIds":[]}' '^400$'
+  api_call DELETE "/series/editor" '{"seriesIds":[]}' '^400$'
+  api_call POST "/series/monitor" '{"seriesIds":[],"monitor":"all"}' '^400$'
+  if [[ -n "${series_id:-}" ]]; then
+    local ids="{\"seriesIds\":[$series_id]"
+    api_call POST "/series/commands" "{\"name\":\"RefreshSeries\",\"seriesIds\":[$series_id]}" '^202$'
+    api_call POST "/series/commands" "{\"name\":\"SeriesSearch\",\"seriesIds\":[$series_id]}" '^202$'
+    api_call PUT "/series/editor" "$ids,\"monitorNewItems\":\"none\",\"seriesType\":\"standard\",\"tags\":[${tag_id:-1}],\"applyTags\":\"add\"}" '^204$'
+    api_call PUT "/series/editor" "$ids,\"path\":\"/etc\",\"moveFiles\":true}" '^400$'
+    api_call POST "/series/monitor" "$ids,\"monitor\":\"future\"}" '^204$'
+    api_call GET "/series/rename?ids=$series_id"
+    api_call GET "/series"
+  fi
+
   section "Series: cleanup"
   if [[ -n "${series_id:-}" ]]; then
     api_call DELETE "/series/$series_id" '' '^20[04]$'

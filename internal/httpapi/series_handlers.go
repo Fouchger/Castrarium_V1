@@ -17,20 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// handleListSeriesLibrary implements GET /api/v1/series: the Series
-// dashboard's library grid.
-func (s *Server) handleListSeriesLibrary(w http.ResponseWriter, r *http.Request) {
-	entries, err := db.ListSeriesLibrary(r.Context(), s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to retrieve the series library.")
-		return
-	}
-	if entries == nil {
-		entries = []models.SeriesLibraryEntry{}
-	}
-	writeJSON(w, http.StatusOK, entries)
-}
-
 type addSeriesBody struct {
 	TmdbID           int    `json:"tmdbId"`
 	QualityProfileID int    `json:"qualityProfileId"`
@@ -167,20 +153,6 @@ func (s *Server) handleSetSeriesQualityProfile(w http.ResponseWriter, r *http.Re
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleRemoveSeries implements DELETE /api/v1/series/{id}.
-func (s *Server) handleRemoveSeries(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid id.")
-		return
-	}
-	if err := db.RemoveSeriesFromLibrary(r.Context(), s.DB, id); err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to remove this series.")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // addApprovedSeriesToLibrary mirrors addApprovedMovieToLibrary
 // (movies_handlers.go) for the "tv" media type: approving a series request
 // hands it to Castrarium's own series library the same way an approved
@@ -257,8 +229,8 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 	}()
 }
 
-// RefreshMonitoredSeries re-reads TMDB for every monitored series, so
-// episodes and seasons announced after it was added show up.
+// RefreshMonitoredSeries re-reads TMDB for every series, so metadata stays
+// current and newly announced episodes and seasons show up.
 func RefreshMonitoredSeries(ctx context.Context, pool *pgxpool.Pool) {
 	all, err := db.ListSeriesLibrary(ctx, pool)
 	if err != nil {
@@ -269,14 +241,8 @@ func RefreshMonitoredSeries(ctx context.Context, pool *pgxpool.Pool) {
 		if ctx.Err() != nil {
 			return
 		}
-		if !series.Monitored {
-			continue
+		if err := refreshSeries(ctx, pool, series); err != nil {
+			applog.Warnf("Series", "refresh: %q: %v", series.Title, err)
 		}
-		details, err := tmdb.GetTvDetails(series.TmdbID)
-		if err != nil {
-			applog.Warnf("Series", "refresh: TMDB lookup for %q: %v", series.Title, err)
-			continue
-		}
-		syncSeriesEpisodes(ctx, pool, series.ID, series.TmdbID, details)
 	}
 }

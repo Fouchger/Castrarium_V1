@@ -26,3 +26,6 @@ Each file below carries a header naming the upstream files it is based on.
 | 2026-12-27 | `internal/httpapi/series_library_scan.go` | `MediaFiles/DiskScanService.cs` | Library rescan and its file filters; episode name parsing is original. #454 |
 | 2026-12-27 | `internal/db/series_import.go` | `Tv/EpisodeRepository.cs`, `Tv/EpisodeMonitoredService.cs` | Monitor choices. #454 |
 | 2026-12-27 | `web/src/components/SeriesLibraryImport/` | `frontend/src/AddSeries/ImportSeries/`, `frontend/src/RootFolder/` | Folder list and import page, restyled with Tailwind. #454 |
+| 2026-12-27 | `internal/db/series_index.go`, `internal/models/series_index.go` | `SeriesStats/SeriesStatisticsRepository.cs`, `Tags/` | Series and season statistics, tags. #474 |
+| 2026-12-27 | `internal/httpapi/series_index_handlers.go` | `Series/SeriesEditorController.cs`, `Tv/SeriesService.cs`, `MediaFiles/RenameEpisodeFileService.cs` | Series editor, commands, delete and rename preview. #474 |
+| 2026-12-27 | `web/src/components/SeriesLibrary/` | `frontend/src/Series/Index/`, `Series/Edit/`, `Series/Delete/`, `Series/useSeries.ts`, `Series/seriesOptionsStore.ts` | Series index, its views, filters and dialogs, restyled with Tailwind. #474 |
