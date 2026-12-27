@@ -1,0 +1,84 @@
+# Ported from the Jackett project's own MetalGuru definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# metalguru.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# U-232 v5 tracker. Its login form has no scrapeable page --
+# login.inputs are POSTed straight to login.path -- using
+# login.method: post (#352 batch 8). Seeders/leechers are hardcoded
+# upstream itself, matching this port, since the site's browse page
+# does not expose real counts. The `case:`-based volume-factor mapping
+# has no engine equivalent, hardcoded to upstream's own "*" default.
+# Not verified against a live account: no test account is available.
+id: metalguru
+name: MetalGuru
+description: "MetalGuru (MG) is a Private Torrent Tracker for MUSIC"
+language: en-US
+type: private
+
+links:
+  - https://metalguru.me/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    use_ssl: 1
+    submitme: X
+  error:
+    - selector: 'h2:contains("failed")'
+  test:
+    path: browse.php
+    selector: 'a[href*="logout.php?hash_please="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Audio, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    searchin: title
+    incldead: "1"
+  rows:
+    selector: 'table.table-bordered > tbody > tr:has(a[href^="details.php?id="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(8)"
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
