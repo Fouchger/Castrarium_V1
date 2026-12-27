@@ -263,3 +263,79 @@ func TestParseJSONResultsRowsSelectorNotArray(t *testing.T) {
 		t.Fatal("expected error when rows selector doesn't select an array, got nil")
 	}
 }
+
+// Some trackers (e.g. booktracker.yml) embed a per-request hidden field in
+// the login form itself -- a CSRF-style token -- that must be echoed back
+// on the POST alongside the static username/password. login.selectorinputs
+// is this engine's way to scrape that value off the GET'd login page.
+func TestLoginSelectorInputs(t *testing.T) {
+	var gotToken string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/login.php", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Write([]byte(`<html><body><form action="/login.php" method="post">
+				<input type="hidden" name="csrf_token" value="tok-abc123">
+				<input type="text" name="username">
+				<input type="password" name="password">
+			</form></body></html>`))
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		gotToken = r.FormValue("csrf_token")
+		if r.FormValue("username") != "gooduser" || r.FormValue("password") != "goodpass" || gotToken != "tok-abc123" {
+			w.Write([]byte(`<html><body><form><p class="error">denied</p></form></body></html>`))
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "valid"})
+		w.Write([]byte("ok"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testselectorinput",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:   "login.php",
+			Method: "form",
+			Form:   "form",
+			Inputs: map[string]string{
+				"username": "{{ .Config.username }}",
+				"password": "{{ .Config.password }}",
+			},
+			SelectorInputs: map[string]LoginSelectorInput{
+				"csrf_token": {Selector: `input[name="csrf_token"]`, Attribute: "value"},
+			},
+			Error: []LoginError{{Selector: "p.error"}},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"username": "gooduser", "password": "goodpass"}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if gotToken != "tok-abc123" {
+		t.Errorf("csrf_token sent = %q, want %q", gotToken, "tok-abc123")
+	}
+}
+
+// A "$" rows selector (Jackett's convention, e.g. zamundalife.yml) means
+// the response body's own top-level array, for an API with no wrapper
+// object around the result list.
+func TestParseJSONResultsRootArraySelector(t *testing.T) {
+	def := jsonTestDefinition("https://example.invalid")
+	def.Search.Rows.Selector = "$"
+	const body = `[{"fid": "1", "filename": "a.torrent", "name": "A", "size": 100, "seeders": 1, "leechers": 0, "addedTimestamp": "2024-05-01 12:00:00"}]`
+	results, err := ParseJSONResults(def, []byte(body))
+	if err != nil {
+		t.Fatalf("ParseJSONResults: %v", err)
+	}
+	if len(results) != 1 || results[0].Title != "A" {
+		t.Fatalf("results = %+v", results)
+	}
+}

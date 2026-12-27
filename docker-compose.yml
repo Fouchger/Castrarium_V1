@@ -68,7 +68,7 @@ services:
       # internal/qbittorrent/categories.go) is the same file this container
       # sees at that path — needed for the Movies module's Library Import
       # (internal/httpapi/library_import_handlers.go) to scan real files.
-      # Register subfolders of /data under Settings > Root Folders once
+      # Register subfolders of /data under Settings > Folders once
       # this is mounted (see internal/httpapi/root_folder_handlers.go).
       - ${CASTRARIUM_HOST_DIR:-.}/data:/data
       # Read-only view of the usual places for extra drives, only so that
