@@ -1,0 +1,116 @@
+# Ported from the Jackett project's own ToTheGlory definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# totheglory.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Standard form login with an optional security-question setting: a
+# plain text field (the question's numeric ID, 0-7) and an answer text
+# field, sent as ordinary form inputs -- already supported, since
+# they're config settings, not a TOTP/app-generated requirement (same
+# pattern as phoenixproject.yml/sewerpt.yml, #352 batches 21 and 24).
+# Upstream's own "select" setting type for the question ID has no
+# engine equivalent (no `options:` support), so it's a plain text field
+# here. Upstream queries two separate category-restricted paths (`c=M`
+# for movies, `c=G` for everything else); this engine always uses a
+# search block's first path, so only the movies path is used -- the
+# other categories are unreachable, a known v1 engine limitation, not
+# specific to this tracker (same limitation as pttime.yml, #352 batch
+# 22). The `case:`-based volume-factor mapping has no engine
+# equivalent, hardcoded to upstream's own "*" default. Not verified
+# against a live account: no test account is available. Excludes the
+# separate, cookie-based ToTheGlory2FA indexer (unsupported login
+# mechanism).
+id: totheglory
+name: ToTheGlory
+description: "ToTheGlory (TTG) is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+
+links:
+  - https://totheglory.im/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: passid
+    type: text
+    label: "Security Question ID (0-7, 0 = not set)"
+    required: false
+  - name: passan
+    type: text
+    label: Security Question Answer
+    required: false
+
+login:
+  path: "login.php?returnto="
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    rememberme: yes
+    passid: "{{ .Config.passid }}"
+    passan: "{{ .Config.passan }}"
+  error:
+    - selector: 'td.embedded:has(h2:contains("！"))'
+    - selector: 'td.embedded:has(h2:contains("!"))'
+  test:
+    path: my.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search_field: "{{ .Keywords }}"
+  rows:
+    selector: "table#torrent_table > tbody > tr[id]"
+  fields:
+    title:
+      selector: div.name_left > a > b
+      remove: span
+    category:
+      selector: "tr[id] td:nth-child(1) > a"
+      attribute: href
+      filters:
+        - name: querystring
+          args: search_field
+        - name: replace
+          args: ["category:", ""]
+        - name: trim
+          args: '"'
+    details:
+      selector: div.name_left > a
+      attribute: href
+    download:
+      selector: a.dl_a
+      attribute: href
+    size:
+      selector: "td:nth-child(7)"
+    seeders:
+      selector: "td:nth-child(9)"
+      filters:
+        - name: split
+          args: ["/", 0]
+    leechers:
+      selector: "td:nth-child(9)"
+      filters:
+        - name: split
+          args: ["/", 1]
+        - name: replace
+          args: ["\n", ""]
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

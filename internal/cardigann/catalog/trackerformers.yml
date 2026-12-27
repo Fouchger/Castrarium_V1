@@ -1,0 +1,97 @@
+# Ported from the Jackett project's own Trackerformers definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# trackerformers.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Standard form login with the `LoginBlock.Cookies`
+# mechanism (`JAVA=OK`, avoiding a jscheck redirect) and a `pin` config
+# field, same family as thewordmusic.yml/thenewfun.yml/
+# torrenttrader.yml (#352 batches 26-27). `rows.selector` embeds two
+# raw Go-template conditionals (on `.Config.onlyupload` and
+# `.Config.freeleech`), not rendered by this engine -- stripped to
+# their else branches (same simplification as houseofdevil.yml/
+# newretro.yml, #352 batches 16 and 20). The `case:`-based
+# volume-factor mapping has no engine equivalent, hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: trackerformers
+name: Trackerformers
+description: "Trackerformers is a GERMAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://trackerformers.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: pin
+    type: password
+    label: Security Pin
+    required: false
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="../takelogin.php"]'
+  cookies: ["JAVA=OK"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    secure_pin: "{{ .Config.pin }}"
+  error:
+    - selector: 'table:contains("Anmeldung Gescheitert!")'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    showsearch: "1"
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table.tableinborder:nth-of-type(2) > tbody > tr:has(a[href^="download.php?torrent="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    size:
+      selector: "table tr:nth-child(2) > td:nth-child(1) > b:nth-child(1)"
+    seeders:
+      selector: "table tr:nth-child(2) > td:nth-child(2) > b:nth-child(1)"
+      optional: true
+      default: "0"
+    leechers:
+      selector: "table tr:nth-child(2) > td:nth-child(2) > b:nth-child(2)"
+      optional: true
+      default: "0"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
