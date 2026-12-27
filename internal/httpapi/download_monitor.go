@@ -166,7 +166,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: looking up series %d: %v", episode.SeriesID, err)
 			continue
 		}
-		destPath, err := mediaimport.Episode(t.ContentPath, series.RootFolder, series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber)
+		destPath, err := mediaimport.EpisodeInto(t.ContentPath, seriesDir(series), series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber, series.SeasonFolder)
 		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
 			continue // left in sonarr-download, retried next run

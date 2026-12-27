@@ -43,7 +43,12 @@ const defaultTimeout = 20 * time.Second
 // Cloudflare-protected indexer's request through internal/cfsolver instead
 // of a plain http.Client -- can fetch the URL itself and hand the response
 // HTML to ParseResults.
-func BuildSearchURL(def *Definition, q Query) (string, error) {
+//
+// config renders def.Search.Inputs (#434), appended to the URL as query
+// parameters -- unless the first path sets `method: post`, where Inputs
+// instead becomes the request's body (see searchRequestBody) and plays no
+// part in the URL at all.
+func BuildSearchURL(def *Definition, q Query, config map[string]string) (string, error) {
 	base, err := url.Parse(def.Links[0])
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
@@ -68,7 +73,61 @@ func BuildSearchURL(def *Definition, q Query) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: invalid rendered path %q: %w", def.ID, relPath, err)
 	}
-	return base.ResolveReference(rel).String(), nil
+	full := base.ResolveReference(rel)
+	if len(def.Search.Inputs) > 0 && searchMethod(def) != "post" {
+		values := full.Query()
+		rendered, err := renderSearchInputs(def, q, config)
+		if err != nil {
+			return "", err
+		}
+		for name, v := range rendered {
+			values.Set(name, v)
+		}
+		full.RawQuery = values.Encode()
+	}
+	return full.String(), nil
+}
+
+// searchMethod is the first search path's declared HTTP method, defaulting
+// to "get" when unset.
+func searchMethod(def *Definition) string {
+	if len(def.Search.Paths) == 0 || def.Search.Paths[0].Method == "" {
+		return "get"
+	}
+	return def.Search.Paths[0].Method
+}
+
+// renderSearchInputs renders every def.Search.Inputs entry against q and
+// config -- shared by BuildSearchURL (GET: appended as query parameters)
+// and searchRequestBody (POST: form-encoded as the request body) so both
+// use the exact same values.
+func renderSearchInputs(def *Definition, q Query, config map[string]string) (map[string]string, error) {
+	rendered := make(map[string]string, len(def.Search.Inputs))
+	for name, tmplStr := range def.Search.Inputs {
+		v, err := renderTemplate(tmplStr, templateContext{Keywords: q.Keywords, Config: config})
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: render search input %s: %w", def.ID, name, err)
+		}
+		rendered[name] = v
+	}
+	return rendered, nil
+}
+
+// searchRequestBody renders def.Search.Inputs as a form-encoded POST body
+// (#434) -- a search whose method is "post" sends its parameters there
+// instead of in the URL, Jackett's own mechanism for a tracker whose
+// search endpoint expects POST, same as many of its login endpoints
+// already do.
+func searchRequestBody(def *Definition, q Query, config map[string]string) (string, error) {
+	rendered, err := renderSearchInputs(def, q, config)
+	if err != nil {
+		return "", err
+	}
+	values := url.Values{}
+	for name, v := range rendered {
+		values.Set(name, v)
+	}
+	return values.Encode(), nil
 }
 
 // SearchWithLogin is Search's counterpart for a private tracker (a
@@ -124,14 +183,27 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 		}
 	}
 
-	reqURL, err := BuildSearchURL(def, q)
+	reqURL, err := BuildSearchURL(def, q, config)
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("cardigann: %s: build request: %w", def.ID, err)
+	var req *http.Request
+	if searchMethod(def) == "post" {
+		body, err := searchRequestBody(def, q, config)
+		if err != nil {
+			return nil, err
+		}
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, reqURL, strings.NewReader(body))
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: build request: %w", def.ID, err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: build request: %w", def.ID, err)
+		}
 	}
 
 	resp, err := client.Do(req)
@@ -198,7 +270,7 @@ func responseType(def *Definition) string {
 // challenge variant, which this function inherits rather than works
 // around (that's a cfsolver fix, not a cardigann one).
 func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string) ([]Result, error) {
-	reqURL, err := BuildSearchURL(def, q)
+	reqURL, err := BuildSearchURL(def, q, config)
 	if err != nil {
 		return nil, err
 	}

@@ -10,7 +10,7 @@ func TestBuildSearchURLEscapesKeywords(t *testing.T) {
 	for _, c := range cases {
 		def := &Definition{ID: "x", Links: []string{"https://x.test/"}}
 		def.Search.Paths = append(def.Search.Paths, SearchPath{Path: c.path})
-		got, err := BuildSearchURL(def, Query{Keywords: "Law & Order #50%"})
+		got, err := BuildSearchURL(def, Query{Keywords: "Law & Order #50%"}, nil)
 		if err != nil || got != c.want {
 			t.Errorf("%s: got %q, %v; want %q", c.path, got, err, c.want)
 		}

@@ -2,8 +2,10 @@ package cardigann
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -260,5 +262,74 @@ func TestFetchDownloadPage(t *testing.T) {
 	}
 	if !strings.Contains(string(body), "details page") {
 		t.Errorf("unexpected body: %s", body)
+	}
+}
+
+// search.inputs (#434) are appended as query parameters for a plain GET
+// search -- a tracker whose query needs more than one field (a sort
+// toggle, a category filter) alongside the templated path itself.
+func TestBuildSearchURLAppliesGETInputs(t *testing.T) {
+	def := &Definition{
+		ID:    "testsite",
+		Links: []string{"https://example.invalid/"},
+		Search: SearchBlock{
+			Paths:  []SearchPath{{Path: "browse.php"}},
+			Inputs: map[string]string{"s": "{{ .Keywords }}", "sort": "{{ .Config.sort }}"},
+		},
+	}
+	got, err := BuildSearchURL(def, Query{Keywords: "a movie"}, map[string]string{"sort": "seeders"})
+	if err != nil {
+		t.Fatalf("BuildSearchURL: %v", err)
+	}
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatalf("parse result: %v", err)
+	}
+	if u.Query().Get("s") != "a movie" || u.Query().Get("sort") != "seeders" {
+		t.Errorf("BuildSearchURL = %q, want s=a movie and sort=seeders", got)
+	}
+}
+
+// A search path with `method: post` (#434) sends search.inputs as a
+// form-encoded POST body instead of a query string, and the URL itself
+// carries none of them.
+func TestSearchSendsInputsAsPostBody(t *testing.T) {
+	var gotMethod, gotContentType, gotBody, gotQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotContentType = r.Header.Get("Content-Type")
+		gotQuery = r.URL.RawQuery
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		w.Write([]byte(fixtureHTML))
+	}))
+	defer server.Close()
+
+	def := testDefinition(server.URL)
+	def.Search.Paths[0] = SearchPath{Path: "search/", Method: "post"}
+	def.Search.Inputs = map[string]string{"nm": "{{ .Keywords }}"}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "a movie"}, nil, server.Client())
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(results))
+	}
+	if gotMethod != http.MethodPost {
+		t.Errorf("method = %q, want POST", gotMethod)
+	}
+	if gotContentType != "application/x-www-form-urlencoded" {
+		t.Errorf("Content-Type = %q", gotContentType)
+	}
+	if gotQuery != "" {
+		t.Errorf("expected no query string, got %q", gotQuery)
+	}
+	form, err := url.ParseQuery(gotBody)
+	if err != nil {
+		t.Fatalf("parse posted body: %v", err)
+	}
+	if form.Get("nm") != "a movie" {
+		t.Errorf("posted nm = %q, want \"a movie\"", form.Get("nm"))
 	}
 }

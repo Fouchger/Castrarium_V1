@@ -297,7 +297,10 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Get("/lookup", s.handleLookupLibraryImport)
 			r.Post("/rescan", s.handleScanMovieDisk)
 			r.Post("/", s.handleRunLibraryImport)
-			r.Get("/series/scan", s.handleScanSeriesLibraryImport)
+			r.Get("/series/folders", s.handleListSeriesImportFolders)
+			r.Get("/series/lookup", s.handleLookupSeriesImport)
+			r.Get("/series/scan", s.handleGetSeriesScan)
+			r.Post("/series/scan", s.handleStartSeriesScan)
 			r.Post("/series", s.handleRunSeriesLibraryImport)
 		})
 
