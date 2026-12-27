@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -209,6 +210,10 @@ func Pull(ctx context.Context, s Service) error {
 // back: the update killed itself mid-way (see updateApp's own doc comment
 // for how that's avoided).
 //
+// Only services the install's compose file defines are named in "up":
+// Compose rejects the whole call over a single unknown one, and a compose
+// file downloaded by an older installer has no grabber service (#445).
+//
 // gluetun/qbittorrent are optional and user-configured (Settings >
 // Downloaders), so they're included in the "up" step only if they already
 // exist, and a failure there is logged rather than returned (#291: this
@@ -221,17 +226,46 @@ func UpdateAll(ctx context.Context) error {
 		return err
 	}
 
-	upServices := []string{"postgres", string(Grabber)}
-	for _, svc := range []Service{Gluetun, Qbittorrent} {
-		if status, err := GetStatus(ctx, svc); err == nil && status.Exists {
-			upServices = append(upServices, string(svc))
-		}
+	defined, err := composeServices(ctx)
+	if err != nil {
+		applog.Warnf("UpdateAll", "listing compose services: %v", err)
 	}
+	upServices := updateUpServices(defined, func(s Service) bool {
+		status, err := GetStatus(ctx, s)
+		return err == nil && status.Exists
+	})
 	if err := runWithPullRetry(ctx, append([]string{"--profile", "downloaders", "up", "-d"}, upServices...)...); err != nil {
 		applog.Warnf("UpdateAll", "bringing up %v: %v", upServices, err)
 	}
 
 	return RecreateApp(ctx)
+}
+
+// composeServices lists the services this install's compose files define,
+// profiled ones included.
+func composeServices(ctx context.Context) ([]string, error) {
+	out, err := composeCommand(ctx, "--profile", "downloaders", "config", "--services").Output()
+	if err != nil {
+		return nil, fmt.Errorf("docker compose config --services: %w", err)
+	}
+	return strings.Fields(string(out)), nil
+}
+
+// updateUpServices picks what UpdateAll's "up -d" names: postgres always,
+// grabber when the compose file defines it, gluetun/qbittorrent when their
+// containers already exist. If the file couldn't be listed (defined is
+// empty), grabber is left out rather than risking the whole call.
+func updateUpServices(defined []string, exists func(Service) bool) []string {
+	services := []string{string(Postgres)}
+	if slices.Contains(defined, string(Grabber)) {
+		services = append(services, string(Grabber))
+	}
+	for _, svc := range []Service{Gluetun, Qbittorrent} {
+		if exists(svc) {
+			services = append(services, string(svc))
+		}
+	}
+	return services
 }
 
 // requireHostDir reads CASTRARIUM_HOST_DIR, the real, absolute host path

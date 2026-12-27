@@ -2,6 +2,9 @@ package dockerctl
 
 import (
 	"context"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -81,5 +84,44 @@ func TestRequireHostDir(t *testing.T) {
 	}
 	if got != "/root/castrarium" {
 		t.Fatalf("expected %q, got %q", "/root/castrarium", got)
+	}
+}
+
+// TestUpdateUpServices guards #445: naming a service the compose file
+// doesn't define makes Compose reject the whole "up", so gluetun and
+// qbittorrent were never recreated on installs without grabber.
+func TestUpdateUpServices(t *testing.T) {
+	all := func(Service) bool { return true }
+	none := func(Service) bool { return false }
+	for _, tc := range []struct {
+		name    string
+		defined []string
+		exists  func(Service) bool
+		want    []string
+	}{
+		{"no grabber in file", []string{"app", "postgres", "gluetun", "qbittorrent"}, all, []string{"postgres", "gluetun", "qbittorrent"}},
+		{"grabber in file", []string{"app", "postgres", "grabber"}, none, []string{"postgres", "grabber"}},
+		{"file not listed", nil, all, []string{"postgres", "gluetun", "qbittorrent"}},
+	} {
+		if got := updateUpServices(tc.defined, tc.exists); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestComposeFilesDefineAllServices guards #445: every container the app
+// manages must exist in the source compose file and in the one install.sh
+// downloads.
+func TestComposeFilesDefineAllServices(t *testing.T) {
+	for _, file := range []string{"../../docker-compose.yml", "../../docker-compose.release.yml"} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range AllServices {
+			if !strings.Contains(string(b), "container_name: "+s.containerName()) {
+				t.Errorf("%s has no %s service", file, s)
+			}
+		}
 	}
 }
