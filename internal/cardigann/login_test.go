@@ -123,7 +123,7 @@ func TestLoginSucceeds(t *testing.T) {
 	defer server.Close()
 
 	def := jsonTestDefinition(server.URL)
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestLoginFailsWithWrongCredentials(t *testing.T) {
 	defer server.Close()
 
 	def := jsonTestDefinition(server.URL)
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestFetchAuthenticated(t *testing.T) {
 	defer server.Close()
 
 	def := jsonTestDefinition(server.URL)
-	data, err := FetchAuthenticated(context.Background(), def, map[string]string{"username": "gooduser", "password": "goodpass"}, server.URL+"/download/123/some.movie.torrent")
+	data, err := FetchAuthenticated(context.Background(), def, map[string]string{"username": "gooduser", "password": "goodpass"}, server.URL+"/download/123/some.movie.torrent", nil)
 	if err != nil {
 		t.Fatalf("FetchAuthenticated: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestFetchAuthenticatedFailsWithoutSession(t *testing.T) {
 	defer server.Close()
 
 	def := jsonTestDefinition(server.URL)
-	if _, err := FetchAuthenticated(context.Background(), def, map[string]string{"username": "nope", "password": "nope"}, server.URL+"/download/123/some.movie.torrent"); err == nil {
+	if _, err := FetchAuthenticated(context.Background(), def, map[string]string{"username": "nope", "password": "nope"}, server.URL+"/download/123/some.movie.torrent", nil); err == nil {
 		t.Fatal("expected error for bad credentials, got nil")
 	}
 }
@@ -312,7 +312,7 @@ func TestLoginSelectorInputs(t *testing.T) {
 			Error: []LoginError{{Selector: "p.error"}},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestLoginSelectorKeyedInputs(t *testing.T) {
 			Error:     []LoginError{{Selector: "p.error"}},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -409,7 +409,7 @@ func TestLoginSelectorKeyedInputsMissingSelectorFails(t *testing.T) {
 			Selectors: true,
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -466,7 +466,7 @@ func TestLoginViaAPIKeyHeader(t *testing.T) {
 			},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -509,7 +509,7 @@ func TestLoginViaAPIKeyHeaderFailsWithWrongKey(t *testing.T) {
 			Error: []LoginError{{Selector: `a[href*="/login"]`}},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -572,7 +572,7 @@ func TestLoginSubmitPathAndSelectorInputFilters(t *testing.T) {
 			Error: []LoginError{{Selector: "div.error"}},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -621,7 +621,7 @@ func TestLoginCookies(t *testing.T) {
 			Inputs:  map[string]string{},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -661,7 +661,7 @@ func TestLoginViaGetWithInputs(t *testing.T) {
 			Error: []LoginError{{Selector: `:root:contains("error")`}},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -710,7 +710,7 @@ func TestLoginViaCookie(t *testing.T) {
 			},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}
@@ -741,7 +741,7 @@ func TestLoginViaCookieFailsWithoutTestSelector(t *testing.T) {
 			},
 		},
 	}
-	client, err := NewSessionClient()
+	client, err := NewSessionClient(nil)
 	if err != nil {
 		t.Fatalf("NewSessionClient: %v", err)
 	}

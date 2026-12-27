@@ -25,6 +25,12 @@ type Indexer struct {
 	Categories     []int           `json:"categories"`
 	Priority       int             `json:"priority"`
 	Tags           []string        `json:"tags"`
+	// SeedRatio/SeedTime (#349, Prowlarr's per-indexer Seed Ratio/Seed
+	// Time) override qbittorrent's own default seed limits for a release
+	// grabbed from this indexer; nil means "no override". Minutes, like
+	// qbittorrent's own seedingTimeLimit.
+	SeedRatio      *float64        `json:"seedRatio,omitempty"`
+	SeedTime       *int            `json:"seedTime,omitempty"`
 	// Settings holds implementation-specific extras not shared by every
 	// Indexer row (e.g. Cardigann's catalog id and cfsolver toggle) as
 	// opaque JSON, so a new implementation doesn't need its own migration
@@ -84,7 +90,7 @@ func scanIndexer(row pgx.Row) (Indexer, error) {
 	var categoriesCSV, tagsCSV string
 	if err := row.Scan(&ix.ID, &ix.Name, &ix.Enabled, &ix.Protocol, &ix.Implementation,
 		&ix.BaseURL, &ix.APIPath, &ix.APIKey, &categoriesCSV, &ix.Priority, &tagsCSV,
-		&ix.Settings, &ix.CreatedAt, &ix.UpdatedAt); err != nil {
+		&ix.SeedRatio, &ix.SeedTime, &ix.Settings, &ix.CreatedAt, &ix.UpdatedAt); err != nil {
 		return Indexer{}, err
 	}
 	ix.Categories = csvToInts(categoriesCSV)
@@ -93,7 +99,7 @@ func scanIndexer(row pgx.Row) (Indexer, error) {
 }
 
 const indexerColumns = `id, name, enabled, protocol, implementation, base_url, api_path,
-	COALESCE(api_key, ''), categories, priority, tags, settings, created_at, updated_at`
+	COALESCE(api_key, ''), categories, priority, tags, seed_ratio, seed_time, settings, created_at, updated_at`
 
 // defaultIndexerSettings is what settings defaults to when a caller
 // doesn't supply any (e.g. a Torznab indexer, which has none of its own).
@@ -159,11 +165,11 @@ func GetIndexerByName(ctx context.Context, pool *pgxpool.Pool, name string) (Ind
 // CreateIndexer inserts a new indexer definition.
 func CreateIndexer(ctx context.Context, pool *pgxpool.Pool, ix Indexer) (Indexer, error) {
 	row := pool.QueryRow(ctx, `
-		INSERT INTO indexers (name, enabled, protocol, implementation, base_url, api_path, api_key, categories, priority, tags, settings)
-		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11)
+		INSERT INTO indexers (name, enabled, protocol, implementation, base_url, api_path, api_key, categories, priority, tags, seed_ratio, seed_time, settings)
+		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, ''), $8, $9, $10, $11, $12, $13)
 		RETURNING `+indexerColumns,
 		ix.Name, ix.Enabled, ix.Protocol, ix.Implementation, ix.BaseURL, ix.APIPath, ix.APIKey,
-		intsToCSV(ix.Categories), ix.Priority, stringsToCSV(ix.Tags), settingsOrDefault(ix.Settings),
+		intsToCSV(ix.Categories), ix.Priority, stringsToCSV(ix.Tags), ix.SeedRatio, ix.SeedTime, settingsOrDefault(ix.Settings),
 	)
 	return scanIndexer(row)
 }
@@ -174,11 +180,11 @@ func UpdateIndexer(ctx context.Context, pool *pgxpool.Pool, id int, ix Indexer) 
 		UPDATE indexers SET
 			name = $2, enabled = $3, protocol = $4, implementation = $5,
 			base_url = $6, api_path = $7, api_key = NULLIF($8, ''),
-			categories = $9, priority = $10, tags = $11, settings = $12, updated_at = now()
+			categories = $9, priority = $10, tags = $11, seed_ratio = $12, seed_time = $13, settings = $14, updated_at = now()
 		WHERE id = $1
 		RETURNING `+indexerColumns,
 		id, ix.Name, ix.Enabled, ix.Protocol, ix.Implementation, ix.BaseURL, ix.APIPath, ix.APIKey,
-		intsToCSV(ix.Categories), ix.Priority, stringsToCSV(ix.Tags), settingsOrDefault(ix.Settings),
+		intsToCSV(ix.Categories), ix.Priority, stringsToCSV(ix.Tags), ix.SeedRatio, ix.SeedTime, settingsOrDefault(ix.Settings),
 	)
 	ix, err := scanIndexer(row)
 	if err != nil {

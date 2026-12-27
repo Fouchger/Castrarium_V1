@@ -36,6 +36,21 @@ def _still_challenged(result: dict) -> bool:
     return looks_like_challenge(result["status"], result["html"])
 
 
+def _proxy_url(proxy: dict | None) -> str | None:
+    """Renders a Playwright-shaped {server, username, password} proxy
+    dict (see indexerproxy.PlaywrightProxy on the Go side) as the single
+    URL string curl_cffi's fast path takes, or None if there's no proxy.
+    """
+    if not proxy or not proxy.get("server"):
+        return None
+    server = proxy["server"]
+    username, password = proxy.get("username"), proxy.get("password")
+    if not username:
+        return server
+    scheme, _, hostport = server.partition("://")
+    return f"{scheme}://{username}:{password}@{hostport}"
+
+
 async def _solve_on_browser(
     browser, url: str, nav_timeout_ms: int, challenge_timeout_s: float, inject_stealth: bool
 ) -> dict:
@@ -61,15 +76,23 @@ async def _solve_on_browser(
     }
 
 
-async def solve(url: str, max_timeout_ms: int) -> dict:
+async def solve(url: str, max_timeout_ms: int, proxy: dict | None = None) -> dict:
     """Load url, escalating through the three tiers above until one
     returns a result that doesn't look challenged, or the budget runs
     out -- in which case the last attempt's result is returned anyway,
     so the caller always gets whatever html/cookies were reached.
+
+    proxy (#211/#349), when set, routes every tier -- fast path and both
+    browser tiers alike -- through it: a Cloudflare IP-reputation block
+    (#211, see 1337x) scores the egress IP independently of anything
+    browser-fingerprint-level, so the clearance this earns is only valid
+    from that same IP, which the caller's own follow-up request (over the
+    identical proxy, on the Go side) then reuses.
     """
     timeout_s = max_timeout_ms / 1000
+    proxy_url = _proxy_url(proxy)
 
-    fast = await try_fast_path(url, min(FAST_PATH_TIMEOUT_S, timeout_s))
+    fast = await try_fast_path(url, min(FAST_PATH_TIMEOUT_S, timeout_s), proxy_url)
     if fast is not None:
         return fast
 
@@ -77,7 +100,7 @@ async def solve(url: str, max_timeout_ms: int) -> dict:
     primary_timeout_s = min(PRIMARY_CHALLENGE_TIMEOUT_S, remaining_s)
 
     async with async_playwright() as pw:
-        browser = await pw.firefox.launch(headless=True)
+        browser = await pw.firefox.launch(headless=True, proxy=proxy or None)
         try:
             result = await _solve_on_browser(
                 browser, url, max_timeout_ms, primary_timeout_s, inject_stealth=True
@@ -90,7 +113,7 @@ async def solve(url: str, max_timeout_ms: int) -> dict:
 
     fallback_timeout_s = max(remaining_s - primary_timeout_s, MIN_FALLBACK_TIMEOUT_S)
     try:
-        async with AsyncCamoucat(headless=True) as cam_browser:
+        async with AsyncCamoucat(headless=True, proxy=proxy or None) as cam_browser:
             return await _solve_on_browser(
                 cam_browser, url, max_timeout_ms, fallback_timeout_s, inject_stealth=False
             )

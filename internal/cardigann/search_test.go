@@ -258,7 +258,7 @@ func TestFetchDownloadPage(t *testing.T) {
 	defer server.Close()
 
 	def := &Definition{ID: "testsite"}
-	body, err := FetchDownloadPage(context.Background(), def, server.URL+"/details/1")
+	body, err := FetchDownloadPage(context.Background(), def, server.URL+"/details/1", nil)
 	if err != nil {
 		t.Fatalf("FetchDownloadPage: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestSearchWithLoginViaCfsolver(t *testing.T) {
 		},
 	}
 
-	results, err := SearchWithLoginViaCfsolver(context.Background(), def, Query{Keywords: "x"}, map[string]string{"username": "gooduser", "password": "goodpass"})
+	results, err := SearchWithLoginViaCfsolver(context.Background(), def, Query{Keywords: "x"}, map[string]string{"username": "gooduser", "password": "goodpass"}, nil)
 	if err != nil {
 		t.Fatalf("SearchWithLoginViaCfsolver: %v", err)
 	}

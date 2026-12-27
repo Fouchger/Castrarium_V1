@@ -15,6 +15,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/go-chi/chi/v5"
@@ -104,24 +105,29 @@ func sendReleaseToQbittorrent(ctx context.Context, pool *pgxpool.Pool, client *q
 	if err != nil {
 		return client.AddTorrent(ctx, downloadURL, category)
 	}
-	return sendReleaseToQbittorrentForIndexer(ctx, client, ix, downloadURL, category)
+	return sendReleaseToQbittorrentForIndexer(ctx, pool, client, ix, downloadURL, category)
 }
 
 // sendReleaseToQbittorrentForIndexer is sendReleaseToQbittorrent's
 // counterpart for a caller that already has the full Indexer row (e.g.
 // handleGrabIndexerRelease, which looked it up by id, not name) -- same
 // Cardigann-login check, without a redundant DB lookup.
-func sendReleaseToQbittorrentForIndexer(ctx context.Context, client *qbittorrent.Client, ix db.Indexer, downloadURL, category string) error {
+func sendReleaseToQbittorrentForIndexer(ctx context.Context, pool *pgxpool.Pool, client *qbittorrent.Client, ix db.Indexer, downloadURL, category string) error {
+	limits := qbittorrent.SeedLimits{Ratio: ix.SeedRatio, Time: ix.SeedTime}
 	if ix.Implementation != models.IndexerImplementationCardigann {
-		return client.AddTorrent(ctx, downloadURL, category)
+		return client.AddTorrentWithSeedLimits(ctx, downloadURL, category, limits)
 	}
 	settings := cardigannSettingsOf(ix)
 	def, err := cardigann.LoadByID(settings.CatalogID)
 	if err != nil {
-		return client.AddTorrent(ctx, downloadURL, category)
+		return client.AddTorrentWithSeedLimits(ctx, downloadURL, category, limits)
+	}
+	proxy, err := resolveIndexerProxy(ctx, pool, ix)
+	if err != nil {
+		return err
 	}
 	if def.Download != nil {
-		resolved, err := resolveTwoStepDownload(ctx, def, settings.Config, downloadURL)
+		resolved, err := resolveTwoStepDownload(ctx, def, settings.Config, downloadURL, proxy)
 		if err != nil {
 			return fmt.Errorf("resolving %s's download link: %w", def.Name, err)
 		}
@@ -129,18 +135,18 @@ func sendReleaseToQbittorrentForIndexer(ctx context.Context, client *qbittorrent
 			// qbittorrent fetches resolved itself -- a magnet URI or a
 			// direct, unauthenticated .torrent URL, same as the no-login,
 			// no-two-step case just below.
-			return client.AddTorrent(ctx, resolved, category)
+			return client.AddTorrentWithSeedLimits(ctx, resolved, category, limits)
 		}
 		downloadURL = resolved
 	}
 	if def.Login == nil {
-		return client.AddTorrent(ctx, downloadURL, category)
+		return client.AddTorrentWithSeedLimits(ctx, downloadURL, category, limits)
 	}
-	data, err := cardigann.FetchAuthenticated(ctx, def, settings.Config, downloadURL)
+	data, err := cardigann.FetchAuthenticated(ctx, def, settings.Config, downloadURL, proxy)
 	if err != nil {
 		return fmt.Errorf("fetching release over %s's session: %w", def.Name, err)
 	}
-	return client.AddTorrentFile(ctx, filenameFromURL(downloadURL), data, category)
+	return client.AddTorrentFileWithSeedLimits(ctx, filenameFromURL(downloadURL), data, category, limits)
 }
 
 // resolveTwoStepDownload fetches detailsURL (downloadURL falls back to
@@ -149,14 +155,16 @@ func sendReleaseToQbittorrentForIndexer(ctx context.Context, client *qbittorrent
 // extracts the real download link from it via def.Download's selectors.
 // A login-gated indexer fetches that details page over its own
 // authenticated session, same as any other authenticated fetch; a public
-// one uses a plain client.
-func resolveTwoStepDownload(ctx context.Context, def *cardigann.Definition, config map[string]string, detailsURL string) (string, error) {
+// one uses a plain client. proxy (#211/#349) is the indexer's own
+// configured proxy, if any -- 1337x's own details page sits behind the
+// same IP-reputation block its search results do.
+func resolveTwoStepDownload(ctx context.Context, def *cardigann.Definition, config map[string]string, detailsURL string, proxy *indexerproxy.Config) (string, error) {
 	var body []byte
 	var err error
 	if def.Login != nil {
-		body, err = cardigann.FetchAuthenticated(ctx, def, config, detailsURL)
+		body, err = cardigann.FetchAuthenticated(ctx, def, config, detailsURL, proxy)
 	} else {
-		body, err = cardigann.FetchDownloadPage(ctx, def, detailsURL)
+		body, err = cardigann.FetchDownloadPage(ctx, def, detailsURL, proxy)
 	}
 	if err != nil {
 		return "", err

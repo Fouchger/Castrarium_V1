@@ -34,15 +34,25 @@ IMPERSONATE_USER_AGENT = (
 )
 
 
-async def try_fast_path(url: str, timeout_s: float) -> dict | None:
+async def try_fast_path(url: str, timeout_s: float, proxy: str | None = None) -> dict | None:
     """Return a solve()-shaped result if the fast path got a clean,
     non-challenged response, else None so the caller falls through to a
     full browser attempt.
+
+    proxy (#211/#349), when set, is a full proxy URL (scheme://
+    [user:pass@]host:port) -- the same residential/mobile-reputation
+    egress the browser tiers use, via curl_cffi's own `proxy` kwarg, so a
+    Cloudflare IP-reputation block (#211) is worked around here too, not
+    just once a browser gets launched.
     """
     try:
         async with AsyncSession() as session:
             resp = await session.get(
-                url, impersonate=IMPERSONATE_PROFILE, timeout=timeout_s, allow_redirects=True
+                url,
+                impersonate=IMPERSONATE_PROFILE,
+                timeout=timeout_s,
+                allow_redirects=True,
+                proxy=proxy,
             )
     except Exception:
         return None

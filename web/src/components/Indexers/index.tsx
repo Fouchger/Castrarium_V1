@@ -1,9 +1,15 @@
 // Indexers list page, following Prowlarr's (frontend/src/Indexer/Index in
 // https://github.com/Prowlarr/Prowlarr, GPL-3.0 -- see
 // THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) over Castrarium's own
-// /api/v1/indexer backend. Prowlarr's app sync and Sync Profile (#347),
-// custom filters (#348) and per-indexer download settings (#349) have
-// nothing behind them here, so their controls are left out.
+// /api/v1/indexer backend. Prowlarr's app sync and Sync Profile (#347,
+// not applicable -- Castrarium has no separate managed apps to sync to)
+// and custom filters (#348) have nothing behind them here, so their
+// controls are left out. #349's per-indexer settings are split across
+// the Add/Edit Indexer modal's advanced section (Seed Ratio/Seed Time)
+// and the Indexer Proxies page (web/src/components/Indexers/Proxies.tsx)
+// -- Download Client and Minimum Seeders are left out: see #349's own
+// comment thread for why those two don't apply to Castrarium's
+// single-download-client architecture.
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import {

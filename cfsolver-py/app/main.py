@@ -33,6 +33,10 @@ class V1Request(BaseModel):
     cmd: str = "request.get"
     url: str
     maxTimeout: int = 60000
+    # Playwright's own {server, username, password} proxy shape (#211/
+    # #349) -- see indexerproxy.PlaywrightProxy on the Go side, which
+    # builds this.
+    proxy: dict | None = None
 
 
 class Solution(BaseModel):
@@ -60,7 +64,7 @@ async def health() -> dict:
 async def v1(req: V1Request) -> V1Response:
     start = int(time.time() * 1000)
     try:
-        result = await solve(req.url, req.maxTimeout)
+        result = await solve(req.url, req.maxTimeout, req.proxy)
     except Exception as exc:  # noqa: BLE001 - reported back as a solver failure, not a 500
         return V1Response(
             status="error",
