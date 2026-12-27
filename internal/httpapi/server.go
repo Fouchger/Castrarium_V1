@@ -292,7 +292,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 		r.Route("/libraryimport", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
-			r.Get("/scan", s.handleScanLibraryImport)
+			r.Get("/folders", s.handleListLibraryImportFolders)
+			r.Get("/lookup", s.handleLookupLibraryImport)
 			r.Post("/", s.handleRunLibraryImport)
 			r.Get("/series/scan", s.handleScanSeriesLibraryImport)
 			r.Post("/series", s.handleRunSeriesLibraryImport)
