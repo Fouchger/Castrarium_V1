@@ -1,0 +1,94 @@
+# Ported from the Jackett project's own SnowPT definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# snowpt.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login. `rows.selector` embeds a raw Go-template conditional on
+# `.Config.freeleech`, not rendered by this engine -- stripped to its
+# else branch (same simplification as houseofdevil.yml/newretro.yml,
+# #352 batches 16 and 20). `title`'s optional-attribute field with a
+# `default:` falling back to `title_default` is supported directly
+# (Field.Default, #352 batch 8); `download`'s `text:` field composes a
+# URL from `_id`, itself extracted via a `regexp` filter on a bookmark
+# link -- both supported since they're plain regex/`.Result`-only. The
+# `case:`-based volume-factor mapping has no engine equivalent,
+# hardcoded to upstream's own "*" default. Not verified against a live
+# account: no test account is available.
+id: snowpt
+name: SnowPT
+description: "SnowPT (SSPT) is a CHINESE Private Torrent Tracker for ANIME"
+language: zh-CN
+type: private
+
+links:
+  - https://skyeysnow.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[id^="loginform_"]'
+  inputs:
+    referer: /
+    loginfield: username
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    cookietime: 2592000
+  error:
+    - selector: 'div#messagetext:contains("登录失败") p'
+  test:
+    path: /
+    selector: 'a[href*="action=logout&formhash="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: TV/Anime, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: forum.php
+  inputs:
+    mod: torrents
+    cat: "1"
+    search: "{{ .Keywords }}"
+  rows:
+    selector: 'table.torrents > tbody > tr:has(table.torrentname)'
+  fields:
+    title_default:
+      selector: 'a[href^="/forum.php?mod=viewthread&tid="]'
+    title:
+      selector: 'a[title][href^="/forum.php?mod=viewthread&tid="]'
+      attribute: title
+      optional: true
+      default: "{{ .Result.title_default }}"
+    details:
+      selector: 'a[href^="/forum.php?mod=viewthread&tid="]'
+      attribute: href
+    _id:
+      selector: 'a[href*="bookmark("]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: (\d+)
+    download:
+      text: "download.php?id={{ .Result._id }}"
+    size:
+      selector: "td.rowfollow:nth-child(4)"
+    seeders:
+      selector: "td.rowfollow:nth-child(5)"
+    leechers:
+      selector: "td.rowfollow:nth-child(6)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
