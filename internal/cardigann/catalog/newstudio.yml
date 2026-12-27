@@ -1,0 +1,74 @@
+# Ported from the Jackett project's own NewStudio definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# newstudio.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: no .Config-driven sort/order/title-cleanup
+# toggles (hardcoded to the upstream definition's own defaults: sort by
+# added date, descending, Cyrillic left in titles, no "RUS" suffix), and
+# the elaborate Russian/English month-name date-cleanup filter chain is
+# dropped -- Result.Date is left as the site's raw text, same accepted
+# "unparsed, not blocking" gap as any other site whose date format isn't
+# in parseCardigannDate's list. seeders/leechers are hardcoded to 1, same
+# as upstream: the site's own listing doesn't show real counts either.
+id: newstudio
+name: NewStudio
+description: "NewStudio is a Russian Private Tracker for TV series"
+language: ru-RU
+type: public
+links:
+  - https://newstudio.tv/
+
+caps:
+  categorymappings:
+    - { id: 6, cat: TV, desc: "TV series" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "tracker.php?nm={{ .Keywords }}&o=1&s=2"
+  rows:
+    selector: "table.well > tbody > tr:has(a[href^=\"./viewtopic.php?t=\"])"
+  fields:
+    title:
+      selector: "a[href^=\"./viewtopic.php?t=\"] > b"
+      filters:
+        - name: re_replace
+          args: ["(?i)Сезон\\s*(\\d+).+Серия\\s*(\\d+)", "S$1E$2"]
+        - name: re_replace
+          args: ["(?i)Сезон\\s*(\\d+)", "S$1"]
+        - name: re_replace
+          args: ["(\\([\\p{Cyrillic}\\W]+\\))|(^[\\p{Cyrillic}\\W\\d]+\\/ )|([\\p{Cyrillic} \\-]+,+)|([\\p{Cyrillic}]+)", "$1$2$3$4"]
+        - name: re_replace
+          args: ["(?i)\\bHDTV[-\\s]?Rip\\b", "HDTV"]
+        - name: re_replace
+          args: ["(?i)\\bSAT[-\\s]?Rip\\b", "HDTV"]
+        - name: re_replace
+          args: ["(?i)\\bWEB[-\\s]?DL[-\\s]?Rip\\b", "WEB-DL"]
+        - name: re_replace
+          args: ["(?i)\\bWEB\\sRip\\b", "WEBRip"]
+        - name: re_replace
+          args: ["(?i)\\bWEB\\sDL\\b", "WEB-DL"]
+        - name: re_replace
+          args: ["[\\[\\(\\{<«][\\s\\W]*[\\]\\)\\}>»]", ""]
+        - name: re_replace
+          args: ["^[\\s&,\\.!\\?\\+\\-_\\|\\/':]+", ""]
+        - name: re_replace
+          args: ["(?i)^\\(\\s*([SE]\\d+.*?)\\s*\\)[\\s\\/\\|]*(.+)", "$2 $1"]
+        - name: append
+          args: "-NewStudio"
+    details:
+      selector: "a[href^=\"./viewtopic.php?t=\"]"
+      attribute: href
+    download:
+      selector: "a[href^=\"./download.php?id=\"]"
+      attribute: href
+    size:
+      selector: "td:nth-child(5) > a"
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    date:
+      selector: "td:nth-child(6)"
+      optional: true

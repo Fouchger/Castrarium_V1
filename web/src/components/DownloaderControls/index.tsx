@@ -40,7 +40,12 @@ export interface ContainerStatus {
 
 type Action = 'up' | 'stop' | 'restart' | 'pull';
 
-export type ManagedService = 'app' | 'postgres' | 'gluetun' | 'qbittorrent';
+export type ManagedService =
+  | 'app'
+  | 'postgres'
+  | 'gluetun'
+  | 'qbittorrent'
+  | 'grabber';
 
 interface DownloaderControlsProps {
   // Matches the service name in the
