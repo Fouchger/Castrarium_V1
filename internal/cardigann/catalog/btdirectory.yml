@@ -1,0 +1,57 @@
+# Ported from the Jackett project's own btdirectory definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# btdirectory.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: no direct download/magnet link at all, only a
+# raw infohash (#437) -- a magnet URI is now synthesized from it
+# automatically whenever a row's `download` field is empty. Upstream's
+# `re_replace` call inside its search.inputs template (a Go template
+# function this engine doesn't register) is dropped -- redundant anyway,
+# since the engine's own URL-encoding already turns spaces into the same
+# `+` that call produced. Its `remove: span` on the title field (not
+# supported) is dropped too. #352 batch 37 (#437).
+id: btdirectory
+name: BTdirectory
+description: "BTdirectory (BT目录) is a Public DHT Crawler"
+language: en-US
+type: public
+links:
+  - https://btmulu.net/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Other, default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "en/{{ if .Keywords }}search.html{{ else }}hash-new.html{{ end }}"
+  inputs:
+    name: "{{ .Keywords }}"
+  rows:
+    selector: 'article.item:has(a[href^="/en/hash/"])'
+  fields:
+    category:
+      text: 1
+    title:
+      selector: h4
+    details:
+      selector: 'a[href^="/en/hash/"]'
+      attribute: href
+    infohash:
+      selector: 'a[href^="/en/hash/"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "([A-Fa-f0-9]{40})"
+    date:
+      text: now
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

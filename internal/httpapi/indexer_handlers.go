@@ -59,12 +59,17 @@ func SearchIndexer(ctx context.Context, ix db.Indexer, query string, categories 
 		}
 		var results []cardigann.Result
 		switch {
+		case def.Login != nil && settings.UseCfsolver:
+			// A login-gated indexer that's also Cloudflare-protected
+			// (#438): the challenge-solve and the login session need to
+			// share one client, not run one after the other separately.
+			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config)
 		case def.Login != nil:
-			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query}, settings.Config, nil)
+			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, nil)
 		case settings.UseCfsolver:
-			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query}, settings.Config)
+			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config)
 		default:
-			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query}, settings.Config, nil)
+			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, nil)
 		}
 		if err != nil {
 			return nil, err
