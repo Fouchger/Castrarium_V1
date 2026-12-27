@@ -4,18 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/Fouchger/Castrarium/internal/indexers"
-	"github.com/Fouchger/Castrarium/internal/models"
 )
-
-// candidate pairs a release with the indexer it came from — Release itself
-// doesn't carry that (see internal/indexers.Release), but GrabFunc needs it
-// for History, the same way the manual search modal does.
-type candidate struct {
-	release     indexers.Release
-	indexerName string
-}
 
 var (
 	nonAlnum   = regexp.MustCompile(`[^a-z0-9]+`)
@@ -144,33 +133,4 @@ func yearMatches(movieYear int, releaseTitle string) bool {
 		}
 	}
 	return false
-}
-
-// selectBestRelease applies #246's scoring/selection: drop releases with a
-// clear title/year mismatch or a quality below the movie's profile cutoff,
-// then take the highest-ranked survivor — size as a tiebreak, since a
-// larger file at the same quality label is usually the less recompressed,
-// more complete encode.
-func selectBestRelease(movie models.MovieLibraryEntry, candidates []candidate) (candidate, bool) {
-	cutoffRank := models.QualityRank(movie.QualityCutoff)
-
-	var best candidate
-	bestRank := -1
-	found := false
-	for _, c := range candidates {
-		if !titleMatches(movie.Title, c.release.Title) {
-			continue
-		}
-		if !yearMatches(movie.Year, c.release.Title) {
-			continue
-		}
-		rank := models.QualityRank(models.ParseQuality(c.release.Title))
-		if rank < cutoffRank {
-			continue
-		}
-		if !found || rank > bestRank || (rank == bestRank && c.release.Size > best.release.Size) {
-			best, bestRank, found = c, rank, true
-		}
-	}
-	return best, found
 }

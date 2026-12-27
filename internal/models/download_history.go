@@ -8,6 +8,9 @@ const (
 	DownloadEventGrabbed  = "grabbed"
 	DownloadEventImported = "imported"
 	DownloadEventFailed   = "failed"
+	// Movie files deleted or renamed; these say nothing about downloads.
+	DownloadEventDeleted = "deleted"
+	DownloadEventRenamed = "renamed"
 )
 
 // DownloadHistoryEntry is one row of Castrarium's own Radarr/Sonarr-
@@ -17,17 +20,18 @@ const (
 // formatting handleGetCalendar uses), so the frontend needs no separate
 // season/episode fields to display it.
 type DownloadHistoryEntry struct {
-	ID            int       `json:"id"`
-	MovieID       int       `json:"movieId,omitempty"`
-	MovieTitle    string    `json:"movieTitle,omitempty"`
-	EpisodeID     int       `json:"episodeId,omitempty"`
-	SeriesTitle   string    `json:"seriesTitle,omitempty"`
-	SeasonNumber  int       `json:"seasonNumber,omitempty"`
-	EpisodeNumber int       `json:"episodeNumber,omitempty"`
-	EventType     string    `json:"eventType"`
-	SourceTitle   string    `json:"sourceTitle"`
-	Quality       string    `json:"quality"`
-	TorrentHash   string    `json:"torrentHash,omitempty"`
-	IndexerName   string    `json:"indexerName,omitempty"`
-	CreatedAt     time.Time `json:"createdAt"`
+	ID            int         `json:"id"`
+	MovieID       int         `json:"movieId,omitempty"`
+	MovieTitle    string      `json:"movieTitle,omitempty"`
+	EpisodeID     int         `json:"episodeId,omitempty"`
+	SeriesTitle   string      `json:"seriesTitle,omitempty"`
+	SeasonNumber  int         `json:"seasonNumber,omitempty"`
+	EpisodeNumber int         `json:"episodeNumber,omitempty"`
+	EventType     string      `json:"eventType"`
+	SourceTitle   string      `json:"sourceTitle"`
+	Quality       string      `json:"quality"`
+	TorrentHash   string      `json:"torrentHash,omitempty"`
+	IndexerName   string      `json:"indexerName,omitempty"`
+	CreatedAt     time.Time   `json:"createdAt"`
+	Data          HistoryData `json:"data"`
 }

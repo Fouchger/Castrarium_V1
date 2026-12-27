@@ -1,14 +1,14 @@
-// Package mediainfo reads a video file's streams with ffprobe. The codec and
+// Episode files' media info. The codec and
 // channel names follow Sonarr's MediaInfoFormatter (GPL-3.0),
 // https://github.com/Sonarr/Sonarr (commit f8e9c8e).
 // See THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
+
 package mediainfo
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
@@ -60,14 +60,14 @@ type ffStream struct {
 	Tags map[string]string `json:"tags"`
 }
 
-// Probe reads the media info of the file at path.
-func Probe(ctx context.Context, path string) (*Info, error) {
+// ProbeEpisode reads the media info of an episode file, in Sonarr's terms;
+// Probe is the movie file counterpart, in Radarr's.
+func ProbeEpisode(ctx context.Context, path string) (*Info, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-print_format", "json",
-		"-show_format", "-show_streams", "-i", path).Output()
+	out, err := ffprobe(ctx, "-show_format", "-show_streams", "-i", path)
 	if err != nil {
-		return nil, fmt.Errorf("ffprobe %s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return parse(out)
 }
@@ -94,8 +94,8 @@ func parse(out []byte) (*Info, error) {
 			if info.VideoCodec != "" || s.Disposition.AttachedPic == 1 {
 				continue
 			}
-			info.VideoCodec = videoCodec(s.CodecName, s.Tags["ENCODER"])
-			info.VideoBitDepth = bitDepth(s)
+			info.VideoCodec = episodeVideoCodec(s.CodecName, s.Tags["ENCODER"])
+			info.VideoBitDepth = episodeBitDepth(s)
 			info.VideoBitrate = bitrate
 			info.VideoFps = frameRate(s.AvgFrameRate)
 			if s.Width > 0 {
@@ -104,7 +104,7 @@ func parse(out []byte) (*Info, error) {
 		case "audio":
 			info.AudioStreams = append(info.AudioStreams, AudioStream{
 				Language: language(s.Tags), Title: s.Tags["title"],
-				Codec: audioCodec(s.CodecName, s.Profile), Channels: channels(s.Channels),
+				Codec: episodeAudioCodec(s.CodecName, s.Profile), Channels: channels(s.Channels),
 				Bitrate: bitrate,
 			})
 		case "subtitle":
@@ -125,9 +125,9 @@ func language(tags map[string]string) string {
 	return "und"
 }
 
-// videoCodec names H.264 and H.265 as Sonarr does: x264/x265 when the stream
+// episodeVideoCodec names H.264 and H.265 as Sonarr does: x264/x265 when the stream
 // says that encoder made it, otherwise h264/h265.
-func videoCodec(name, encoder string) string {
+func episodeVideoCodec(name, encoder string) string {
 	encoder = strings.ToLower(encoder)
 	switch name {
 	case "h264":
@@ -150,7 +150,7 @@ func videoCodec(name, encoder string) string {
 	return name
 }
 
-func audioCodec(name, profile string) string {
+func episodeAudioCodec(name, profile string) string {
 	switch name {
 	case "eac3":
 		if strings.Contains(profile, "Atmos") {
@@ -199,7 +199,7 @@ func channels(n int) string {
 	return fmt.Sprintf("%d.0", n)
 }
 
-func bitDepth(s ffStream) int {
+func episodeBitDepth(s ffStream) int {
 	if n, err := strconv.Atoi(s.BitsPerRawSample); err == nil && n > 0 {
 		return n
 	}

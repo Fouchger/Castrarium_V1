@@ -24,6 +24,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/jobs"
+	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
@@ -167,16 +168,19 @@ func main() {
 	queue := jobqueue.New(cfg.RedisAddr)
 	defer queue.Close()
 	queue.RegisterSmokeTestHandler()
-	// SearchFunc has no pool param of its own (autosearch.go's own doc
+	autosearch.RegisterHandler(queue, autosearch.MovieSearcher{
+		Pool: pool, Search: httpapi.SearchMovieIndexer(pool), Queued: httpapi.QueuedMovieGrab(pool),
+		Grab: func(ctx context.Context, movieID int, grab models.ReleaseGrab) error {
+			return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, grab))
+		},
+	})
+	// Episode searches. SearchFunc has no pool param of its own (autosearch.go's own doc
 	// comment: this file stays free of an internal/httpapi import), so
 	// indexer-proxy resolution (#349/#211) is threaded through by closing
 	// over pool here instead.
 	searchIndexer := func(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
 		return httpapi.SearchIndexer(ctx, pool, ix, query, categories)
 	}
-	autosearch.RegisterHandler(queue, pool, searchIndexer, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
-		return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName))
-	})
 	autosearch.RegisterEpisodeHandler(queue, pool, searchIndexer, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
 		return stopRetryingIfPermanent(httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName))
 	})

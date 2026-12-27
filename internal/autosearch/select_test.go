@@ -1,65 +1,6 @@
 package autosearch
 
-import (
-	"testing"
-
-	"github.com/Fouchger/Castrarium/internal/indexers"
-	"github.com/Fouchger/Castrarium/internal/models"
-)
-
-func rel(title string, size int64) candidate {
-	return candidate{release: indexers.Release{Title: title, Size: size}, indexerName: "TestIndexer"}
-}
-
-func TestSelectBestRelease(t *testing.T) {
-	movie := models.MovieLibraryEntry{Title: "The Matrix", Year: 1999, QualityCutoff: "WEBDL-1080p"}
-
-	candidates := []candidate{
-		rel("The.Matrix.1999.WEBRip.720p.x264-GROUP", 2_000_000_000),           // below cutoff
-		rel("The.Matrix.Reloaded.1999.WEBDL.1080p.x264-GROUP", 4_000_000_000),  // title mismatch (different movie)
-		rel("The.Matrix.2003.WEBDL.1080p.x264-GROUP", 4_000_000_000),          // year mismatch
-		rel("The.Matrix.1999.WEBDL.1080p.x264-GROUP", 4_000_000_000),          // good match, smaller
-		rel("The.Matrix.1999.Bluray.2160p.x265-GROUP", 15_000_000_000),        // best match: higher quality
-	}
-
-	best, ok := selectBestRelease(movie, candidates)
-	if !ok {
-		t.Fatal("expected a match, got none")
-	}
-	if best.release.Title != "The.Matrix.1999.Bluray.2160p.x265-GROUP" {
-		t.Errorf("got %q, want the 2160p Bluray release", best.release.Title)
-	}
-}
-
-func TestSelectBestRelease_SizeTiebreak(t *testing.T) {
-	movie := models.MovieLibraryEntry{Title: "Arrival", Year: 2016, QualityCutoff: "Unknown"}
-
-	candidates := []candidate{
-		rel("Arrival.2016.WEBDL.1080p.x264-GROUP", 3_000_000_000),
-		rel("Arrival.2016.WEBDL.1080p.x264-BETTER", 6_000_000_000),
-	}
-
-	best, ok := selectBestRelease(movie, candidates)
-	if !ok {
-		t.Fatal("expected a match, got none")
-	}
-	if best.release.Title != "Arrival.2016.WEBDL.1080p.x264-BETTER" {
-		t.Errorf("got %q, want the larger same-quality release", best.release.Title)
-	}
-}
-
-func TestSelectBestRelease_NoneMatch(t *testing.T) {
-	movie := models.MovieLibraryEntry{Title: "Arrival", Year: 2016, QualityCutoff: "Remux-2160p"}
-
-	candidates := []candidate{
-		rel("Arrival.2016.WEBDL.1080p.x264-GROUP", 3_000_000_000),
-		rel("Some.Other.Movie.2016.Remux.2160p-GROUP", 30_000_000_000),
-	}
-
-	if _, ok := selectBestRelease(movie, candidates); ok {
-		t.Error("expected no match (cutoff too high / title mismatch), got one")
-	}
-}
+import "testing"
 
 func TestTitleMatches(t *testing.T) {
 	cases := []struct {

@@ -72,6 +72,9 @@ test_movies() {
   api_call PUT "/movies/editor" '{"movieIds":[]}' '^400$'
   api_call DELETE "/movies/editor" '{"movieIds":[]}' '^400$'
   api_call GET "/movies/999999" '' '^404$'
+  api_call GET "/movies/999999/releases" '' '^404$'
+  api_call POST "/history/failed/999999" '' '^404$'
+  api_call POST "/history/failed/abc" '' '^400$'
   if [[ -n "$movie_id" ]]; then
     local ids="{\"movieIds\":[$movie_id]"
     api_call POST "/movies/commands" "{\"name\":\"RefreshMovie\",\"movieIds\":[$movie_id]}" '^202$'
@@ -79,10 +82,23 @@ test_movies() {
     api_call PUT "/movies/editor" "$ids,\"minimumAvailability\":\"released\"}" '^204$'
     api_call PUT "/movies/editor" "$ids,\"path\":\"/etc\",\"moveFiles\":true}" '^400$'
     api_call GET "/movies/rename?ids=$movie_id"
+    api_call GET "/movies/$movie_id/folder"
+    api_call GET "/settings/filesystem/browse?root=movies"
+    api_call GET "/settings/filesystem/browse?root=movies&path=/etc" '' '^400$'
+    api_call POST "/movies/commands" "{\"name\":\"RenameFiles\",\"movieIds\":[$movie_id]}" '^400$'
+    api_call PUT "/movies/editor" "$ids,\"path\":\"/data\"}" '^400$'
     api_call GET "/movies/$movie_id"
     api_call GET "/movies/$movie_id/files"
     api_call GET "/movies/$movie_id/history"
-    api_call DELETE "/movies/$movie_id/files" '{"paths":["../../etc/passwd"]}' '^400$'
+    api_call GET "/movies/$movie_id/moviefiles"
+    api_call GET "/movies/$movie_id/manualimport"
+    api_call DELETE "/movies/$movie_id/moviefiles" '{"ids":[]}' '^400$'
+    api_call POST "/movies/$movie_id/manualimport" '{"files":[{"relativePath":"../../etc/passwd"}]}' '^400$'
+    api_call GET "/movies/fileoptions"
+    api_call GET "/movies/commands/status"
+    api_call GET "/movies/$movie_id/releases"
+    api_call POST "/movies/$movie_id/releases" '{"guid":"none","indexerId":1}' '^404$'
+    api_call POST "/movies/$movie_id/releases" '{}' '^400$'
   fi
 
   section "Movies: Wanted, Activity, Calendar, Collections"

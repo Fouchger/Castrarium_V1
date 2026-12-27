@@ -7,7 +7,6 @@ import PageTitle from '@app/components/Common/PageTitle';
 import {
   DeleteDialog,
   EditDialog,
-  OrganizeDialog,
 } from '@app/components/MovieLibrary/Dialogs';
 import movieMessages from '@app/components/MovieLibrary/messages';
 import type { Movie } from '@app/components/MovieLibrary/types';
@@ -51,19 +50,23 @@ import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
-import {
-  HistoryDialog,
-  InteractiveSearchDialog,
-  ManageFilesDialog,
-  row,
-  table,
-} from './Dialogs';
+import { row, table } from './Dialogs';
+import { ExtraFileTable, MovieFileTable } from './Files';
+import { HistoryDialog } from './History';
+import { InteractiveSearchDialog } from './InteractiveSearch';
+import { ManageFilesDialog } from './ManageFiles';
 import messages from './messages';
-import type { MovieDetail, MovieFile } from './types';
+import { PreviewRenameDialog } from './PreviewRename';
+import type {
+  MovieCommand,
+  MovieDetail,
+  MovieFile,
+  MovieFileRecord,
+} from './types';
 
 type Open =
   | { name: 'edit' | 'delete' | 'rename' | 'history' | 'interactive' }
-  | { name: 'manage'; path?: string };
+  | { name: 'manage' };
 
 const chip =
   'flex items-center gap-1 rounded bg-gray-900/70 px-2 py-1 text-sm text-white';
@@ -141,6 +144,16 @@ const LibraryMovie = () => {
     canManage ? '/api/v1/movies/commands' : null,
     { refreshInterval: (data) => (data?.length ? 2000 : 0) }
   );
+  // Each command's progress and result, for Refresh & Scan.
+  const { data: commands, mutate: mutateCommands } = useSWR<MovieCommand[]>(
+    canManage ? '/api/v1/movies/commands/status' : null,
+    {
+      refreshInterval: (data) =>
+        data?.some((c) => c.status === 'started') ? 1000 : 0,
+    }
+  );
+  // The commands started here whose result is still to be shown.
+  const [awaited, setAwaited] = useState<number[]>([]);
   const {
     data: movie,
     error,
@@ -154,6 +167,9 @@ const LibraryMovie = () => {
   );
   const { data: library } = useSWR<Movie[]>('/api/v1/movies');
   const { data: tags } = useSWR<Tag[]>('/api/v1/tag');
+  const { data: records, mutate: mutateRecords } = useSWR<MovieFileRecord[]>(
+    id && canManage ? `/api/v1/movies/${id}/moviefiles` : null
+  );
   const [open, setOpen] = useState<Open>();
   const [fullOverview, setFullOverview] = useState(false);
 
@@ -161,12 +177,50 @@ const LibraryMovie = () => {
     setFullOverview(false);
     setOpen(undefined);
   }, [id]);
+  const refreshes = (commands ?? []).filter(
+    (c) => c.name === 'RefreshMovie' && c.movieIds?.includes(id)
+  );
+  const refreshing = refreshes.find((c) => c.status === 'started');
+  const searching = (commands ?? []).find(
+    (c) =>
+      c.name === 'MoviesSearch' &&
+      c.status === 'started' &&
+      c.movieIds?.includes(id)
+  );
+  const [renaming, moving] = ['RenameFiles', 'MoveMovie'].map((name) =>
+    (commands ?? []).find(
+      (c) =>
+        c.name === name && c.status === 'started' && c.movieIds?.includes(id)
+    )
+  );
+  // A move is started by saving the movie, so its result is awaited from here.
+  useEffect(() => {
+    if (moving && !awaited.includes(moving.id)) {
+      setAwaited([...awaited, moving.id]);
+    }
+  }, [moving, awaited]);
   // A finished command may have changed the movie and its files.
-  const busy = running?.length ?? 0;
+  const busy = [running?.length, refreshing, searching, renaming, moving]
+    .map((c) => (typeof c === 'object' ? c.id : (c ?? '')))
+    .join(' ');
   useEffect(() => {
     mutate();
     mutateFiles();
-  }, [busy, mutate, mutateFiles]);
+    mutateRecords();
+  }, [busy, mutate, mutateFiles, mutateRecords]);
+  useEffect(() => {
+    const finished = (commands ?? []).filter(
+      (c) => awaited.includes(c.id) && c.status !== 'started'
+    );
+    if (!finished.length) return;
+    finished.forEach((c) =>
+      addToast(c.message, {
+        appearance: c.status === 'failed' ? 'error' : 'success',
+        autoDismiss: true,
+      })
+    );
+    setAwaited(awaited.filter((a) => !finished.some((c) => c.id === a)));
+  }, [commands, awaited, addToast]);
 
   if (error || (router.isReady && !id)) {
     return <p className="text-red-500">{t('loaderror')}</p>;
@@ -184,6 +238,7 @@ const LibraryMovie = () => {
   const reload = () => {
     mutate();
     mutateFiles();
+    mutateRecords();
     mutateRunning();
   };
   const act = async (action: () => Promise<unknown>, done?: string) => {
@@ -200,12 +255,16 @@ const LibraryMovie = () => {
       reload();
     }
   };
-  const command = (name: string, done?: string) =>
-    act(
-      () =>
-        axios.post('/api/v1/movies/commands', { name, movieIds: [movie.id] }),
-      done
-    );
+  // Start a command whose progress and result are shown here.
+  const command = (name: string, files?: number[]) =>
+    act(async () => {
+      const { data } = await axios.post<{ id: number }>(
+        '/api/v1/movies/commands',
+        { name, movieIds: [movie.id], files }
+      );
+      setAwaited((current) => [...current, data.id]);
+      await mutateCommands();
+    });
   const close = () => setOpen(undefined);
   const done = () => {
     close();
@@ -248,7 +307,6 @@ const LibraryMovie = () => {
   const backdrop = movie.backdropPath
     ? `https://image.tmdb.org/t/p/w1920_and_h800_multi_faces${movie.backdropPath}`
     : undefined;
-  const movieFiles = (files ?? []).filter((f) => f.type === 'movie');
   const extras = (files ?? []).filter((f) => f.type !== 'movie');
 
   return (
@@ -261,13 +319,16 @@ const LibraryMovie = () => {
           <ToolbarButton
             label={t('refreshscan')}
             icon={ArrowPathIcon}
-            spinning={running?.includes('RefreshMovie')}
+            spinning={!!refreshing}
+            disabled={!!refreshing}
             onClick={() => command('RefreshMovie')}
           />
           <ToolbarButton
             label={t('searchmovie')}
             icon={MagnifyingGlassIcon}
-            onClick={() => command('MoviesSearch', t('searchstarted'))}
+            spinning={!!searching}
+            disabled={!!searching}
+            onClick={() => command('MoviesSearch')}
           />
           <ToolbarButton
             label={t('interactivesearch')}
@@ -303,6 +364,15 @@ const LibraryMovie = () => {
             onClick={() => setOpen({ name: 'delete' })}
           />
         </div>
+      )}
+
+      {[refreshing, searching, renaming, moving].map(
+        (c) =>
+          c?.message && (
+            <p key={c.name} role="status" className="mb-2 text-sm text-gray-500">
+              {c.message}
+            </p>
+          )
       )}
 
       <div
@@ -520,76 +590,10 @@ const LibraryMovie = () => {
 
       {canManage && (
         <Section title={t('files')}>
-          {!movieFiles.length ? (
-            <p className="text-sm">{t('nofiles')}</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className={table}>
-                <thead>
-                  <tr className={row}>
-                    {[
-                      messages.relativepath,
-                      movieMessages.sizeondisk,
-                      movieMessages.moviefilequalities,
-                      messages.modified,
-                    ].map((m) => (
-                      <th key={m.id} className="p-2">
-                        {intl.formatMessage(m)}
-                      </th>
-                    ))}
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {movieFiles.map((f) => (
-                    <tr key={f.relativePath} className={row}>
-                      <td className="break-all p-2">{f.relativePath}</td>
-                      <td className="whitespace-nowrap p-2">
-                        {formatBytes(f.size)}
-                      </td>
-                      <td className="p-2">{f.quality}</td>
-                      <td className="whitespace-nowrap p-2">
-                        {formatDate(f.modified)}
-                      </td>
-                      <td className="p-2 text-right">
-                        <button
-                          type="button"
-                          title={t('deletefile')}
-                          onClick={() =>
-                            setOpen({ name: 'manage', path: f.relativePath })
-                          }
-                        >
-                          <TrashIcon className="h-4 w-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {records && (
+            <MovieFileTable movie={movie} files={records} onChanged={reload} />
           )}
-          {!!extras.length && (
-            <div className="mt-4 overflow-x-auto">
-              <table className={table}>
-                <thead>
-                  <tr className={row}>
-                    <th className="p-2">{t('relativepath')}</th>
-                    <th className="p-2">{t('type')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {extras.map((f) => (
-                    <tr key={f.relativePath} className={row}>
-                      <td className="break-all p-2">{f.relativePath}</td>
-                      <td className="p-2">
-                        {f.type !== 'movie' && t(f.type)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {files && <ExtraFileTable files={extras} />}
         </Section>
       )}
 
@@ -640,7 +644,10 @@ const LibraryMovie = () => {
         <EditDialog
           movies={[movie]}
           onClose={close}
-          onDone={done}
+          onDone={() => {
+            done();
+            mutateCommands();
+          }}
           onDelete={() => setOpen({ name: 'delete' })}
         />
       )}
@@ -652,19 +659,31 @@ const LibraryMovie = () => {
         />
       )}
       {open?.name === 'rename' && (
-        <OrganizeDialog movies={[movie]} onClose={close} onDone={done} />
+        <PreviewRenameDialog
+          movie={movie}
+          onClose={close}
+          onOrganize={(files) => {
+            close();
+            command('RenameFiles', files);
+          }}
+        />
       )}
-      {open?.name === 'manage' && files && (
+      {open?.name === 'manage' && (
         <ManageFilesDialog
           movie={movie}
-          files={files}
-          preselected={open.path}
           onClose={close}
           onChanged={reload}
         />
       )}
       {open?.name === 'history' && (
-        <HistoryDialog movie={movie} onClose={close} />
+        <HistoryDialog
+          movie={movie}
+          onClose={close}
+          onChanged={() => {
+            reload();
+            mutateCommands();
+          }}
+        />
       )}
       {open?.name === 'interactive' && (
         <InteractiveSearchDialog

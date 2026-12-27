@@ -132,7 +132,7 @@ func (s *Server) handleGetEpisodeFile(w http.ResponseWriter, r *http.Request) {
 			applog.Warnf("Series", "recording the file of episode %d: %v", episodeID, err)
 		}
 	}
-	if res.MediaInfo, err = mediainfo.Probe(r.Context(), path); err != nil {
+	if res.MediaInfo, err = mediainfo.ProbeEpisode(r.Context(), path); err != nil {
 		applog.Warnf("Series", "reading media info: %v", err)
 	}
 	writeJSON(w, http.StatusOK, res)

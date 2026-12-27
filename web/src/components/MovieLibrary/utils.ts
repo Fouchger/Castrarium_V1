@@ -237,7 +237,7 @@ const fieldValue = (
 const day = (offset: number) =>
   new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
-const matches = (
+export const matches = (
   actual: Value | string[],
   rule: FilterRule,
   type: FieldType

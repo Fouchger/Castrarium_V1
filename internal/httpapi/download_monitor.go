@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
@@ -120,11 +121,16 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
 			continue
 		}
-		if err := setMovieFileSize(ctx, pool, history.MovieID, destPath); err != nil {
-			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file size of movie %d: %v", history.MovieID, err)
+		if err := recordImportedFile(ctx, pool, movie, destPath, history.Quality, history.SourceTitle, history.Data); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file of movie %d: %v", history.MovieID, err)
 		}
 		plexsync.CompleteAndNotify(ctx, pool, "movie", movie.TmdbID, false)
-		if err := db.AddDownloadHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
+		data := history.Data
+		data.DroppedPath, data.ImportedPath = t.ContentPath, destPath
+		if info, err := os.Stat(destPath); err == nil {
+			data.Size = info.Size()
+		}
+		if err := db.AddMovieHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName, data); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: recording import history: %v", err)
 		}
 		if err := client.SetTorrentCategory(ctx, t.Hash, radarrCompleteCategory); err != nil {
