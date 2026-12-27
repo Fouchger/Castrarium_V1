@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own VietMediaF definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# vietmediaf.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md), a UNIT3D tracker. Same API-key login and JSON:API
+# response shape as aither-api.yml (#352 batch 8). Upstream's own
+# `title` field is `.Config`-gated (an optional filename-over-title
+# preference) which can never be selected during this engine's
+# field-extraction pass, so the plain `name` selector is used
+# directly. The chained `case:`-based volume-factor and "featured/
+# internal" flag mappings have no engine equivalent, hardcoded to
+# upstream's own non-freeleech/normal-upload defaults; the decorative
+# "Internal" description prefix built on top of them is dropped (same
+# category as redstartorrent.yml, #352 batch 23), keeping only the
+# genre text. Not verified against a live account: no test API key is
+# available.
+id: vietmediaf
+name: VietMediaF
+description: "VietMediaF (VMF) is a VIETNAMESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: vi-VN
+type: private
+
+links:
+  - https://vietmediaf.org/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/torrents
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents/filter?name={{ .Keywords }}&perPage=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data
+    attribute: attributes
+  fields:
+    category:
+      selector: category_id
+    title:
+      selector: name
+    details:
+      selector: details_link
+    download:
+      selector: download_link
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: created_at
+      optional: true
+    description:
+      selector: meta.genres
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
