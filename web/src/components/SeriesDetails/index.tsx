@@ -526,7 +526,9 @@ const SeriesDetails = () => {
       {open?.name === 'episode' && (
         <EpisodeDialog
           series={series}
-          episode={open.episode}
+          episode={
+            episodes.find((e) => e.id === open.episode.id) ?? open.episode
+          }
           initialTab={open.tab}
           episodes={episodes}
           onClose={close}

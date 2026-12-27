@@ -423,3 +423,7 @@ export const useMovieOptions = () => {
     });
   return [options, update] as const;
 };
+
+// An extra copy of a movie is told apart by its version.
+export const versionTitle = (m: { title: string; version?: number }) =>
+  m.version && m.version > 1 ? `${m.title} (Version ${m.version})` : m.title;

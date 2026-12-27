@@ -6,6 +6,7 @@
 import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import Duplicates from '@app/components/MovieLibraryImport/Duplicates';
 import SelectMovie from '@app/components/MovieLibraryImport/SelectMovie';
 import type {
   ImportFolder,
@@ -13,6 +14,7 @@ import type {
   ImportRow,
   LookupResult,
   MinimumAvailability,
+  MovieCopy,
   Monitor,
 } from '@app/components/MovieLibraryImport/types';
 import useToasts from '@app/hooks/useToasts';
@@ -30,8 +32,8 @@ const messages = defineMessages('components.MovieLibraryImport.ImportMovies', {
   allfolders: 'your movie folders',
   loaderror: 'Unable to load root folders',
   pending: 'Pending',
-  existing: 'Already in library',
-  duplicate: 'Duplicate match',
+  duplicate: 'Duplicate',
+  compare: 'Compare copies',
   monitor: 'Monitor',
   minimumavailability: 'Minimum Availability',
   minimumavailabilityhelp:
@@ -50,7 +52,7 @@ const messages = defineMessages('components.MovieLibraryImport.ImportMovies', {
   selected: '{selected} of {total} selected',
   ready: '{count} ready',
   countpending: '{count} pending',
-  countexisting: '{count} already in library',
+  countexisting: '{count} duplicates',
   compact: 'Compact rows',
   import: 'Import {count} {count, plural, one {Movie} other {Movies}}',
   search: 'Search {count} {count, plural, one {Folder} other {Folders}}',
@@ -167,6 +169,16 @@ const OptionFields = ({
   );
 };
 
+const importItem = (row: ImportRow) => ({
+  rootFolderId: row.rootFolderId,
+  relativePath: row.relativePath,
+  tmdbId: row.selected?.tmdbId,
+  qualityProfileId: row.qualityProfileId,
+  monitored: row.monitor !== 'none',
+  monitorCollection: row.monitor === 'movieAndCollection',
+  minimumAvailability: row.minimumAvailability,
+});
+
 const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
   const intl = useIntl();
   const { addToast } = useToasts();
@@ -185,6 +197,8 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
   const [defaults, setDefaults] = useState(initialOptions);
   const [compact, setCompact] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  // The movie whose copies are being compared.
+  const [comparing, setComparing] = useState<LookupResult>();
   // Only the latest search of a row may apply its results.
   const latest = useRef<Record<string, number>>({});
 
@@ -415,15 +429,7 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
           error?: string;
         }[]
       >('/api/v1/libraryimport', {
-        items: importable.map((row) => ({
-          rootFolderId: row.rootFolderId,
-          relativePath: row.relativePath,
-          tmdbId: row.selected?.tmdbId,
-          qualityProfileId: row.qualityProfileId,
-          monitored: row.monitor !== 'none',
-          monitorCollection: row.monitor === 'movieAndCollection',
-          minimumAvailability: row.minimumAvailability,
-        })),
+        items: importable.map(importItem),
       });
       const imported = new Set(
         data
@@ -462,6 +468,50 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
     } finally {
       setIsImporting(false);
     }
+  };
+
+  const dropRow = (id: string) => {
+    setRows((current) => current.filter((row) => row.id !== id));
+    setSelectedIds((s) => new Set([...s].filter((other) => other !== id)));
+  };
+
+  // Whether the library holds a copy changes as copies are kept or deleted.
+  const setInLibrary = useCallback((tmdbId: number, isExisting: boolean) => {
+    setRows((current) =>
+      current.some(
+        (r) =>
+          r.selected?.tmdbId === tmdbId && r.selected.isExisting !== isExisting
+      )
+        ? current.map((r) =>
+            r.selected?.tmdbId === tmdbId
+              ? { ...r, selected: { ...r.selected, isExisting } }
+              : r
+          )
+        : current
+    );
+  }, []);
+
+  const rowOf = (copy: MovieCopy) =>
+    rows.find((r) => r.id === `${copy.rootFolderId}/${copy.relativePath}`);
+
+  // Imports one copy, as an extra version if the library already has one.
+  const keepCopy = async (copy: MovieCopy) => {
+    const row = rowOf(copy);
+    if (!row?.selected) return;
+    // A row already in the library shows no options of its own.
+    const options = row.selected.isExisting ? defaults : row;
+    const { data } = await axios.post<
+      { imported: boolean; error?: string }[]
+    >('/api/v1/libraryimport', {
+      items: [{ ...importItem({ ...row, ...options }), keepVersion: true }],
+    });
+    if (!data[0]?.imported) throw new Error(data[0]?.error);
+    dropRow(row.id);
+    addToast(intl.formatMessage(messages.imported, { count: 1 }), {
+      appearance: 'success',
+      autoDismiss: true,
+    });
+    await mutateCache('/api/v1/libraryimport/folders');
   };
 
   const unsearched = rows.filter((r) => !r.hasSearched);
@@ -583,17 +633,24 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
                       </span>
                       {row.selected?.studio && ` · ${row.selected.studio}`}
                     </div>
+                    {(status === 'existing' || status === 'duplicate') && (
+                      <button
+                        type="button"
+                        className={`${buttonClass} mt-2 !h-7 !px-3 !text-xs`}
+                        onClick={() => setComparing(row.selected)}
+                      >
+                        {intl.formatMessage(messages.compare)}
+                      </button>
+                    )}
                   </div>
                   {needsAttention ? (
                     <div className="flex items-center justify-end gap-5">
                       <span className="rounded-full bg-yellow-500/15 px-2.5 py-0.5 text-xs font-medium tracking-wide text-yellow-700 dark:text-yellow-400">
                         •{' '}
                         {intl.formatMessage(
-                          status === 'existing'
-                            ? messages.existing
-                            : status === 'duplicate'
-                              ? messages.duplicate
-                              : messages.pending
+                          status === 'unmatched'
+                            ? messages.pending
+                            : messages.duplicate
                         )}
                       </span>
                       {!row.selected && selector}
@@ -614,6 +671,26 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
           })
         )}
       </div>
+
+      {comparing && (
+        <Duplicates
+          movie={comparing}
+          folders={rows
+            .filter((r) => r.selected?.tmdbId === comparing.tmdbId)
+            .map((r) => ({
+              rootFolderId: r.rootFolderId,
+              relativePath: r.relativePath,
+            }))}
+          onKeep={keepCopy}
+          onDeleted={async (copy) => {
+            const row = rowOf(copy);
+            if (row) dropRow(row.id);
+            await mutateCache('/api/v1/libraryimport/folders');
+          }}
+          onInLibrary={setInLibrary}
+          onClose={() => setComparing(undefined)}
+        />
+      )}
 
       {!!rows.length && profiles && (
         <div className="sticky bottom-16 z-10 -mx-4 mt-4 border-t border-gray-300 bg-gray-200 text-gray-700 sm:bottom-0 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
