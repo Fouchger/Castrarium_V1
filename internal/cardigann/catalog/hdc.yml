@@ -1,0 +1,88 @@
+# Ported from the Jackett project's own HDC definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# hdc.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login form
+# uses obfuscated field names (not "username"/"password") plus a
+# selectorinput for a hidden anti-bot token, both already supported by
+# this engine (arbitrary input names, login.selectorinputs). Not
+# verified against a live account: no test account is available.
+id: hdc
+name: HDC
+description: "HDC (HDCity) is a CHINESE Private Torrent Tracker for HD MOVIES / TV"
+language: zh-CN
+type: private
+
+links:
+  - https://hdcity.city/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: 'form[action="signinhandler"]'
+  inputs:
+    nftsidl1c03b: "{{ .Config.username }}"
+    insf0urO0abl1i: "{{ .Config.password }}"
+  selectorinputs:
+    s0hot:
+      selector: 'input[name="s0hot"]'
+      attribute: value
+  error:
+    - selector: div.error
+  test:
+    path: /
+    selector: 'a[href^="logout?key="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: pt
+  inputs:
+    iwannaseethis: "{{ .Keywords }}"
+    incldead: "0"
+    search_mode: "0"
+  rows:
+    selector: div.mitem
+  fields:
+    category:
+      selector: div.mcontent
+      attribute: style
+      filters:
+        - name: regexp
+          args: "/(\\d+).png"
+    title:
+      selector: 'div.mtop a[href^="t-"]'
+    details:
+      selector: 'div.mtop a[href^="t-"]'
+      attribute: href
+    download:
+      selector: 'a[href^="download?id="]'
+      attribute: href
+    size:
+      selector: "div.mbottom div:nth-last-child(7)"
+    seeders:
+      selector: 'a[href$="#seeders"]'
+      optional: true
+      default: "0"
+    leechers:
+      selector: 'a[href$="#leechers"]'
+      optional: true
+      default: "0"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
