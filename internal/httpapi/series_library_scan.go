@@ -85,6 +85,8 @@ func dirIsEmpty(path string) bool {
 func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntry) {
 	dir := seriesDir(series)
 	found := map[int]string{} // episode id -> quality
+	sizes := map[int]int64{}
+	paths := map[int]string{}
 	if _, err := os.Stat(dir); err != nil {
 		// Sonarr skips when the root folder is gone or empty, so an
 		// unmounted drive doesn't mark everything missing. A series with no
@@ -101,8 +103,14 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 		}
 		for _, file := range files {
 			name := filepath.Base(file)
+			var size int64
+			if info, err := os.Stat(file); err == nil {
+				size = info.Size()
+			}
 			for _, id := range s.matchEpisodes(ctx, series, name) {
 				found[id] = models.ParseQuality(name)
+				sizes[id] = size
+				paths[id] = file
 			}
 		}
 	}
@@ -131,6 +139,11 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 			continue
 		}
 		added++
+	}
+	for id, size := range sizes {
+		if err := db.SetEpisodeFile(ctx, s.DB, id, paths[id], size); err != nil {
+			applog.Warnf("LibraryScan", "Recording the file of episode %d: %v", id, err)
+		}
 	}
 	if added > 0 {
 		plexsync.CompleteAndNotify(ctx, s.DB, "tv", series.TmdbID, false)

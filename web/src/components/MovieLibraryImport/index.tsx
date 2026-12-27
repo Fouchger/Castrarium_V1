@@ -1,14 +1,18 @@
 // Ported from Radarr's ImportMovieSelectFolder (GPL-3.0),
 // https://github.com/Radarr/Radarr:
 // frontend/src/AddMovie/ImportMovie/SelectFolder/ImportMovieSelectFolder.js
-// and frontend/src/RootFolder/RootFolderRow.tsx.
-// See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
-import type { ImportFolder } from '@app/components/MovieLibraryImport/types';
+// and frontend/src/RootFolder/RootFolderRow.tsx, laid out like the series
+// Library Import. See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import type { ImportFolder } from '@app/components/MovieLibraryImport/types';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
-import { XMarkIcon } from '@heroicons/react/24/solid';
+import {
+  ChevronRightIcon,
+  FolderIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -18,26 +22,33 @@ import useSWR from 'swr';
 
 const messages = defineMessages('components.MovieLibraryImport', {
   libraryimport: 'Library Import',
-  header: 'Import an existing organized library to add movies to Castrarium',
+  media: 'Media',
+  importmovies: 'Import Movies',
+  header: 'Import movies you already have',
+  description:
+    'Point Castrarium at a folder that holds your organized movies, then pick it to scan and import.',
   tips: 'Some tips to ensure the import goes smoothly:',
   tipquality:
     'Make sure that your files include the quality in their filenames. e.g. <code>movie.2008.bluray.mkv</code>',
   tiprootpath:
-    'Point Castrarium to the folder containing all of your movies, not a specific movie. e.g. <code>/movies</code> and not <code>/movies/the matrix</code>. Additionally, each movie must be in its own folder within the root/library folder.',
+    'Point Castrarium to the folder containing all of your movies, not a specific movie. e.g. "<code>/movies</code>" and not "<code>/movies/the matrix</code>". Additionally, each movie must be in its own folder within the root/library folder.',
   tipdownloads:
     'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.',
   scan: 'Scan',
   scanfailed: 'Unable to scan the movie library.',
-  recentfolders: 'Recent Folders',
-  path: 'Path',
-  freespace: 'Free Space',
-  unmappedfolders: 'Unmapped Folders',
+  nothing: 'Nothing to import',
+  folderstoimport:
+    '{count} {count, plural, one {folder} other {folders}} to import',
+  free: '{space} Free',
   unavailable: 'Unavailable',
+  notaccessible: 'Folder is not accessible',
+  importfrom: 'Import from {path}',
   remove: 'Remove Root Folder',
   removeconfirm:
     'Are you sure you want to remove the root folder "{path}"? Files and folders are not deleted from disk.',
   nofolders:
     'No movie folders yet. Add a folder with type Movies in <link>Settings > Folders</link>.',
+  choosefolder: 'Choose Another Folder',
   loaderror: 'Unable to load root folders',
 });
 
@@ -49,24 +60,29 @@ const formatBytes = (bytes: number) => {
 };
 
 const code = (chunks: React.ReactNode) => (
-  <code className="font-mono text-xs">{chunks}</code>
+  <code className="rounded border border-gray-300 bg-white px-1.5 py-px font-mono text-xs dark:border-gray-700 dark:bg-gray-900">
+    {chunks}
+  </code>
 );
+
+const button =
+  'rounded-lg border border-gray-300 bg-gray-200 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-300 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600';
 
 const MovieLibraryImport = () => {
   const intl = useIntl();
   const router = useRouter();
   const { addToast } = useToasts();
-  const [isScanning, setIsScanning] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const {
     data: folders,
     error,
     mutate,
   } = useSWR<ImportFolder[]>('/api/v1/libraryimport/folders');
 
-  // Re-check the files of movies already in the library, then list the
-  // folders still to import.
+  // Re-check the files of movies already in the library; the
+  // folders still to import are then listed, ready to search.
   const scan = async () => {
-    setIsScanning(true);
+    setIsStarting(true);
     try {
       await axios.post('/api/v1/libraryimport/rescan');
       router.push('/movies/libraryimport/all');
@@ -75,7 +91,7 @@ const MovieLibraryImport = () => {
         appearance: 'error',
         autoDismiss: true,
       });
-      setIsScanning(false);
+      setIsStarting(false);
     }
   };
 
@@ -95,107 +111,129 @@ const MovieLibraryImport = () => {
     <>
       <PageTitle title={intl.formatMessage(messages.libraryimport)} />
       <div className="mt-6 text-gray-700 dark:text-gray-300">
-        <h1 className="mb-10 text-center text-2xl font-light md:text-4xl">
+        <div className="mb-6 text-sm">
+          {intl.formatMessage(messages.media)} ·{' '}
+          <span className="font-medium text-gray-900 dark:text-white">
+            {intl.formatMessage(messages.importmovies)}
+          </span>
+        </div>
+        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
           {intl.formatMessage(messages.header)}
         </h1>
+        <p className="mb-5 mt-1 max-w-lg text-sm">
+          {intl.formatMessage(messages.description)}
+        </p>
 
-        <div className="text-xl">
-          {intl.formatMessage(messages.tips)}
-          <ul className="list-disc pl-5 text-sm">
+        <details className="group mb-5 rounded-xl border border-gray-300 bg-gray-200 dark:border-gray-700 dark:bg-gray-800">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" />
+            {intl.formatMessage(messages.tips)}
+          </summary>
+          <ul className="list-disc space-y-2 pb-3 pl-9 pr-4 text-sm">
             <li>{intl.formatMessage(messages.tipquality, { code })}</li>
             <li>{intl.formatMessage(messages.tiprootpath, { code })}</li>
             <li>{intl.formatMessage(messages.tipdownloads)}</li>
           </ul>
-        </div>
+        </details>
 
         {error ? (
-          <p className="mt-10 text-red-500">
+          <p className="text-red-500">
             {intl.formatMessage(messages.loaderror)}
           </p>
         ) : !folders ? (
           <LoadingSpinner />
-        ) : folders.length === 0 ? (
-          <p className="mt-10 text-center">
-            {intl.formatMessage(messages.nofolders, {
-              link: (chunks: React.ReactNode) => (
-                <Link href="/settings/rootfolders" className="text-[#5d9cec]">
-                  {chunks}
-                </Link>
-              ),
-            })}
-          </p>
         ) : (
           <>
-            <button
-              type="button"
-              className="mt-10 rounded bg-[#5d9cec] px-4 py-2 text-sm text-white hover:bg-[#4b91ea] disabled:opacity-60"
-              disabled={isScanning || !folders.some((f) => f.accessible)}
-              onClick={scan}
-            >
-              {intl.formatMessage(messages.scan)}
-            </button>
+            {folders.length === 0 ? (
+              <p className="mb-5 text-sm">
+                {intl.formatMessage(messages.nofolders, {
+                  link: (chunks: React.ReactNode) => (
+                    <Link
+                      href="/settings/rootfolders"
+                      className="text-cyan-700 underline dark:text-cyan-400"
+                    >
+                      {chunks}
+                    </Link>
+                  ),
+                })}
+              </p>
+            ) : (
+              <button
+                type="button"
+                className={`${button} mb-3`}
+                disabled={isStarting || !folders.some((f) => f.accessible)}
+                onClick={scan}
+              >
+                {intl.formatMessage(messages.scan)}
+              </button>
+            )}
 
-            <h2 className="mt-6 border-b border-gray-300 pb-1 text-xl dark:border-gray-700">
-              {intl.formatMessage(messages.recentfolders)}
-            </h2>
-            <table className="mt-5 w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-300 text-left dark:border-gray-700">
-                  <th className="p-2">{intl.formatMessage(messages.path)}</th>
-                  <th className="w-36 p-2">
-                    {intl.formatMessage(messages.freespace)}
-                  </th>
-                  <th className="w-40 p-2">
-                    {intl.formatMessage(messages.unmappedfolders)}
-                  </th>
-                  <th className="w-12 p-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {folders.map((folder) => (
-                  <tr
-                    key={folder.id}
-                    className="border-b border-gray-200 hover:bg-gray-500/10 dark:border-gray-800"
-                  >
-                    <td className="p-2">
-                      {folder.accessible ? (
-                        <Link
-                          href={`/movies/libraryimport/${folder.id}`}
-                          className="text-[#5d9cec] hover:underline"
-                        >
-                          {folder.path}
-                        </Link>
-                      ) : (
-                        <>
-                          {folder.path}
-                          <span className="ml-2 rounded bg-red-500 px-1.5 py-0.5 text-xs text-white">
-                            {intl.formatMessage(messages.unavailable)}
-                          </span>
-                        </>
-                      )}
-                    </td>
-                    <td className="p-2">
-                      {folder.accessible
-                        ? formatBytes(folder.freeSpaceBytes)
-                        : '-'}
-                    </td>
-                    <td className="p-2">
-                      {folder.accessible ? folder.unmappedFolders.length : '-'}
-                    </td>
-                    <td className="p-2 text-center">
-                      <button
-                        type="button"
-                        title={intl.formatMessage(messages.remove)}
-                        aria-label={intl.formatMessage(messages.remove)}
-                        onClick={() => remove(folder)}
-                      >
-                        <XMarkIcon className="h-4 w-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="flex flex-col gap-1.5">
+              {folders.map((folder) => (
+                <li
+                  key={folder.id}
+                  className={`relative rounded-lg border border-gray-300 bg-white dark:border-gray-700 dark:bg-gray-800 ${
+                    folder.accessible ? 'hover:border-cyan-600' : 'opacity-80'
+                  }`}
+                >
+                  {folder.accessible && (
+                    <Link
+                      href={`/movies/libraryimport/${folder.id}`}
+                      className="absolute inset-0 rounded-lg"
+                      aria-label={intl.formatMessage(messages.importfrom, {
+                        path: folder.path,
+                      })}
+                    />
+                  )}
+                  <div className="pointer-events-none relative flex items-center gap-3 py-2.5 pl-3.5 pr-3">
+                    <FolderIcon className="h-5 w-5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-sm font-medium text-cyan-700 dark:text-cyan-400">
+                        {folder.path}
+                      </div>
+                      <div className="text-xs">
+                        {folder.accessible ? (
+                          <>
+                            {folder.unmappedFolders.length
+                              ? intl.formatMessage(messages.folderstoimport, {
+                                  count: folder.unmappedFolders.length,
+                                })
+                              : intl.formatMessage(messages.nothing)}
+                            <span className="mx-2 text-gray-400">·</span>
+                            {intl.formatMessage(messages.free, {
+                              space: formatBytes(folder.freeSpaceBytes),
+                            })}
+                          </>
+                        ) : (
+                          intl.formatMessage(messages.notaccessible)
+                        )}
+                      </div>
+                    </div>
+                    {!folder.accessible && (
+                      <span className="rounded bg-red-500 px-1.5 py-0.5 text-xs text-white">
+                        {intl.formatMessage(messages.unavailable)}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="pointer-events-auto p-1"
+                      title={intl.formatMessage(messages.remove)}
+                      aria-label={intl.formatMessage(messages.remove)}
+                      onClick={() => remove(folder)}
+                    >
+                      <XMarkIcon className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            <Link
+              href="/settings/rootfolders"
+              className={`${button} mt-5 inline-block`}
+            >
+              {intl.formatMessage(messages.choosefolder)}
+            </Link>
           </>
         )}
       </div>

@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own hdtorrents definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# hdtorrents.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: a login-gated indexer that's also Cloudflare-
+# protected (#438, `info_flaresolverr` upstream) -- the form-based login
+# path (login.method: form), combined with login.selectorinputs for a
+# scraped CSRF token, now runs through SearchWithLoginViaCfsolver when
+# the indexer instance has "use cfsolver" enabled. Upstream's full
+# category tree, freeleech/sort/order .Config toggles, 2FA error branch,
+# `re_replace`/`case:` filters (not supported) and IMDB-aware search are
+# dropped in favor of one fixed category and a fixed sort order.
+# #352 batch 38 (#438).
+id: hdtorrents
+name: HD-Torrents
+description: "HD-Torrents (HDT) is a Private Torrent Tracker for HD MOVIES / TV / MUSIC / 3X"
+language: en-US
+type: private
+links:
+  - https://hdts.ru/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies/HD, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form
+  inputs:
+    uid: "{{ .Config.username }}"
+    pwd: "{{ .Config.password }}"
+  selectorinputs:
+    csrfToken:
+      selector: 'input[name="csrfToken"]'
+      attribute: value
+  error:
+    - selector: 'div > font[color="#FF0000"]'
+  test:
+    path: /
+    selector: 'a[href^="logout.php?check_hash="]'
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    search: "{{ .Keywords }}"
+    active: 0
+    options: 0
+    order: data
+    by: desc
+  rows:
+    selector: "table.mainblockcontenttt > tbody > tr:has(td.mainblockcontent):not(:first-of-type)"
+  fields:
+    category:
+      text: 1
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    date:
+      selector: td:nth-child(7)
+      optional: true
+      default: now
+    size:
+      selector: td:nth-child(8)
+    seeders:
+      selector: td:nth-last-child(3)
+    leechers:
+      selector: td:nth-last-child(2)
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

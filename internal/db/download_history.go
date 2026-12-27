@@ -69,6 +69,9 @@ func scanDownloadHistoryEntry(row downloadHistoryRow) (models.DownloadHistoryEnt
 	if episodeID != nil {
 		e.EpisodeID = *episodeID
 	}
+	if seasonNumber != nil && episodeNumber != nil {
+		e.SeasonNumber, e.EpisodeNumber = *seasonNumber, *episodeNumber
+	}
 	if seriesTitle != nil && seasonNumber != nil && episodeNumber != nil {
 		e.SeriesTitle = fmt.Sprintf("%s - S%02dE%02d", *seriesTitle, *seasonNumber, *episodeNumber)
 	}

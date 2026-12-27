@@ -102,7 +102,7 @@ func TestSeriesRequestsBySeason(t *testing.T) {
 		id, err := AddSeason(ctx, pool, series.ID, number)
 		must(t, err)
 		for i, date := range airDates {
-			must(t, AddEpisode(ctx, pool, id, i+1, "e", date))
+			must(t, AddEpisode(ctx, pool, id, i+1, "e", date, ""))
 		}
 	}
 	addSeason(0, "2020-01-01")

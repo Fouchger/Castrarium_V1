@@ -1,0 +1,64 @@
+# Ported from the Jackett project's own bangumi-moe definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bangumi-moe.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: no direct download/magnet link at all, only a
+# raw infohash field (#437) -- a magnet URI is now synthesized from it
+# automatically. Upstream's templated `method:`/`path:` (switching
+# between a keyword search and a "latest" browse when .Keywords is
+# empty -- a template this engine doesn't render for those fields) is
+# simplified to always search by keyword via the JSON API's POST search
+# endpoint. #352 batch 37 (#437).
+id: bangumi-moe
+name: Bangumi Moe
+description: "Bangumi Moe is a Public torrent site for ANIME"
+language: en-US
+type: public
+links:
+  - https://bangumi.moe/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: TV/Anime, default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: api/v2/torrent/search
+      method: post
+      response:
+        type: json
+  inputs:
+    query: "{{ .Keywords }}"
+  rows:
+    selector: torrents
+  fields:
+    category:
+      text: 1
+    title:
+      selector: title
+    details:
+      text: /
+    infohash:
+      selector: infoHash
+    date:
+      selector: publish_time
+      optional: true
+      default: now
+    size:
+      selector: size
+      optional: true
+      default: 0 B
+    seeders:
+      selector: seeders
+      optional: true
+      default: 0
+    leechers:
+      selector: leechers
+      optional: true
+      default: 0
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

@@ -155,7 +155,7 @@ const moviesGroupLinks: SidebarLinkProps[] = [
     href: '/movies',
     messagesKey: 'movieslibrary',
     svgIcon: <Square3Stack3DIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/movies$/,
+    activeRegExp: /^\/movies(\/\[movieId\])?$/,
   },
   {
     href: '/movies/libraryimport',
@@ -216,7 +216,7 @@ const seriesGroupLinks: SidebarLinkProps[] = [
     href: '/series',
     messagesKey: 'serieslibrary',
     svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/series$/,
+    activeRegExp: /^\/series(\/\[seriesId\])?$/,
   },
   {
     href: '/series/libraryimport',

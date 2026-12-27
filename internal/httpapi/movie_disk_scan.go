@@ -66,40 +66,62 @@ func ScanMovieDisk(ctx context.Context, pool *pgxpool.Pool) (diskScanResult, err
 		return result, err
 	}
 	for _, m := range movies {
-		if m.RootFolder == "" {
-			continue
-		}
-		folder := m.FolderPath
-		if folder == "" {
-			folder = mediaimport.MovieFolder(m.RootFolder, m.Title, m.Year)
-		}
-		state, file := inspectMovieFolder(m.RootFolder, folder, m.FolderPath != "")
-		if state == diskUnknown {
-			continue
-		}
-		result.Scanned++
-		if m.FolderPath == "" {
-			if err := db.SetMovieFolderPath(ctx, pool, m.ID, folder); err != nil {
-				return result, err
-			}
-		}
-		switch {
-		case state == diskHasFile && !m.HasFile:
-			if err := db.MarkMovieImported(ctx, pool, m.ID, models.ParseQuality(filepath.Base(file))); err != nil {
-				return result, err
-			}
-			plexsync.CompleteAndNotify(ctx, pool, "movie", m.TmdbID, false)
-			result.Found++
-		case state == diskNoFile && m.HasFile:
-			applog.Infof("DiskScan", "%q has no file in %s any more", m.Title, folder)
-			if err := db.MarkMovieFileMissing(ctx, pool, m.ID); err != nil {
-				return result, err
-			}
-			result.Missing++
+		if err := scanMovie(ctx, pool, m, &result); err != nil {
+			return result, err
 		}
 	}
 	applog.Infof("DiskScan", "checked %d movies: %d files found, %d missing", result.Scanned, result.Found, result.Missing)
 	return result, nil
+}
+
+// setMovieFileSize records the size of a movie's file.
+func setMovieFileSize(ctx context.Context, pool *pgxpool.Pool, id int, file string) error {
+	info, err := os.Stat(file)
+	if err != nil || info.IsDir() {
+		return nil
+	}
+	return db.SetMovieFileSize(ctx, pool, id, info.Size())
+}
+
+// scanMovie re-checks one movie's files.
+func scanMovie(ctx context.Context, pool *pgxpool.Pool, m models.MovieLibraryEntry, result *diskScanResult) error {
+	if m.RootFolder == "" {
+		return nil
+	}
+	folder := m.FolderPath
+	if folder == "" {
+		folder = mediaimport.MovieFolder(m.RootFolder, m.Title, m.Year)
+	}
+	state, file := inspectMovieFolder(m.RootFolder, folder, m.FolderPath != "")
+	if state == diskUnknown {
+		return nil
+	}
+	result.Scanned++
+	if m.FolderPath == "" {
+		if err := db.SetMovieFolderPath(ctx, pool, m.ID, folder); err != nil {
+			return err
+		}
+	}
+	if state == diskHasFile {
+		if err := setMovieFileSize(ctx, pool, m.ID, file); err != nil {
+			return err
+		}
+	}
+	switch {
+	case state == diskHasFile && !m.HasFile:
+		if err := db.MarkMovieImported(ctx, pool, m.ID, models.ParseQuality(filepath.Base(file))); err != nil {
+			return err
+		}
+		plexsync.CompleteAndNotify(ctx, pool, "movie", m.TmdbID, false)
+		result.Found++
+	case state == diskNoFile && m.HasFile:
+		applog.Infof("DiskScan", "%q has no file in %s any more", m.Title, folder)
+		if err := db.MarkMovieFileMissing(ctx, pool, m.ID); err != nil {
+			return err
+		}
+		result.Missing++
+	}
+	return nil
 }
 
 // handleScanMovieDisk implements POST /api/v1/libraryimport/rescan.

@@ -17,15 +17,17 @@ const (
 // formatting handleGetCalendar uses), so the frontend needs no separate
 // season/episode fields to display it.
 type DownloadHistoryEntry struct {
-	ID          int       `json:"id"`
-	MovieID     int       `json:"movieId,omitempty"`
-	MovieTitle  string    `json:"movieTitle,omitempty"`
-	EpisodeID   int       `json:"episodeId,omitempty"`
-	SeriesTitle string    `json:"seriesTitle,omitempty"`
-	EventType   string    `json:"eventType"`
-	SourceTitle string    `json:"sourceTitle"`
-	Quality     string    `json:"quality"`
-	TorrentHash string    `json:"torrentHash,omitempty"`
-	IndexerName string    `json:"indexerName,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID            int       `json:"id"`
+	MovieID       int       `json:"movieId,omitempty"`
+	MovieTitle    string    `json:"movieTitle,omitempty"`
+	EpisodeID     int       `json:"episodeId,omitempty"`
+	SeriesTitle   string    `json:"seriesTitle,omitempty"`
+	SeasonNumber  int       `json:"seasonNumber,omitempty"`
+	EpisodeNumber int       `json:"episodeNumber,omitempty"`
+	EventType     string    `json:"eventType"`
+	SourceTitle   string    `json:"sourceTitle"`
+	Quality       string    `json:"quality"`
+	TorrentHash   string    `json:"torrentHash,omitempty"`
+	IndexerName   string    `json:"indexerName,omitempty"`
+	CreatedAt     time.Time `json:"createdAt"`
 }

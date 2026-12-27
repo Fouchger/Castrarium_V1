@@ -1,0 +1,96 @@
+# Ported from the Jackett project's own 13city definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# 13city.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Filed under
+# #442 as "challenge-based cookie login, worth confirming it's even
+# portable without running real JS" -- turns out it is: upstream's own
+# comment explains why it uses `login: method: cookie` rather than
+# submitting credentials directly ("site does a JS call to API/Challenge
+# via JQuery to load response parm required for takelogin.php"), but
+# that JS call only matters to the *site*, at the moment the user signs
+# in by hand in their own browser -- the cookie they then paste in is
+# exactly the same stored-cookie mechanism every other `login: method:
+# cookie` indexer already uses (#431). No new engine work was needed;
+# this also doubles as a second proof of `$raw` (#442, a different
+# multi-value-filter shape than opensharing.yml's: `catN=1` pairs rather
+# than repeated `fid[]=N`). Upstream's IMDB/Douban-aware search,
+# freeleech/sort/order .Config toggles, and the `case:`-with-selector-
+# keys variant on downloadvolumefactor/uploadvolumefactor (a different,
+# unimplemented form of `case:` from yts.yml's) are dropped. #352 batch
+# 42 (#442).
+id: 13city
+name: 13City
+description: "13City is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+links:
+  - https://13city.org/
+
+caps:
+  categorymappings:
+    - { id: 401, cat: Movies, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: cookie
+    type: text
+    label: Cookie
+    required: true
+
+login:
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    $raw: "{{ range .Categories }}cat{{.}}=1&{{end}}"
+    search: "{{ .Keywords }}"
+    incldead: 0
+    spstate: 0
+    search_area: 0
+    search_mode: 0
+    sort: 4
+    type: desc
+    notnewword: 1
+  rows:
+    selector: 'table.torrents > tbody > tr:has(a[href^="download.php?id="])'
+  fields:
+    category:
+      selector: 'a[href^="?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      selector: "td.rowfollow:nth-child(5)"
+      optional: true
+      default: 512MB
+    seeders:
+      selector: "td.rowfollow:nth-child(6)"
+      optional: true
+      default: 0
+    leechers:
+      selector: "td.rowfollow:nth-child(7)"
+      optional: true
+      default: 0
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

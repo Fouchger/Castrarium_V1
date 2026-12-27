@@ -17,6 +17,7 @@ export interface LookupResult {
   title: string;
   year?: number;
   studio?: string;
+  posterPath?: string;
   isExisting: boolean;
 }
 
@@ -27,4 +28,16 @@ export interface ImportOptions {
   monitor: Monitor;
   minimumAvailability: MinimumAvailability;
   qualityProfileId: number;
+}
+
+export interface ImportRow extends ImportOptions {
+  id: string;
+  rootFolderId: number;
+  folderName: string;
+  relativePath: string;
+  path: string;
+  results: LookupResult[];
+  selected?: LookupResult;
+  hasSearched: boolean;
+  hasError: boolean;
 }

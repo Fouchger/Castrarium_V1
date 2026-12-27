@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -19,34 +18,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
-// invalidFilenameCharsForLookup mirrors internal/mediaimport's own
-// unexported invalidFilenameChars -- see sanitizeForLookup's own doc
-// comment on why this is duplicated rather than shared.
-var invalidFilenameCharsForLookup = regexp.MustCompile(`[<>:"/\\|?*]`)
-
-// findVideoFile returns the one video file directly inside dir, the
-// manual-rename handlers' way of finding a movie's current file without
-// Castrarium storing a file path anywhere (see issue #392's own scope
-// note: the naming convention is the only record of where a file is). Only
-// right for a directory with exactly one title in it, which is true for a
-// movie's own folder but not a season folder shared by several episodes --
-// see findEpisodeVideoFile for that case.
-func findVideoFile(dir string) (string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return "", err
-	}
-	for _, e := range entries {
-		if e.IsDir() || !videoExtensions[strings.ToLower(filepath.Ext(e.Name()))] {
-			continue
-		}
-		return filepath.Join(dir, e.Name()), nil
-	}
-	return "", os.ErrNotExist
-}
-
-// findEpisodeVideoFile is findVideoFile's season-folder counterpart: a
-// season folder holds one file per episode, so it picks the one whose name
+// findEpisodeVideoFile returns an episode's file: a season folder holds one file per episode, so it picks the one whose name
 // contains "SxxEyy" for season/episode rather than just the first video
 // file found, which would otherwise match the wrong episode whenever a
 // season has more than one.
@@ -102,14 +74,13 @@ func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dir := filepath.Join(movie.RootFolder, sanitizeForLookup(movie.Title, movie.Year))
-	existingPath, err := findVideoFile(dir)
-	if err != nil {
+	existingPath := findMovieFile(movieDir(movie))
+	if existingPath == "" {
 		writeError(w, http.StatusNotFound, "Could not find this movie's file on disk.")
 		return
 	}
 
-	newPath, err := mediaimport.RenameMovie(existingPath, movie.RootFolder, movie.Title, movie.Year)
+	newPath, err := mediaimport.RenameMovie(existingPath, movieDir(movie), movie.Title, movie.Year)
 	if err != nil {
 		applog.Warnf("Movies", "handleRenameMovie: renaming movie %d: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "Unable to rename the file.")
@@ -182,12 +153,17 @@ func (s *Server) handleRenameSeries(w http.ResponseWriter, r *http.Request) {
 
 	renamed := 0
 	for _, episode := range episodes {
+		if season := queryInt(r, "season"); season != nil && *season != episode.SeasonNumber {
+			continue
+		}
 		if _, err := renameEpisodeFile(r.Context(), s.DB, series, episode); err != nil {
 			applog.Warnf("Series", "handleRenameSeries: renaming episode %d: %v", episode.ID, err)
 			continue
 		}
 		renamed++
 	}
+
+	s.scanSeries(r.Context(), series)
 
 	writeJSON(w, http.StatusOK, struct {
 		Renamed int `json:"renamed"`
@@ -218,18 +194,6 @@ func renameEpisodeFile(ctx context.Context, pool *pgxpool.Pool, series models.Se
 		relocateTorrentIfGrabbed(ctx, history.TorrentHash, existingPath, newPath)
 	}
 	return newPath, nil
-}
-
-// sanitizeForLookup mirrors mediaimport's own unexported naming formula
-// just enough to locate a title's current folder; mediaimport.RenameMovie/
-// RenameEpisode independently recompute the same thing for the actual
-// rename, which is what matters if this and that formula ever drift.
-func sanitizeForLookup(title string, year int) string {
-	name := title
-	if year > 0 {
-		name = title + " (" + strconv.Itoa(year) + ")"
-	}
-	return invalidFilenameCharsForLookup.ReplaceAllString(strings.TrimSpace(name), "")
 }
 
 func pad2(n int) string {

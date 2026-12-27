@@ -102,6 +102,7 @@ type movieLookupResult struct {
 	Title      string `json:"title"`
 	Year       int    `json:"year,omitempty"`
 	Studio     string `json:"studio,omitempty"`
+	PosterPath string `json:"posterPath,omitempty"`
 	IsExisting bool   `json:"isExisting"`
 }
 
@@ -131,7 +132,7 @@ func lookupMovies(term string) ([]movieLookupResult, error) {
 			return nil, err
 		}
 		return []movieLookupResult{withStudio(movieLookupResult{
-			TmdbID: details.ID, Title: details.Title, Year: releaseYear(details.ReleaseDate),
+			TmdbID: details.ID, Title: details.Title, Year: releaseYear(details.ReleaseDate), PosterPath: details.PosterPath,
 		})}, nil
 	}
 	if q.Title == "" {
@@ -146,7 +147,7 @@ func lookupMovies(term string) ([]movieLookupResult, error) {
 	}
 	out := make([]movieLookupResult, 0, len(page.Results))
 	for _, res := range page.Results {
-		out = append(out, movieLookupResult{TmdbID: res.ID, Title: res.Title, Year: releaseYear(res.ReleaseDate)})
+		out = append(out, movieLookupResult{TmdbID: res.ID, Title: res.Title, Year: releaseYear(res.ReleaseDate), PosterPath: res.PosterPath})
 	}
 	if len(out) > 0 {
 		out[0] = withStudio(out[0])
@@ -271,6 +272,12 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 		applog.Warnf("LibraryImport", "Saving import options for tmdbId %d failed: %v", item.TmdbID, err)
 		return "Added, but its import options could not be saved."
 	}
+	if err := db.RemoveImportExclusion(r.Context(), s.DB, item.TmdbID); err != nil {
+		applog.Warnf("LibraryImport", "Removing the exclusion of tmdbId %d failed: %v", item.TmdbID, err)
+	}
+	if err := db.SetMovieMetadata(r.Context(), s.DB, entry.ID, movieMetadata(details)); err != nil {
+		applog.Warnf("LibraryImport", "Saving metadata for tmdbId %d failed: %v", item.TmdbID, err)
+	}
 	if item.MonitorCollection && details.Collection != nil {
 		if err := s.monitorCollection(r.Context(), models.MovieCollection{
 			TmdbID: details.Collection.ID, QualityProfileID: item.QualityProfileID,
@@ -287,6 +294,9 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 	if err := db.MarkMovieImported(r.Context(), s.DB, entry.ID, models.ParseQuality(filepath.Base(file))); err != nil {
 		applog.Warnf("LibraryImport", "MarkMovieImported for tmdbId %d failed: %v", item.TmdbID, err)
 		return "Added, but it could not be marked as downloaded."
+	}
+	if err := setMovieFileSize(r.Context(), s.DB, entry.ID, file); err != nil {
+		applog.Warnf("LibraryImport", "Recording the file size of tmdbId %d failed: %v", item.TmdbID, err)
 	}
 	plexsync.CompleteAndNotify(r.Context(), s.DB, "movie", item.TmdbID, false)
 	return ""

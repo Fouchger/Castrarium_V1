@@ -91,6 +91,10 @@ const seriesAutoSearchInterval = 1 * time.Hour
 const seriesRefreshJobID = "series-refresh"
 const seriesRefreshInterval = 12 * time.Hour
 
+// movieRefreshJobID re-reads release dates and ratings, Radarr's Refresh Movie.
+const movieRefreshJobID = "movie-refresh"
+const movieRefreshInterval = 24 * time.Hour
+
 func main() {
 	cfg := config.Load()
 	ctx := context.Background()
@@ -205,6 +209,9 @@ func main() {
 	jobs.Register(collectionSyncJobID, "Refresh Monitored Collections", collectionSyncInterval, func(ctx context.Context) {
 		httpapi.SyncMonitoredCollections(ctx, pool)
 	})
+	jobs.Register(movieRefreshJobID, "Refresh Movies", movieRefreshInterval, func(ctx context.Context) {
+		httpapi.RefreshMovies(ctx, pool, false)
+	})
 	jobs.Register(movieAutoSearchJobID, "Movie Auto Search", movieAutoSearchInterval, func(ctx context.Context) {
 		movies, err := db.ListMissingMovies(ctx, pool)
 		if err != nil {
@@ -245,6 +252,8 @@ func main() {
 		httpapi.RefreshMonitoredSeries(ctx, pool)
 	})
 	jobs.StartAll(ctx)
+	go httpapi.RefreshUnrefreshedSeries(ctx, pool)
+	go httpapi.RefreshMovies(ctx, pool, true)
 
 	const nextPort = "3000"
 	nextURL := cfg.NextDevURL

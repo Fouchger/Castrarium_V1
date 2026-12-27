@@ -1,0 +1,88 @@
+# Ported from the Jackett project's own hdspace definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# hdspace.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope: a login-gated indexer that's also Cloudflare-
+# protected (#438, `info_flaresolverr` upstream) -- the no-form POST
+# login path (login.method: post, no login.form) now runs through
+# SearchWithLoginViaCfsolver when the indexer instance has "use
+# cfsolver" enabled, so the challenge-solve cookies and the login
+# session cookie are reused together. Upstream's full category tree,
+# freeleech/sort/order .Config toggles, `re_replace`/`case:` filters (not
+# supported) and IMDB-aware search are dropped in favor of one fixed
+# category and a fixed sort order. #352 batch 38 (#438).
+id: hdspace
+name: HD-Space
+description: "HD-Space (HDS) is a Private Torrent Tracker for HD MOVIES / TV"
+language: en-US
+type: private
+links:
+  - https://hd-space.org/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies/HD, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "index.php?page=login"
+  method: post
+  inputs:
+    uid: "{{ .Config.username }}"
+    pwd: "{{ .Config.password }}"
+    logout: ""
+  error:
+    - selector: 'tr td span[style="color:#FF0000;"]'
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: index.php
+  inputs:
+    page: torrents
+    search: "{{ .Keywords }}"
+    category: 0
+    options: 0
+    active: 0
+    order: 3
+    by: 2
+  rows:
+    selector: "table.tl-list > tbody > tr:not(:first-child)"
+  fields:
+    category:
+      text: 1
+    title:
+      selector: 'td a[href^="index.php?page=torrent-details"]'
+    details:
+      selector: 'td a[href^="index.php?page=torrent-details"]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    date:
+      selector: td.tl-date
+      optional: true
+      default: now
+    size:
+      selector: td.tl-size
+    seeders:
+      selector: td.tl-s
+    leechers:
+      selector: td.tl-l
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

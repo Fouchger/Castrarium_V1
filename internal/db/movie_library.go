@@ -240,7 +240,7 @@ func SetMovieFolderPath(ctx context.Context, pool *pgxpool.Pool, id int, folderP
 func MarkMovieFileMissing(ctx context.Context, pool *pgxpool.Pool, id int) error {
 	var tmdbID int
 	err := pool.QueryRow(ctx, `
-		UPDATE movie_library SET has_file = false, file_quality = NULL
+		UPDATE movie_library SET has_file = false, file_quality = NULL, file_size = 0
 		WHERE id = $1
 		RETURNING tmdb_id
 	`, id).Scan(&tmdbID)

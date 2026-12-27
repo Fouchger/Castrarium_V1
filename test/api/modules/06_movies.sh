@@ -65,6 +65,26 @@ test_movies() {
     skip_test "Movies: could not parse added movie's id, skipping monitor/qualityprofile/grab"
   fi
 
+  section "Movies: index, editor and commands"
+  api_call GET "/movies/commands"
+  api_call POST "/movies/commands" '{"name":"RssSync"}' '^202$'
+  api_call POST "/movies/commands" '{"name":"Nope","movieIds":[1]}' '^400$'
+  api_call PUT "/movies/editor" '{"movieIds":[]}' '^400$'
+  api_call DELETE "/movies/editor" '{"movieIds":[]}' '^400$'
+  api_call GET "/movies/999999" '' '^404$'
+  if [[ -n "$movie_id" ]]; then
+    local ids="{\"movieIds\":[$movie_id]"
+    api_call POST "/movies/commands" "{\"name\":\"RefreshMovie\",\"movieIds\":[$movie_id]}" '^202$'
+    api_call POST "/movies/commands" "{\"name\":\"MoviesSearch\",\"movieIds\":[$movie_id]}" '^202$'
+    api_call PUT "/movies/editor" "$ids,\"minimumAvailability\":\"released\"}" '^204$'
+    api_call PUT "/movies/editor" "$ids,\"path\":\"/etc\",\"moveFiles\":true}" '^400$'
+    api_call GET "/movies/rename?ids=$movie_id"
+    api_call GET "/movies/$movie_id"
+    api_call GET "/movies/$movie_id/files"
+    api_call GET "/movies/$movie_id/history"
+    api_call DELETE "/movies/$movie_id/files" '{"paths":["../../etc/passwd"]}' '^400$'
+  fi
+
   section "Movies: Wanted, Activity, Calendar, Collections"
   api_call GET "/wanted/missing"
   api_call GET "/wanted/cutoffunmet"
