@@ -97,7 +97,7 @@ func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[s
 	if err := Login(ctx, def, client, config); err != nil {
 		return nil, err
 	}
-	return Search(ctx, def, q, client)
+	return Search(ctx, def, q, config, client)
 }
 
 // Search renders the definition's first search path, fetches it over
@@ -105,9 +105,23 @@ func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[s
 // plain HTTP clients (most public torrent trackers sit behind Cloudflare)
 // need BuildSearchURL + a cfsolver-backed fetch + ParseResults instead --
 // see catalog_manual_test.go for that path.
-func Search(ctx context.Context, def *Definition, q Query, client *http.Client) ([]Result, error) {
+//
+// config is only used to render def.Search.Headers (#435) -- a public
+// tracker that needs a static header (a Referer/X-Requested-With an
+// anti-scraping check wants, typically) but has no login.Config to render
+// anything from. A def.Login != nil call reaches here through
+// SearchWithLogin, whose own call to Login already applied Login.Headers
+// and Search.Headers together (see applyRequestHeaders in login.go) --
+// applying Search.Headers again here would just double-wrap client's
+// Transport harmlessly, so it's skipped in that case.
+func Search(ctx context.Context, def *Definition, q Query, config map[string]string, client *http.Client) ([]Result, error) {
 	if client == nil {
 		client = &http.Client{Timeout: defaultTimeout}
+	}
+	if def.Login == nil {
+		if err := applySearchHeaders(def, client, config); err != nil {
+			return nil, err
+		}
 	}
 
 	reqURL, err := BuildSearchURL(def, q)
@@ -137,6 +151,30 @@ func Search(ctx context.Context, def *Definition, q Query, client *http.Client) 
 		return ParseJSONResults(def, body)
 	}
 	return ParseResults(def, string(body))
+}
+
+// applySearchHeaders renders def.Search.Headers against config and, if
+// non-empty, wraps client.Transport (headerTransport, from login.go) so
+// every request the client makes carries them -- the no-login counterpart
+// to login.go's applyRequestHeaders, for a public tracker whose search
+// needs a fixed header with no credentialed session at all.
+func applySearchHeaders(def *Definition, client *http.Client, config map[string]string) error {
+	if len(def.Search.Headers) == 0 {
+		return nil
+	}
+	rendered := make(map[string]string, len(def.Search.Headers))
+	for name, vals := range def.Search.Headers {
+		if len(vals) == 0 {
+			continue
+		}
+		v, err := renderTemplate(vals[0], templateContext{Config: config})
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: render search header %s: %w", def.ID, name, err)
+		}
+		rendered[name] = v
+	}
+	client.Transport = &headerTransport{base: client.Transport, headers: rendered}
+	return nil
 }
 
 // responseType is the first search path's declared response format,

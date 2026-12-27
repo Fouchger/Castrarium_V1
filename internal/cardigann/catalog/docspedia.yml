@@ -1,0 +1,81 @@
+# Ported from the Jackett project's own docspedia definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# docspedia.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope (#431): login.method: cookie, the user's own
+# pasted session-cookie string, in place of credentials (upstream's own
+# comment: "using cookie method because login page has embedded Cloudflare
+# turnstile"). A single keyword-search path with a fixed sort/order (no
+# .Config-driven freeleech/sort/order toggles, and no .Categories, which
+# this engine's template context doesn't expose). #352 batch 31 (#431).
+id: docspedia
+name: DocsPedia
+description: "DocsPedia is a Private Torrent Tracker for E-LEARNING"
+language: en-US
+type: private
+links:
+  - https://www.docspedia.world/
+
+caps:
+  categorymappings:
+    - { id: 64, cat: Books, desc: "Books" }
+    - { id: 72, cat: Books, desc: "IT Books" }
+    - { id: 57, cat: Books/Mags, desc: "Magazine" }
+    - { id: 68, cat: Books/Comics, desc: "Comics" }
+    - { id: 59, cat: TV/Documentary, desc: "Docs/Movies" }
+    - { id: 60, cat: TV/Documentary, desc: "Docs/TV" }
+    - { id: 65, cat: Audio, desc: "Audio" }
+    - { id: 56, cat: TV/Sport, desc: "Sports" }
+  modes:
+    search: [q]
+
+settings:
+  - name: cookie
+    type: text
+    label: Cookie
+    required: true
+
+login:
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: my.php
+    selector: a[href$="logout.php"]
+
+search:
+  paths:
+    - path: "browse.php?search={{ .Keywords }}&incldead=0&sort=4&type=desc"
+  rows:
+    selector: 'table.torrent-table > tbody > tr:has(a[href^="download.php?torrent="])'
+  fields:
+    category:
+      selector: "a[href^=\"browse.php?cats[]=\"]"
+      attribute: href
+      filters:
+        - name: querystring
+          args: "cats[]"
+    title:
+      selector: a[href^="details.php?id="]
+    details:
+      selector: a[href^="details.php?id="]
+      attribute: href
+    download:
+      selector: a[href^="download.php?torrent="]
+      attribute: href
+    date:
+      text: now
+    size:
+      selector: td.tt-size
+    grabs:
+      selector: a.val-grab
+      optional: true
+      default: 0
+    seeders:
+      selector: a.val-seed
+      optional: true
+      default: 0
+    leechers:
+      selector: a.val-leech
+      optional: true
+      default: 0

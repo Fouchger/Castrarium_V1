@@ -15,6 +15,9 @@ env:
   # exists on a from-scratch install — so this image is what it pulls
   # instead (see #231, which this was added to close).
   CFSOLVER_IMAGE_NAME: ${{ github.repository }}-cfsolver
+  # The grabber service (#386) is the `grabber` target of the root
+  # Dockerfile, published for the same reason (#445).
+  GRABBER_IMAGE_NAME: ${{ github.repository }}-grabber
 
 jobs:
   # Every dev -> main promotion merge is immediately followed by
@@ -134,6 +137,52 @@ jobs:
           cache-from: type=gha,scope=cfsolver
           cache-to: type=gha,mode=max,scope=cfsolver
 
+  build-grabber:
+    name: build-grabber
+    needs: check
+    if: needs.check.outputs.promoted != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GHCR_PAT }}
+
+      - name: Derive image tag and lowercase image name
+        id: tag
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=dev" >> "$GITHUB_OUTPUT"
+          fi
+          echo "image=$(echo '${{ env.GRABBER_IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build (and push on push events)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          target: grabber
+          push: ${{ github.event_name == 'push' }}
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.tag.outputs.image }}:${{ steps.tag.outputs.tag || 'pr' }}
+            ${{ env.REGISTRY }}/${{ steps.tag.outputs.image }}:${{ github.sha }}
+          cache-from: type=gha,scope=grabber
+          cache-to: type=gha,mode=max,scope=grabber
+
   # dev's tag still needs to point at the new commit's image after a
   # promotion, but that image is identical to the one main's own push just
   # built (or is about to finish building) for the same commit — so copy
@@ -162,12 +211,14 @@ jobs:
         run: |
           echo "image=$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
           echo "cfsolver_image=$(echo '${{ env.CFSOLVER_IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+          echo "grabber_image=$(echo '${{ env.GRABBER_IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Wait for main's build of this commit to be pushed
         run: |
           for image in \
             "${{ env.REGISTRY }}/${{ steps.image.outputs.image }}:${{ github.sha }}" \
-            "${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:${{ github.sha }}"
+            "${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:${{ github.sha }}" \
+            "${{ env.REGISTRY }}/${{ steps.image.outputs.grabber_image }}:${{ github.sha }}"
           do
             for i in $(seq 1 30); do
               if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
@@ -188,6 +239,9 @@ jobs:
           docker buildx imagetools create \
             -t ${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:dev \
             ${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:${{ github.sha }}
+          docker buildx imagetools create \
+            -t ${{ env.REGISTRY }}/${{ steps.image.outputs.grabber_image }}:dev \
+            ${{ env.REGISTRY }}/${{ steps.image.outputs.grabber_image }}:${{ github.sha }}
 
   # Every dev -> main promotion used to need a human to also run
   # `gh release create` by hand to get a tagged GitHub Release out of it —

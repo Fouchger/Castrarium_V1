@@ -1,0 +1,103 @@
+# Ported from the Jackett project's own 1ptbar definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# 1ptbar.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope (#431): login.method: cookie, the user's own pasted
+# session-cookie string, in place of credentials -- no login request is
+# made at all. A single keyword-search path with a fixed sort/order (no
+# .Config-driven freeleech/sort/order toggles, and none of
+# .Categories/.Query.IMDBID/.Query.DoubanID/.False, which this engine's
+# template context doesn't expose). Upstream's second `special.php` search
+# path (XXX categories) is dropped -- this engine only ever uses the first
+# path. #352 batch 31 (#431).
+id: 1ptbar
+name: 1ptbar
+description: "1ptbar is a CHINESE Private Torrent Tracker for MOVIES / TV / E-LEARNING"
+language: zh-CN
+type: private
+links:
+  - https://1ptba.com/
+
+caps:
+  categorymappings:
+    - { id: 401, cat: Movies, desc: "Movie(電影)", default: true }
+    - { id: 402, cat: TV, desc: "TV Series(電視影劇)", default: true }
+    - { id: 403, cat: TV, desc: "TV Shows(電視綜藝)", default: true }
+    - { id: 404, cat: TV/Documentary, desc: "Documentaries(紀錄教育)", default: true }
+    - { id: 405, cat: TV/Anime, desc: "Animations(卡通動漫)", default: true }
+    - { id: 406, cat: Audio/Video, desc: "Music Videos(音樂短片/演唱會)", default: true }
+    - { id: 407, cat: TV/Sport, desc: "Sports(體育賽事)", default: true }
+    - { id: 408, cat: Audio, desc: "HQ Audio(高品质音频)", default: true }
+    - { id: 410, cat: PC/0day, desc: "Software(軟體)", default: true }
+    - { id: 411, cat: PC/Games, desc: "Games(電子遊戲)", default: true }
+    - { id: 412, cat: Books/EBook, desc: "eBook(電子書)", default: true }
+    - { id: 409, cat: Other, desc: "Misc(其他)", default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: cookie
+    type: text
+    label: Cookie
+    required: true
+
+login:
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: "torrents.php?search={{ .Keywords }}&incldead=0&spstate=0&search_area=0&search_mode=0&sort=4&type=desc&notnewword=1"
+  rows:
+    selector: table.torrents > tbody > tr:has(table.torrentname)
+  fields:
+    category:
+      selector: a[href^="?cat="]
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title_default:
+      selector: a[href^="details.php?id="]
+    title:
+      selector: a[title][href^="details.php?id="]
+      attribute: title
+      optional: true
+      default: "{{ .Result.title_default }}"
+    details:
+      selector: a[href^="details.php?id="]
+      attribute: href
+    download:
+      selector: a[href^="download.php?id="]
+      attribute: href
+    date_elapsed:
+      selector: td.rowfollow:nth-last-of-type(6) > span[title]
+      attribute: title
+      optional: true
+      filters:
+        - name: append
+          args: " +08:00"
+    date_added:
+      selector: td.rowfollow:nth-last-of-type(6):not(:has(span))
+      optional: true
+      filters:
+        - name: append
+          args: " +08:00"
+    date:
+      text: "{{ if or .Result.date_elapsed .Result.date_added }}{{ or .Result.date_elapsed .Result.date_added }}{{ else }}now{{ end }}"
+    size:
+      selector: td.rowfollow:nth-last-of-type(5)
+      optional: true
+      default: 512MB
+    seeders:
+      selector: td.rowfollow:nth-last-of-type(4)
+      optional: true
+      default: 0
+    leechers:
+      selector: td.rowfollow:nth-last-of-type(3)
+      optional: true
+      default: 0

@@ -1,0 +1,66 @@
+# Ported from the Jackett project's own eztv definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# eztv.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope (#435): search.headers, a fixed Cookie header this
+# public tracker's own search needs (no login at all -- the gap #435
+# fixed, wiring Search.Headers into the plain no-login search path).
+# Upstream's `keywordsfilters` (a sequence of regex/trim/replace cleanups
+# on Keywords before it's templated into the path) isn't supported --
+# Keywords is sent as-is -- and the `andmatch` rows filter is dropped.
+# #352 batch 32 (#435).
+id: eztv
+name: EZTV
+description: "EZTV is a Public torrent site for TV shows"
+language: en-US
+type: public
+links:
+  - https://eztvx.to/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: TV, default: true }
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+
+search:
+  paths:
+    - path: "{{ if .Keywords }}search/{{ .Keywords }}{{ else }}home{{ end }}"
+  headers:
+    cookie: ["sort_no=100; q_filter=all; q_filter_web=on; q_filter_reality=on; q_filter_x265=on; layout=def_wlinks"]
+  rows:
+    selector: "table.forum_header_border:contains('Latest') tr[name='hover'].forum_header_border:has(a.magnet), table.forum_header_border:contains('Releases') tr[name='hover'].forum_header_border:has(a.magnet)"
+  fields:
+    category:
+      text: 1
+    title:
+      selector: td:nth-child(2) a
+      attribute: title
+      filters:
+        - name: replace
+          args: ["[eztv]", ""]
+        - name: trim
+    details:
+      selector: td:nth-child(2) a
+      attribute: href
+    download:
+      selector: "td:nth-child(3) a.magnet, td:nth-child(3) a"
+      attribute: href
+    size:
+      selector: td:nth-child(4)
+      optional: true
+      default: 512 MB
+    date:
+      selector: td:nth-child(5)
+      filters:
+        - name: append
+          args: " ago"
+    seeders:
+      selector: td:nth-child(6)
+    leechers:
+      text: 0
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

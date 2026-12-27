@@ -66,7 +66,7 @@ func TestSearch(t *testing.T) {
 	defer server.Close()
 
 	def := testDefinition(server.URL)
-	results, err := Search(context.Background(), def, Query{Keywords: "test"}, server.Client())
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil, server.Client())
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestSearchMissingRequiredFieldFails(t *testing.T) {
 
 	def := testDefinition(server.URL)
 	def.Search.Rows.Selector = "tr"
-	if _, err := Search(context.Background(), def, Query{Keywords: "x"}, server.Client()); err == nil {
+	if _, err := Search(context.Background(), def, Query{Keywords: "x"}, nil, server.Client()); err == nil {
 		t.Fatal("expected error for missing required field (seeders has no match), got nil")
 	}
 }
@@ -123,7 +123,7 @@ func TestSearchOptionalFieldUsesDefault(t *testing.T) {
 	def.Search.Fields["leechers"] = Field{Selector: "td.leechers", Optional: true, Default: "0"}
 	def.Search.Fields["size"] = Field{Selector: "td.size", Optional: true, Default: "0 B"}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "x"}, server.Client())
+	results, err := Search(context.Background(), def, Query{Keywords: "x"}, nil, server.Client())
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -132,5 +132,34 @@ func TestSearchOptionalFieldUsesDefault(t *testing.T) {
 	}
 	if results[0].Seeders != 0 || results[0].Leechers != 0 || results[0].Size != "0 B" {
 		t.Errorf("unexpected result: %+v", results[0])
+	}
+}
+
+// A public tracker (no login block at all) can still need a fixed header
+// on its search request -- an anti-scraping Referer/X-Requested-With
+// check, typically (#435). Unlike a private tracker's Login.Headers (see
+// TestLoginViaAPIKeyHeader in login_test.go), there's no Login call to
+// apply it, so Search itself has to.
+func TestSearchAppliesSearchHeadersWithNoLogin(t *testing.T) {
+	var gotReferer string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotReferer = r.Header.Get("Referer")
+		w.Write([]byte(fixtureHTML))
+	}))
+	defer server.Close()
+
+	def := testDefinition(server.URL)
+	def.Search.Headers = map[string][]string{
+		"Referer": {server.URL + "/"},
+	}
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil, server.Client())
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(results))
+	}
+	if gotReferer != server.URL+"/" {
+		t.Errorf("Referer header = %q, want %q", gotReferer, server.URL+"/")
 	}
 }

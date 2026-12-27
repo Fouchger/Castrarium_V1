@@ -1,0 +1,99 @@
+# Ported from the Jackett project's own baozipt definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# baozipt.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope (#431): login.method: cookie, the user's own pasted
+# session-cookie string, in place of credentials. A single keyword-search
+# path with a fixed sort/order (no .Config-driven freeleech/sort/order
+# toggles, and none of .Categories/.Query.IMDBID/.Query.DoubanID/.False,
+# which this engine's template context doesn't expose). #352 batch 31
+# (#431).
+id: baozipt
+name: baoziPT
+description: "baoziPT is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+links:
+  - https://p.t-baozi.cc/
+
+caps:
+  categorymappings:
+    - { id: 401, cat: Movies, desc: "电影/Movies" }
+    - { id: 402, cat: TV, desc: "剧集/TV Series" }
+    - { id: 403, cat: TV, desc: "综艺/TV Shows" }
+    - { id: 404, cat: TV/Documentary, desc: "纪录片/Documentaries" }
+    - { id: 405, cat: TV/Anime, desc: "动漫/Anime" }
+    - { id: 406, cat: Audio/Video, desc: "音乐视频/Music Videos" }
+    - { id: 407, cat: TV/Sport, desc: "体育运动/Sports" }
+    - { id: 408, cat: Audio, desc: "高品质音频/HQ Audio" }
+    - { id: 409, cat: Other, desc: "其他/Other" }
+    - { id: 410, cat: TV, desc: "短剧/Playlet" }
+  modes:
+    search: [q]
+
+settings:
+  - name: cookie
+    type: text
+    label: Cookie
+    required: true
+
+login:
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: "torrents.php?search={{ .Keywords }}&incldead=0&spstate=0&search_area=0&search_mode=0&sort=4&type=desc&notnewword=1"
+  rows:
+    selector: 'table.torrents > tbody > tr:has(a[href^="download.php?id="])'
+  fields:
+    category:
+      selector: a[href^="?cat="]
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title_default:
+      selector: a[href^="details.php?id="]
+    title:
+      selector: a[title][href^="details.php?id="]
+      attribute: title
+      optional: true
+      default: "{{ .Result.title_default }}"
+    details:
+      selector: a[href^="details.php?id="]
+      attribute: href
+    download:
+      selector: a[href^="download.php?id="]
+      attribute: href
+    date_elapsed:
+      selector: td.rowfollow:nth-child(4) > span[title]
+      attribute: title
+      optional: true
+      filters:
+        - name: append
+          args: " +08:00"
+    date_added:
+      selector: td.rowfollow:nth-child(4):not(:has(span))
+      optional: true
+      filters:
+        - name: append
+          args: " +08:00"
+    date:
+      text: "{{ if or .Result.date_elapsed .Result.date_added }}{{ or .Result.date_elapsed .Result.date_added }}{{ else }}now{{ end }}"
+    size:
+      selector: td.rowfollow:nth-child(5)
+      optional: true
+      default: 512MB
+    seeders:
+      selector: td.rowfollow:nth-child(6)
+      optional: true
+      default: 0
+    leechers:
+      selector: td.rowfollow:nth-child(7)
+      optional: true
+      default: 0

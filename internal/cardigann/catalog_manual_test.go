@@ -41,7 +41,7 @@ func TestManualCatalogNyaa(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestManualCatalogLinuxTracker(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestManualCatalogBitsearch(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -122,7 +122,7 @@ func checkLiveMagnetCatalog(t *testing.T, catalogFile, keyword string) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: keyword}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: keyword}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -223,7 +223,7 @@ func TestManualCatalogU3C3(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "matrix"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "matrix"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestManualCatalogZamundaLife(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestManualCatalogSukebeiNyaa(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -303,7 +303,7 @@ func TestManualCatalogShanaProject(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "anime"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "anime"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -329,7 +329,7 @@ func TestManualCatalogNewStudio(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "house"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "house"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -358,7 +358,7 @@ func TestManualCatalogNipponsei(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "anime"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "anime"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestManualCatalogInternetArchive(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil)
+	results, err := Search(context.Background(), def, Query{Keywords: "ubuntu"}, nil, nil)
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
