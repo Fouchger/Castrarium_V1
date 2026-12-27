@@ -1,0 +1,84 @@
+# Ported from the Jackett project's own baozipt-api definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# baozipt-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Same shape
+# and same simplifications as 1ptbar-api.yml (#432): GET-based API-token
+# login, Bearer header via search.headers, and a download/details field
+# built from .Config.passkey. #352 batch 33 (#432).
+id: baozipt-api
+name: baoziPT (API)
+description: "baoziPT is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+links:
+  - https://p.t-baozi.cc/
+
+caps:
+  categorymappings:
+    - { id: 401, cat: Movies, desc: "电影/Movies", default: true }
+    - { id: 402, cat: TV, desc: "剧集/TV Series", default: true }
+    - { id: 403, cat: TV, desc: "综艺/TV Shows", default: true }
+    - { id: 404, cat: TV/Documentary, desc: "纪录片/Documentaries", default: true }
+    - { id: 405, cat: TV/Anime, desc: "动漫/Anime", default: true }
+    - { id: 406, cat: Audio/Video, desc: "音乐视频/Music Videos", default: true }
+    - { id: 407, cat: TV/Sport, desc: "体育运动/Sports", default: true }
+    - { id: 408, cat: Audio, desc: "高品质音频/HQ Audio", default: true }
+    - { id: 409, cat: Other, desc: "其他/Other", default: true }
+    - { id: 410, cat: TV, desc: "短剧/Playlet", default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: apikey
+    type: text
+    label: API Token
+    required: true
+  - name: passkey
+    type: text
+    label: Passkey
+    required: true
+
+login:
+  path: api/v1/torrents
+  method: get
+  inputs:
+    per_page: 1
+  error:
+    - selector: ":root:contains(\"Unauthenticated\")"
+      message:
+        text: "The API token was not accepted."
+
+search:
+  paths:
+    - path: "api/v1/torrents?filter[title]={{ .Keywords }}&per_page=100&sorts=-id"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data.data
+  fields:
+    category:
+      selector: category
+    _id:
+      selector: id
+    title:
+      selector: name
+    details:
+      text: "details.php?id={{ .Result._id }}&hit=1"
+    download:
+      text: "download.php?id={{ .Result._id }}&passkey={{ .Config.passkey }}"
+    infohash:
+      selector: hash
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      text: now
+    downloadvolumefactor:
+      selector: promotion_info.down_multiplier
+    uploadvolumefactor:
+      selector: promotion_info.up_multiplier
