@@ -20,7 +20,7 @@ export interface LookupResult {
   isExisting: boolean;
 }
 
-export type Monitor = 'movieOnly' | 'none';
+export type Monitor = 'movieOnly' | 'movieAndCollection' | 'none';
 export type MinimumAvailability = 'announced' | 'inCinemas' | 'released';
 
 export interface ImportOptions {

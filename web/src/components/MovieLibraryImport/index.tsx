@@ -6,11 +6,13 @@
 import type { ImportFolder } from '@app/components/MovieLibraryImport/types';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
 import { XMarkIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
+import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -25,6 +27,7 @@ const messages = defineMessages('components.MovieLibraryImport', {
   tipdownloads:
     'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.',
   scan: 'Scan',
+  scanfailed: 'Unable to scan the movie library.',
   recentfolders: 'Recent Folders',
   path: 'Path',
   freespace: 'Free Space',
@@ -52,11 +55,29 @@ const code = (chunks: React.ReactNode) => (
 const MovieLibraryImport = () => {
   const intl = useIntl();
   const router = useRouter();
+  const { addToast } = useToasts();
+  const [isScanning, setIsScanning] = useState(false);
   const {
     data: folders,
     error,
     mutate,
   } = useSWR<ImportFolder[]>('/api/v1/libraryimport/folders');
+
+  // Re-check the files of movies already in the library, then list the
+  // folders still to import.
+  const scan = async () => {
+    setIsScanning(true);
+    try {
+      await axios.post('/api/v1/libraryimport/rescan');
+      router.push('/movies/libraryimport/all');
+    } catch {
+      addToast(intl.formatMessage(messages.scanfailed), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+      setIsScanning(false);
+    }
+  };
 
   const remove = async (folder: ImportFolder) => {
     if (
@@ -108,8 +129,8 @@ const MovieLibraryImport = () => {
             <button
               type="button"
               className="mt-10 rounded bg-[#5d9cec] px-4 py-2 text-sm text-white hover:bg-[#4b91ea] disabled:opacity-60"
-              disabled={!folders.some((f) => f.accessible)}
-              onClick={() => router.push('/movies/libraryimport/all')}
+              disabled={isScanning || !folders.some((f) => f.accessible)}
+              onClick={scan}
             >
               {intl.formatMessage(messages.scan)}
             </button>

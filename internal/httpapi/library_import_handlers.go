@@ -189,6 +189,7 @@ type libraryImportItem struct {
 	TmdbID              int    `json:"tmdbId"`
 	QualityProfileID    int    `json:"qualityProfileId"`
 	Monitored           bool   `json:"monitored"`
+	MonitorCollection   bool   `json:"monitorCollection"`
 	MinimumAvailability string `json:"minimumAvailability"`
 }
 
@@ -269,6 +270,15 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 	if err := db.SetMovieImportOptions(r.Context(), s.DB, entry.ID, path, item.Monitored, item.MinimumAvailability); err != nil {
 		applog.Warnf("LibraryImport", "Saving import options for tmdbId %d failed: %v", item.TmdbID, err)
 		return "Added, but its import options could not be saved."
+	}
+	if item.MonitorCollection && details.Collection != nil {
+		if err := s.monitorCollection(r.Context(), models.MovieCollection{
+			TmdbID: details.Collection.ID, QualityProfileID: item.QualityProfileID,
+			RootFolder: rootPath, MinimumAvailability: item.MinimumAvailability,
+		}); err != nil {
+			applog.Warnf("LibraryImport", "Monitoring collection %d failed: %v", details.Collection.ID, err)
+			return "Added, but its collection could not be monitored."
+		}
 	}
 	file := findMovieFile(path)
 	if file == "" {

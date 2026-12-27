@@ -57,6 +57,13 @@ const plexScanInterval = 6 * time.Hour
 // downloadMonitorJobID periodically checks qbittorrent for grabbed torrents
 // that have finished, marking the matching library movie as having a file
 // (see internal/httpapi.CheckCompletedDownloads).
+// movieDiskScanJobID and collectionSyncJobID are Radarr's daily movie disk
+// scan and collection refresh.
+const movieDiskScanJobID = "movie-disk-scan"
+const movieDiskScanInterval = 24 * time.Hour
+const collectionSyncJobID = "movie-collection-sync"
+const collectionSyncInterval = 24 * time.Hour
+
 const downloadMonitorJobID = "download-monitor"
 const downloadMonitorInterval = 2 * time.Minute
 
@@ -189,6 +196,14 @@ func main() {
 	})
 	jobs.Register(episodeDownloadMonitorJobID, "Episode Download Monitor", episodeDownloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedEpisodeDownloads(ctx, pool)
+	})
+	jobs.Register(movieDiskScanJobID, "Movie Disk Scan", movieDiskScanInterval, func(ctx context.Context) {
+		if _, err := httpapi.ScanMovieDisk(ctx, pool); err != nil {
+			applog.Warnf("DiskScan", "scheduled scan: %v", err)
+		}
+	})
+	jobs.Register(collectionSyncJobID, "Refresh Monitored Collections", collectionSyncInterval, func(ctx context.Context) {
+		httpapi.SyncMonitoredCollections(ctx, pool)
 	})
 	jobs.Register(movieAutoSearchJobID, "Movie Auto Search", movieAutoSearchInterval, func(ctx context.Context) {
 		movies, err := db.ListMissingMovies(ctx, pool)
