@@ -1,0 +1,85 @@
+# Ported from the Jackett project's own JPopsuki definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# jpopsuki.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). The `case:`
+# -based freeleech mapping has no engine equivalent and is hardcoded to
+# upstream's own "*" default, same as every other batch; the genre/
+# tags-based description field is dropped as cosmetic. Not verified
+# against a live account: no test account is available.
+id: jpopsuki
+name: JPopsuki
+description: "JPopsuki (JPS) is a Private Torrent Tracker for ASIAN MUSIC / MOVIES / TV"
+language: en-US
+type: private
+
+links:
+  - https://jpopsuki.eu/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeplogged: 1
+    login: "Log In!"
+  error:
+    - selector: 'form#loginform > span.warning, font[color="red"]'
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php?auth="], a[href^="torrents.php?action=download&id="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Audio, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: ajax.php
+  inputs:
+    section: torrents
+    disablegrouping: "1"
+    searchstr: "{{ .Keywords }}"
+    action: basic
+  rows:
+    selector: 'table#torrent_table > tbody > tr[class^="torrent"]:has(a[href^="torrents.php?action=download&id="])'
+  fields:
+    category:
+      selector: 'a[href*="filter_cat"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "%5B(\\d+?)%5D"
+    download:
+      selector: 'a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    title:
+      selector: "td:nth-last-child(7)"
+      remove: "span, div.tags"
+    details:
+      selector: 'a[href^="torrents.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(2)"
+    leechers:
+      selector: "td:nth-last-child(1)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

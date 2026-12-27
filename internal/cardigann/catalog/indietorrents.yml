@@ -1,0 +1,91 @@
+# Ported from the Jackett project's own IndieTorrents definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# indietorrents.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md), a Gazelle tracker. Standard form login. Upstream's own
+# `title` field composes two selector-scraped pieces via a `prepend`
+# filter whose argument is itself a template
+# (`{{ .Result.title_details }} `); since a filter's `args:` are literal
+# strings, not re-rendered templates, that's rewritten here as a
+# `text:` field that concatenates the two intermediate fields directly
+# (text: fields ARE rendered against `.Result`). `rows.after: 2` (skip
+# the first two header rows) is an informational/pagination directive
+# with no engine equivalent, omitted (small risk of an extra header
+# row, accepted). The `case:`-based freeleech mapping has no engine
+# equivalent, hardcoded to upstream's own "*" default. Not verified
+# against a live account: no test account is available.
+id: indietorrents
+name: IndieTorrents
+description: "IndieTorrents (IdT) is a Private Torrent Tracker for INDIE MUSIC"
+language: en-US
+type: private
+
+links:
+  - https://www.indietorrents.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "login.php?lang="
+  method: form
+  form: form#loginform
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeplogged: 1
+  error:
+    - selector: 'form#loginform:contains("incorrect")'
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php?auth="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Audio, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    searchstr: "{{ .Keywords }}"
+    action: basic
+    "filter_cat[1]": "1"
+  rows:
+    selector: 'table#torrent_table > tbody > tr[class^="group"]'
+  fields:
+    category:
+      text: 1
+    details:
+      selector: 'a[href^="torrents.php?id="]:last-of-type'
+      attribute: href
+    download:
+      selector: 'a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    size:
+      selector: "td:nth-last-child(5)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    _title_details:
+      selector: "td:nth-child(3)"
+      remove: "span, div.tags"
+    _title_info:
+      selector: 'a[href*="torrentid="]'
+      remove: strong
+    title:
+      text: "{{ .Result._title_details }} {{ .Result._title_info }}"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
