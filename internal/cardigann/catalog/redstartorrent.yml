@@ -1,0 +1,94 @@
+# Ported from the Jackett project's own Red Star Torrent definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# redstartorrent.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its login form has no scrapeable page -- login.inputs
+# are POSTed straight to login.path -- using login.method: post (#352
+# batch 8). Upstream's own `description` field is self-referential
+# (a `prepend` filter whose arg is a template reading `.Result.description`
+# itself), unsupported and purely decorative, so it's dropped. The
+# `case:`-based volume-factor mapping has no engine equivalent,
+# hardcoded to upstream's own "*" default. Not verified against a live
+# account: no test account is available.
+id: redstartorrent
+name: Red Star Torrent
+description: "Red Star Torrent (RST) is a POLISH Private Torrent Tracker for MOVIES / TV"
+language: pl-PL
+type: private
+
+links:
+  - http://rstorrent.org.pl/
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.embedded:has(h2:contains("failed"))'
+    - selector: 'td.embedded:has(h2:contains("Error"))'
+  test:
+    path: browse.php
+    selector: 'a[href^="logout.php"]'
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+    polish: "0"
+  rows:
+    selector: 'table[border="1"][cellpadding="5"] > tbody > tr:has(a[href^="/details.php?id="])'
+  fields:
+    title:
+      selector: 'a[href^="/details.php?id="]'
+    details:
+      selector: 'a[href^="/details.php?id="]'
+      attribute: href
+    category:
+      selector: 'a[href^="/browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    download:
+      selector: 'a[href^="/download.php/"]'
+      attribute: href
+    imdbid:
+      selector: 'a[href*="imdb.com/title/tt"]'
+      attribute: href
+      optional: true
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+      filters:
+        - name: regexp
+          args: ^(\d+)
+    leechers:
+      selector: "td:nth-child(8)"
+      filters:
+        - name: regexp
+          args: "/ (\\d+)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

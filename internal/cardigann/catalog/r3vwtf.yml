@@ -1,0 +1,78 @@
+# Ported from the Jackett project's own R3V WTF! definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# r3vwtf.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login. The `case:`-based description mapping has no engine
+# equivalent and is dropped. Not verified against a live account: no
+# test account is available.
+id: r3vwtf
+name: "R3V WTF!"
+description: "R3V WTF! is a Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://r3vuk.wtf/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    submitme: "X"
+  test:
+    path: index.php
+    selector: 'a[href*="logout.php?hash_please="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    searchin: title
+    incldead: "1"
+  rows:
+    selector: 'table[cellpadding="3"] > tbody > tr:has(a[href^="download.php?torrent="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    size:
+      selector: "td:nth-last-child(5)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
