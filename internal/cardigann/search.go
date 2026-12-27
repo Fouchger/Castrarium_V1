@@ -14,13 +14,22 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/cfsolver"
 	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/text/encoding/htmlindex"
 )
 
 // Query is a search request against a definition. v1 only supports a
-// free-text keyword search; per-mode params (season/ep/imdbid, ...) and
-// category-based path selection are a later phase.
+// free-text keyword search plus, as of #442, the caller's selected
+// category ids as a search.inputs template value; per-mode params
+// (season/ep/imdbid, ...) and category-based path/caps selection are a
+// later phase.
 type Query struct {
 	Keywords string
+	// Categories are the caller's selected Torznab category ids, if any
+	// (#442) -- available to a search.inputs template as `.Categories`,
+	// Jackett's own convention for a multi-value filter built with
+	// `{{ range .Categories }}...{{ end }}` (see rawSearchInputKey, the
+	// usual way such a loop's output reaches the request at all).
+	Categories []int
 }
 
 // Result is one row of a search response, normalized to the handful of
@@ -80,12 +89,36 @@ func BuildSearchURL(def *Definition, q Query, config map[string]string) (string,
 		if err != nil {
 			return "", err
 		}
+		raw := rendered[rawSearchInputKey]
+		delete(rendered, rawSearchInputKey)
 		for name, v := range rendered {
 			values.Set(name, v)
 		}
-		full.RawQuery = values.Encode()
+		full.RawQuery = appendRawQuery(values.Encode(), raw)
 	}
 	return full.String(), nil
+}
+
+// rawSearchInputKey is Jackett's own convention for a search.inputs entry
+// whose rendered value is appended to the query string/POST body
+// unescaped and as-is, rather than URL-encoded as one key=value pair --
+// the only way to repeat a key, e.g. "fid[]=3&fid[]=18" for several
+// selected categories at once (#442, opensharing.yml: `{{ range
+// .Categories }}&fid[]={{.}}{{end}}`).
+const rawSearchInputKey = "$raw"
+
+// appendRawQuery joins an already-encoded query string with raw (already
+// in "a=b&c=d" form, not re-escaped) -- either side may be empty.
+func appendRawQuery(encoded, raw string) string {
+	raw = strings.Trim(raw, "&")
+	switch {
+	case raw == "":
+		return encoded
+	case encoded == "":
+		return raw
+	default:
+		return encoded + "&" + raw
+	}
 }
 
 // searchMethod is the first search path's declared HTTP method, defaulting
@@ -104,7 +137,7 @@ func searchMethod(def *Definition) string {
 func renderSearchInputs(def *Definition, q Query, config map[string]string) (map[string]string, error) {
 	rendered := make(map[string]string, len(def.Search.Inputs))
 	for name, tmplStr := range def.Search.Inputs {
-		v, err := renderTemplate(tmplStr, templateContext{Keywords: q.Keywords, Config: config})
+		v, err := renderTemplate(tmplStr, templateContext{Keywords: q.Keywords, Config: config, Categories: q.Categories})
 		if err != nil {
 			return nil, fmt.Errorf("cardigann: %s: render search input %s: %w", def.ID, name, err)
 		}
@@ -123,11 +156,13 @@ func searchRequestBody(def *Definition, q Query, config map[string]string) (stri
 	if err != nil {
 		return "", err
 	}
+	raw := rendered[rawSearchInputKey]
+	delete(rendered, rawSearchInputKey)
 	values := url.Values{}
 	for name, v := range rendered {
 		values.Set(name, v)
 	}
-	return values.Encode(), nil
+	return appendRawQuery(values.Encode(), raw), nil
 }
 
 // SearchWithLogin is Search's counterpart for a private tracker (a
@@ -152,6 +187,39 @@ func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[s
 			return nil, fmt.Errorf("cardigann: new cookie jar: %w", err)
 		}
 		client.Jar = jar
+	}
+	if err := Login(ctx, def, client, config); err != nil {
+		return nil, err
+	}
+	return Search(ctx, def, q, config, client)
+}
+
+// SearchWithLoginViaCfsolver is SearchWithLogin's counterpart for a
+// private tracker that also sits behind Cloudflare (#438): the login POST
+// itself needs to clear the challenge first, not just the later search
+// request. It solves the challenge once against the site's base link,
+// seeds an http.Client's cookie jar with the resulting cf_clearance
+// cookies (plus the browser User-Agent cfsolver used to earn them --
+// Cloudflare checks the two together), then runs the normal Login +
+// Search over that same client, so the challenge-solve cookies and the
+// login-set session cookie end up reused together, same as Jackett's own
+// FlareSolverr-backed engine does.
+func SearchWithLoginViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string) ([]Result, error) {
+	base, err := url.Parse(def.Links[0])
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
+	}
+	solved, err := cfsolver.Solve(ctx, base.String())
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		return nil, err
+	}
+	client.Jar.SetCookies(base, solved.Cookies)
+	if solved.UserAgent != "" {
+		client.Transport = &headerTransport{base: client.Transport, headers: map[string]string{"User-Agent": solved.UserAgent}}
 	}
 	if err := Login(ctx, def, client, config); err != nil {
 		return nil, err
@@ -219,10 +287,37 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: read response: %w", def.ID, err)
 	}
+	body, err = decodeBody(def, body)
+	if err != nil {
+		return nil, err
+	}
 	if responseType(def) == "json" {
 		return ParseJSONResults(def, body, config)
 	}
 	return ParseResults(def, string(body), config)
+}
+
+// decodeBody transcodes body to UTF-8 using the definition's own
+// `encoding:` field (#441) when it names anything other than UTF-8 --
+// without this, a site like a Cyrillic windows-1251 tracker comes
+// through as mojibake, since this engine's HTML/JSON parsing otherwise
+// assumes UTF-8 throughout. htmlindex covers every charset name the
+// WHATWG encoding standard (and so Jackett's own `encoding:` values)
+// uses, not just the single-byte ones.
+func decodeBody(def *Definition, body []byte) ([]byte, error) {
+	enc := strings.TrimSpace(def.Encoding)
+	if enc == "" || strings.EqualFold(enc, "utf-8") || strings.EqualFold(enc, "utf8") {
+		return body, nil
+	}
+	e, err := htmlindex.Get(enc)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: unknown encoding %q: %w", def.ID, enc, err)
+	}
+	decoded, err := e.NewDecoder().Bytes(body)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: decode %s response: %w", def.ID, enc, err)
+	}
+	return decoded, nil
 }
 
 // applySearchHeaders renders def.Search.Headers against config and, if
@@ -341,14 +436,37 @@ func ParseJSONResults(def *Definition, body []byte, config map[string]string) ([
 		if !ok {
 			return nil, fmt.Errorf("cardigann: %s: row %d: not a JSON object", def.ID, i)
 		}
-		if def.Search.Rows.Attribute != "" {
-			inner, ok := obj[def.Search.Rows.Attribute].(map[string]any)
-			if !ok {
-				return nil, fmt.Errorf("cardigann: %s: row %d: rows.attribute %q is not an object", def.ID, i, def.Search.Rows.Attribute)
+		if def.Search.Rows.Attribute == "" {
+			values, err := extractJSONRow(obj, nil, def.Search.Fields, config)
+			if err != nil {
+				return nil, fmt.Errorf("cardigann: %s: row %d: %w", def.ID, i, err)
 			}
-			obj = inner
+			results = append(results, resultFromValues(values))
+			continue
 		}
-		values, err := extractJSONRow(obj, def.Search.Fields, config)
+		if def.Search.Rows.Multiple {
+			items, ok := obj[def.Search.Rows.Attribute].([]any)
+			if !ok {
+				return nil, fmt.Errorf("cardigann: %s: row %d: rows.attribute %q is not an array", def.ID, i, def.Search.Rows.Attribute)
+			}
+			for j, item := range items {
+				itemObj, ok := item.(map[string]any)
+				if !ok {
+					return nil, fmt.Errorf("cardigann: %s: row %d item %d: not a JSON object", def.ID, i, j)
+				}
+				values, err := extractJSONRow(itemObj, obj, def.Search.Fields, config)
+				if err != nil {
+					return nil, fmt.Errorf("cardigann: %s: row %d item %d: %w", def.ID, i, j, err)
+				}
+				results = append(results, resultFromValues(values))
+			}
+			continue
+		}
+		inner, ok := obj[def.Search.Rows.Attribute].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("cardigann: %s: row %d: rows.attribute %q is not an object", def.ID, i, def.Search.Rows.Attribute)
+		}
+		values, err := extractJSONRow(inner, nil, def.Search.Fields, config)
 		if err != nil {
 			return nil, fmt.Errorf("cardigann: %s: row %d: %w", def.ID, i, err)
 		}
@@ -360,14 +478,28 @@ func ParseJSONResults(def *Definition, body []byte, config map[string]string) ([
 // extractJSONRow is extractRow's JSON-response counterpart: selector
 // fields look up a dot-path key in the row object instead of running a CSS
 // selector, text (template) fields work exactly as they do for HTML.
-func extractJSONRow(row map[string]any, fields map[string]Field, config map[string]string) (map[string]string, error) {
+//
+// parent is non-nil only for a rows.multiple expansion (#442, yts.yml): a
+// selector prefixed with ".." (Jackett's own parent-selector syntax) looks
+// itself up in parent instead of row -- e.g. a torrent's own `hash` sits
+// on row, but the movie `title` it belongs to only exists on parent.
+func extractJSONRow(row, parent map[string]any, fields map[string]Field, config map[string]string) (map[string]string, error) {
 	values := make(map[string]string, len(fields))
 
 	for name, field := range fields {
 		if field.Text != "" {
 			continue
 		}
-		raw, found, err := jsonFieldValue(row, field.Selector)
+		selector := field.Selector
+		lookupIn := row
+		if rest, ok := strings.CutPrefix(selector, ".."); ok {
+			if parent == nil {
+				return nil, fmt.Errorf("field %s: parent-selector %q used outside a rows.multiple expansion", name, field.Selector)
+			}
+			selector = rest
+			lookupIn = parent
+		}
+		raw, found, err := jsonFieldValue(lookupIn, selector)
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
 		}
@@ -377,6 +509,7 @@ func extractJSONRow(row map[string]any, fields map[string]Field, config map[stri
 			}
 			raw = field.Default
 		}
+		raw = applyCase(raw, field.Case)
 		val, err := applyFilters(raw, field.Filters)
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
@@ -400,6 +533,25 @@ func extractJSONRow(row map[string]any, fields map[string]Field, config map[stri
 	}
 
 	return values, nil
+}
+
+// applyCase maps raw to cases[raw] when present, else to cases["*"] when
+// that fallback is set, else leaves raw unchanged -- Jackett's own
+// `case:` field (#442), in the one form this engine supports: a
+// selector's resolved text used as the lookup key (yts.yml's `quality`
+// string mapped to a Torznab category id). cases is usually nil/empty,
+// the ordinary case, which is a no-op.
+func applyCase(raw string, cases map[string]string) string {
+	if len(cases) == 0 {
+		return raw
+	}
+	if v, ok := cases[raw]; ok {
+		return v
+	}
+	if v, ok := cases["*"]; ok {
+		return v
+	}
+	return raw
 }
 
 // jsonFieldValue looks up selector (a dot-path) within row and stringifies
@@ -469,6 +621,7 @@ func extractRow(row *goquery.Selection, fields map[string]Field, config map[stri
 			}
 			raw = field.Default
 		}
+		raw = applyCase(raw, field.Case)
 		val, err := applyFilters(raw, field.Filters)
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
@@ -511,15 +664,35 @@ func extractSelectorField(row *goquery.Selection, field Field) (value string, fo
 func resultFromValues(v map[string]string) Result {
 	seeders, _ := strconv.Atoi(strings.TrimSpace(v["seeders"]))
 	leechers, _ := strconv.Atoi(strings.TrimSpace(v["leechers"]))
+	download := v["download"]
+	if download == "" {
+		if hash := strings.TrimSpace(v["infohash"]); hash != "" {
+			download = magnetURIFromInfohash(hash, v["title"])
+		}
+	}
 	return Result{
 		Title:    v["title"],
 		Details:  v["details"],
-		Download: v["download"],
+		Download: download,
 		Size:     v["size"],
 		Seeders:  seeders,
 		Leechers: leechers,
 		Date:     v["date"],
 	}
+}
+
+// magnetURIFromInfohash synthesizes a magnet URI from a raw BitTorrent
+// infohash and an optional display name -- Jackett's own fallback for a
+// result whose row gives no direct download/magnet link at all, only an
+// `infohash` field (#437): magnet:?xt=urn:btih:<hash>&dn=<name>. A
+// tracker's own peers are enough to resolve a magnet with no trackers
+// listed, same as Jackett's own synthesized link.
+func magnetURIFromInfohash(hash, title string) string {
+	magnet := "magnet:?xt=urn:btih:" + url.QueryEscape(hash)
+	if title != "" {
+		magnet += "&dn=" + url.QueryEscape(title)
+	}
+	return magnet
 }
 
 // FetchDownloadPage fetches detailsURL with a plain, unauthenticated

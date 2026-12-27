@@ -19,9 +19,10 @@ import (
 // and should be left out of the catalog for now rather than silently
 // producing wrong results.
 type templateContext struct {
-	Keywords string
-	Result   map[string]string
-	Config   map[string]string
+	Keywords   string
+	Result     map[string]string
+	Config     map[string]string
+	Categories []int
 }
 
 func renderTemplate(tmplStr string, ctx templateContext) (string, error) {

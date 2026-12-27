@@ -1,0 +1,73 @@
+# Ported from the Jackett project's own opensharing definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# opensharing.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: first use of the `$raw` search.inputs key
+# (#442) -- its rendered value (here, a `{{ range .Categories }}` loop
+# over the caller's selected Torznab categories) is appended to the
+# query string/POST body unescaped, the only way to repeat a key
+# ("fid[]=3&fid[]=18") rather than set it once. Go's stock text/template
+# already supports `range` natively, as the issue itself suspected; the
+# actual missing piece was `$raw` support in the engine, not `range`.
+# Upstream's sort/order .Config toggles and its Cyrillic-unit size
+# replace filters are dropped for a fixed sort order and a plain size
+# selector. #352 batch 41 (#442).
+id: opensharing
+name: OpenSharing
+description: "OpenSharing is a RUSSIAN Public Torrent Tracker for 3X"
+language: ru-RU
+type: public
+links:
+  - https://opensharing.org/
+
+caps:
+  categorymappings:
+    - { id: 6, cat: XXX, default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: search.php
+  inputs:
+    tracker_search: torrent
+    keywords: "{{ .Keywords }}"
+    terms: all
+    sc: 1
+    sf: titleonly
+    sr: topics
+    sk: t
+    sd: d
+    st: 0
+    ch: 300
+    t: 0
+    $raw: "{{ range .Categories }}&fid[]={{.}}{{end}}"
+  rows:
+    selector: 'table.tablebg > tbody > tr:has(a[href^="./download/file.php?id="])'
+  fields:
+    category:
+      text: 6
+    title:
+      selector: a.topictitle
+    details:
+      selector: a.topictitle
+      attribute: href
+    download:
+      selector: 'a[href^="./download/file.php?id="]'
+      attribute: href
+    size:
+      selector: p.gensmall > b
+    seeders:
+      selector: span.seed
+      optional: true
+      default: 0
+    leechers:
+      selector: span.leech
+      optional: true
+      default: 0
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

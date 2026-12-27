@@ -1,0 +1,65 @@
+# Ported from the Jackett project's own bigfangroup definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bigfangroup.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: first use of a non-UTF8 `encoding:` field
+# (#441) -- the response body is windows-1251 (Cyrillic), transcoded to
+# UTF-8 before parsing now that the engine supports it. Upstream's huge
+# season/episode-normalizing `re_replace` filter chain on title, its
+# Russian-month-name date parsing, and its .Config-driven
+# stripcyrillic/addrussiantotitle/sort/type toggles are all dropped in
+# favor of the raw (correctly-decoded) title and a fixed "now" date.
+# #352 batch 39 (#441).
+id: bigfangroup
+name: BigFANGroup
+description: "BigFANGroup is a RUSSIAN Public Torrent Tracker for MOVIES / TV"
+language: ru-RU
+type: public
+encoding: windows-1251
+links:
+  - https://bigfangroup.org/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies, default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    ajax: 1
+    search: "{{ .Keywords }}"
+    cat: 0
+    incldead: 1
+    year: 0
+    format: 0
+  rows:
+    selector: 'table > tbody#highlighted > tr:has(a[href^="browse.php?cat="])'
+  fields:
+    category:
+      text: 1
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details", "download"]
+    size:
+      selector: td:nth-child(6)
+    seeders:
+      selector: td:nth-child(7)
+    leechers:
+      selector: td:nth-child(8)
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
