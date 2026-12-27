@@ -1,28 +1,37 @@
 // Ported from Radarr's ImportMovie (GPL-3.0),
 // https://github.com/Radarr/Radarr:
 // frontend/src/AddMovie/ImportMovie/Import/ and
-// frontend/src/Store/Actions/importMovieActions.js.
-// See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
+// frontend/src/Store/Actions/importMovieActions.js, laid out like the series
+// Library Import. See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
+import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import SelectMovie from '@app/components/MovieLibraryImport/SelectMovie';
 import type {
   ImportFolder,
   ImportOptions,
+  ImportRow,
   LookupResult,
+  MinimumAvailability,
+  Monitor,
 } from '@app/components/MovieLibraryImport/types';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowPathIcon, InformationCircleIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useIntl } from 'react-intl';
-import useSWR from 'swr';
+import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useIntl, type IntlShape } from 'react-intl';
+import useSWR, { useSWRConfig } from 'swr';
 
 const messages = defineMessages('components.MovieLibraryImport.ImportMovies', {
+  media: 'Media',
   importmovies: 'Import Movies',
-  folder: 'Folder',
-  movie: 'Movie',
+  allimported: 'All movies in {path} have been imported',
+  allfolders: 'your movie folders',
+  loaderror: 'Unable to load root folders',
+  pending: 'Pending',
+  existing: 'Already in library',
+  duplicate: 'Duplicate match',
   monitor: 'Monitor',
   minimumavailability: 'Minimum Availability',
   minimumavailabilityhelp:
@@ -34,117 +43,125 @@ const messages = defineMessages('components.MovieLibraryImport.ImportMovies', {
   announced: 'Announced',
   incinemas: 'In Cinemas',
   released: 'Released',
-  mixed: 'Mixed',
-  selectall: 'Select all',
+  defaults: 'Defaults',
+  apply: 'Apply to Selected',
+  selectall: 'Select All',
+  selectrow: 'Select Row',
+  selected: '{selected} of {total} selected',
+  ready: '{count} ready',
+  countpending: '{count} pending',
+  countexisting: '{count} already in library',
+  compact: 'Compact rows',
   import: 'Import {count} {count, plural, one {Movie} other {Movies}}',
-  cancelprocessing: 'Cancel Processing',
-  startprocessing: 'Start Processing',
-  processingfolders: 'Processing Folders',
-  allimported: 'All movies in {path} have been imported',
-  importfailed: '{folder}: {error}',
-  imported: '{count} {count, plural, one {movie} other {movies}} imported.',
-  loaderror: 'Unable to load root folders',
-  importerror: 'Unable to import the selected movies.',
+  search: 'Search {count} {count, plural, one {Folder} other {Folders}}',
+  stop: 'Stop',
+  imported:
+    '{count} {count, plural, one {movie} other {movies}} imported.',
+  importfailed: 'Unable to import: {error}',
 });
 
-interface Row extends ImportOptions {
-  key: string;
-  rootFolderId: number;
-  label: string;
-  folderName: string;
-  relativePath: string;
-  results: LookupResult[];
-  selected?: LookupResult;
-  isFetching: boolean;
-  isPopulated: boolean;
-  hasError: boolean;
-  isChecked: boolean;
+type Eligibility = 'ready' | 'unmatched' | 'existing' | 'duplicate';
+
+const monitorOptions: [Monitor, keyof typeof messages][] = [
+  ['movieAndCollection', 'movieandcollection'],
+  ['movieOnly', 'movieonly'],
+  ['none', 'none'],
+];
+
+const availabilityOptions: [MinimumAvailability, keyof typeof messages][] = [
+  ['announced', 'announced'],
+  ['inCinemas', 'incinemas'],
+  ['released', 'released'],
+];
+
+const storageKey = 'castrarium-import-movies';
+
+const initialOptions: ImportOptions = {
+  monitor: 'movieAndCollection',
+  minimumAvailability: 'released',
+  qualityProfileId: 0,
+};
+
+const readStored = (): Partial<ImportOptions & { compact: boolean }> => {
+  try {
+    return JSON.parse(window.localStorage.getItem(storageKey) ?? '{}');
+  } catch {
+    return {};
+  }
+};
+
+const fieldClass =
+  'h-9 w-full min-w-0 rounded-lg border border-gray-300 bg-white py-0 pl-3 pr-8 text-sm text-gray-900 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100';
+const labelClass =
+  'mb-1 block truncate text-[11px] font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400';
+const buttonClass =
+  'h-9 whitespace-nowrap rounded-lg border border-gray-300 bg-gray-200 px-4 text-sm font-medium text-gray-800 hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600';
+const primaryClass =
+  'h-9 whitespace-nowrap rounded-lg border border-cyan-700 bg-cyan-700 px-4 text-sm font-medium text-white hover:bg-cyan-800';
+
+interface OptionFieldsProps {
+  intl: IntlShape;
+  value: ImportOptions;
+  profiles: { id: number; name: string }[];
+  onChange: (change: Partial<ImportOptions>) => void;
 }
 
-const selectClass =
-  'h-9 w-full rounded border border-gray-300 bg-white py-0 pl-4 text-sm dark:border-gray-600 dark:bg-gray-800 disabled:opacity-60';
-
-const gridClass =
-  'grid min-w-[1100px] grid-cols-[2.5rem_minmax(200px,1fr)_minmax(300px,400px)_minmax(185px,200px)_minmax(170px,250px)_minmax(170px,250px)] items-center gap-x-4';
-
-const OptionSelects = ({
+const OptionFields = ({
+  intl,
   value,
-  isMixed,
-  disabled,
   profiles,
-  labelled,
   onChange,
-}: {
-  value: ImportOptions;
-  isMixed?: Partial<Record<keyof ImportOptions, boolean>>;
-  disabled?: boolean;
-  profiles: { id: number; name: string }[];
-  labelled?: boolean;
-  onChange: (change: Partial<ImportOptions>) => void;
-}) => {
-  const intl = useIntl();
-  const select = (
-    name: keyof ImportOptions,
+}: OptionFieldsProps) => {
+  const field = (
     label: string,
-    options: [string | number, string][]
-  ) => {
-    const element = (
+    current: string,
+    set: (v: string) => void,
+    options: [string, string][],
+    help?: string
+  ) => (
+    <label className="min-w-0" title={help}>
+      <span className={labelClass}>{label}</span>
       <select
-        aria-label={label}
-        className={selectClass}
-        disabled={disabled}
-        value={isMixed?.[name] ? 'mixed' : value[name]}
-        onChange={(e) =>
-          onChange({
-            [name]:
-              name === 'qualityProfileId'
-                ? Number(e.target.value)
-                : e.target.value,
-          })
-        }
+        className={fieldClass}
+        value={current}
+        onChange={(e) => set(e.target.value)}
       >
-        {isMixed?.[name] && (
-          <option value="mixed" disabled>
-            {intl.formatMessage(messages.mixed)}
-          </option>
-        )}
-        {options.map(([id, text]) => (
-          <option key={id} value={id}>
+        {options.map(([key, text]) => (
+          <option key={key} value={key}>
             {text}
           </option>
         ))}
       </select>
-    );
-    return labelled ? (
-      <label className="w-44">
-        <span className="mb-2 block font-bold">{label}</span>
-        {element}
-      </label>
-    ) : (
-      element
-    );
-  };
+    </label>
+  );
 
   return (
     <>
-      {select('monitor', intl.formatMessage(messages.monitor), [
-        ['movieOnly', intl.formatMessage(messages.movieonly)],
-        ['movieAndCollection', intl.formatMessage(messages.movieandcollection)],
-        ['none', intl.formatMessage(messages.none)],
-      ])}
-      {select(
-        'minimumAvailability',
-        intl.formatMessage(messages.minimumavailability),
-        [
-          ['announced', intl.formatMessage(messages.announced)],
-          ['inCinemas', intl.formatMessage(messages.incinemas)],
-          ['released', intl.formatMessage(messages.released)],
-        ]
+      {field(
+        intl.formatMessage(messages.monitor),
+        value.monitor,
+        (monitor) => onChange({ monitor: monitor as Monitor }),
+        monitorOptions.map(([key, message]) => [
+          key,
+          intl.formatMessage(messages[message]),
+        ])
       )}
-      {select(
-        'qualityProfileId',
+      {field(
+        intl.formatMessage(messages.minimumavailability),
+        value.minimumAvailability,
+        (v) =>
+          onChange({ minimumAvailability: v as MinimumAvailability }),
+        availabilityOptions.map(([key, message]) => [
+          key,
+          intl.formatMessage(messages[message]),
+        ]),
+        intl.formatMessage(messages.minimumavailabilityhelp)
+      )}
+      {field(
         intl.formatMessage(messages.qualityprofile),
-        profiles.map((p) => [p.id, p.name])
+        String(value.qualityProfileId),
+        (id) => onChange({ qualityProfileId: Number(id) }),
+        profiles.map((p) => [String(p.id), p.name])
       )}
     </>
   );
@@ -153,145 +170,241 @@ const OptionSelects = ({
 const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
   const intl = useIntl();
   const { addToast } = useToasts();
+  const { mutate: mutateCache } = useSWRConfig();
   const { data: folders, error } = useSWR<ImportFolder[]>(
     '/api/v1/libraryimport/folders',
     { revalidateOnFocus: false }
   );
-  const { data: profiles } =
-    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile');
-
-  const [rows, setRows] = useState<Row[]>();
-  const [defaults, setDefaults] = useState<ImportOptions>();
-  const [isLookingUp, setIsLookingUp] = useState(false);
+  const { data: profiles } = useSWR<{ id: number; name: string }[]>(
+    '/api/v1/qualityprofile'
+  );
+  const [rows, setRows] = useState<ImportRow[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [queue, setQueue] = useState<string[]>([]);
+  const [fetching, setFetching] = useState<Set<string>>(new Set());
+  const [defaults, setDefaults] = useState(initialOptions);
+  const [compact, setCompact] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-
-  // Lookups run one at a time, in folder order; a manual search jumps the
-  // queue.
-  const queue = useRef<{ key: string; term: string }[]>([]);
-  const isRunning = useRef(false);
-  const isMounted = useRef(true);
-
-  const updateRow = useCallback((key: string, change: Partial<Row>) => {
-    setRows((prev) =>
-      prev?.map((row) => (row.key === key ? { ...row, ...change } : row))
-    );
-  }, []);
-
-  const processQueue = useCallback(async () => {
-    if (isRunning.current) return;
-    isRunning.current = true;
-    setIsLookingUp(true);
-    let next;
-    while (isMounted.current && (next = queue.current.shift())) {
-      const { key, term } = next;
-      updateRow(key, { isFetching: true, hasError: false });
-      try {
-        const results = (
-          await axios.get<LookupResult[]>('/api/v1/libraryimport/lookup', {
-            params: { term },
-          })
-        ).data;
-        setRows((prev) =>
-          prev?.map((row) => {
-            if (row.key !== key) return row;
-            const selected = row.selected ?? results[0];
-            return {
-              ...row,
-              results,
-              selected,
-              isFetching: false,
-              isPopulated: true,
-              isChecked: !!selected && !selected.isExisting,
-            };
-          })
-        );
-      } catch {
-        updateRow(key, { isFetching: false, hasError: true });
-      }
-    }
-    isRunning.current = false;
-    setIsLookingUp(false);
-  }, [updateRow]);
+  // Only the latest search of a row may apply its results.
+  const latest = useRef<Record<string, number>>({});
 
   useEffect(() => {
-    isMounted.current = true;
-    return () => {
-      isMounted.current = false;
-      queue.current = [];
-    };
+    const { compact: storedCompact, ...stored } = readStored();
+    setDefaults((d) => ({ ...d, ...stored }));
+    setCompact(!!storedCompact);
   }, []);
 
-  const roots = folders?.filter(
-    (f) => rootFolderId === 'all' || String(f.id) === rootFolderId
+  const store = (options: ImportOptions, isCompact: boolean) =>
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({ ...options, compact: isCompact })
+    );
+
+  const visible = useMemo(
+    () =>
+      folders?.filter(
+        (f) => rootFolderId === 'all' || String(f.id) === rootFolderId
+      ),
+    [folders, rootFolderId]
   );
 
   useEffect(() => {
-    if (rows || !roots || !profiles?.length) return;
-    const options: ImportOptions = {
-      monitor: 'movieOnly',
-      minimumAvailability: 'released',
-      qualityProfileId: profiles[0].id,
-    };
-    const next: Row[] = roots.flatMap((root) =>
-      root.unmappedFolders.map((folder) => ({
-        ...options,
-        key: folder.path,
-        rootFolderId: root.id,
-        // Name the root too when Scan lists more than one folder.
-        label: roots.length > 1 ? folder.path : folder.relativePath,
-        folderName: folder.name,
-        relativePath: folder.relativePath,
-        results: [],
-        isFetching: false,
-        isPopulated: false,
-        hasError: false,
-        isChecked: false,
-      }))
+    if (!visible || !profiles?.length) return;
+    const profileId = profiles.some((p) => p.id === defaults.qualityProfileId)
+      ? defaults.qualityProfileId
+      : profiles[0].id;
+    if (profileId !== defaults.qualityProfileId) {
+      setDefaults((d) => ({ ...d, qualityProfileId: profileId }));
+      return;
+    }
+    setRows((current) => {
+      const known = new Map(current.map((row) => [row.id, row]));
+      return visible.flatMap((folder) =>
+        folder.unmappedFolders.map((sub) => {
+          const id = `${folder.id}/${sub.relativePath}`;
+          return (
+            known.get(id) ?? {
+              ...defaults,
+              id,
+              rootFolderId: folder.id,
+              folderName: sub.name,
+              relativePath: sub.relativePath,
+              path: sub.path,
+              results: [],
+              hasSearched: false,
+              hasError: false,
+            }
+          );
+        })
+      );
+    });
+  }, [visible, profiles, defaults]);
+
+  const update = useCallback((id: string, change: Partial<ImportRow>) => {
+    setRows((current) =>
+      current.map((row) => (row.id === id ? { ...row, ...change } : row))
     );
-    setDefaults(options);
-    setRows(next);
-    queue.current = next.map((row) => ({
-      key: row.key,
-      term: row.folderName,
-    }));
-    processQueue();
-  }, [rows, roots, profiles, processQueue]);
+  }, []);
 
-  const search = (row: Row, term: string) => {
-    queue.current = queue.current.filter((item) => item.key !== row.key);
-    queue.current.unshift({ key: row.key, term });
-    updateRow(row.key, { selected: undefined, isChecked: false });
-    processQueue();
+  // autoMatch takes the first result, as Radarr does for a folder name; a
+  // typed search only fills the list.
+  const search = useCallback(
+    async (row: ImportRow, term: string, autoMatch: boolean) => {
+      const request = (latest.current[row.id] ?? 0) + 1;
+      latest.current[row.id] = request;
+      setFetching((f) => new Set(f).add(row.id));
+      let change: Partial<ImportRow>;
+      try {
+        const { data } = await axios.get<LookupResult[]>(
+          '/api/v1/libraryimport/lookup',
+          { params: { term } }
+        );
+        change = { results: data, hasSearched: true, hasError: false };
+        if (autoMatch && data[0]) change.selected = data[0];
+      } catch {
+        change = { results: [], hasSearched: true, hasError: true };
+      }
+      if (latest.current[row.id] !== request) return;
+      update(row.id, change);
+      setFetching((f) => {
+        const next = new Set(f);
+        next.delete(row.id);
+        return next;
+      });
+    },
+    [update]
+  );
+
+  // Folders are searched one at a time so the metadata source isn't flooded.
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!queue.length || busy.current) return;
+    const row = rows.find((r) => r.id === queue[0]);
+    const done = () => setQueue((q) => q.slice(1));
+    if (!row || row.hasSearched) {
+      done();
+      return;
+    }
+    busy.current = true;
+    search(row, row.folderName, true).finally(() => {
+      busy.current = false;
+      done();
+    });
+  }, [queue, rows, search]);
+
+  const { eligibility, duplicates } = useMemo(() => {
+    const byTmdbId = new Map<number, string[]>();
+    rows.forEach((row) => {
+      if (!row.selected) return;
+      byTmdbId.set(row.selected.tmdbId, [
+        ...(byTmdbId.get(row.selected.tmdbId) ?? []),
+        row.id,
+      ]);
+    });
+    const eligibility = new Map<string, Eligibility>();
+    const duplicates = new Map<string, string[]>();
+    rows.forEach((row) => {
+      const ids = row.selected ? byTmdbId.get(row.selected.tmdbId) : undefined;
+      if (!row.selected) eligibility.set(row.id, 'unmatched');
+      else if (row.selected.isExisting) eligibility.set(row.id, 'existing');
+      else if (ids && ids.length > 1) {
+        eligibility.set(row.id, 'duplicate');
+        duplicates.set(row.id, ids);
+      } else eligibility.set(row.id, 'ready');
+    });
+    return { eligibility, duplicates };
+  }, [rows]);
+
+  // A row is ticked when it becomes ready.
+  const readyBefore = useRef(new Set<string>());
+  useEffect(() => {
+    const ready = new Set(
+      rows.filter((r) => eligibility.get(r.id) === 'ready').map((r) => r.id)
+    );
+    const newlyReady = [...ready].filter((id) => !readyBefore.current.has(id));
+    readyBefore.current = ready;
+    if (newlyReady.length) {
+      setSelectedIds((s) => new Set([...s, ...newlyReady]));
+    }
+  }, [rows, eligibility]);
+
+  const importable = useMemo(() => {
+    const taken = new Set<number>();
+    return rows.filter((row) => {
+      const status = eligibility.get(row.id);
+      if (
+        !row.selected ||
+        !selectedIds.has(row.id) ||
+        (status !== 'ready' && status !== 'duplicate') ||
+        taken.has(row.selected.tmdbId)
+      ) {
+        return false;
+      }
+      taken.add(row.selected.tmdbId);
+      return true;
+    });
+  }, [rows, selectedIds, eligibility]);
+
+  const toggle = (id: string, checked: boolean) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      // Only one of a set of duplicate matches may be chosen.
+      if (checked) duplicates.get(id)?.forEach((other) => next.delete(other));
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
   };
 
-  const startProcessing = () => {
-    queue.current = (rows ?? [])
-      .filter((row) => !row.isPopulated)
-      .map((row) => ({ key: row.key, term: row.folderName }));
-    processQueue();
+  const selectableCount = useMemo(() => {
+    const ids = new Set<number>();
+    rows.forEach((row) => {
+      const status = eligibility.get(row.id);
+      if (row.selected && (status === 'ready' || status === 'duplicate')) {
+        ids.add(row.selected.tmdbId);
+      }
+    });
+    return ids.size;
+  }, [rows, eligibility]);
+
+  const selectAll = (checked: boolean) => {
+    const taken = new Set<number>();
+    setSelectedIds(
+      new Set(
+        checked
+          ? rows
+              .filter((row) => {
+                const status = eligibility.get(row.id);
+                if (
+                  !row.selected ||
+                  (status !== 'ready' && status !== 'duplicate') ||
+                  taken.has(row.selected.tmdbId)
+                ) {
+                  return false;
+                }
+                taken.add(row.selected.tmdbId);
+                return true;
+              })
+              .map((row) => row.id)
+          : []
+      )
+    );
   };
 
-  const isExisting = (row: Row) => !!row.selected?.isExisting;
-  const canCheck = (row: Row) => !!row.selected && !isExisting(row);
-  const checked = (rows ?? []).filter((row) => row.isChecked && canCheck(row));
-  const checkable = (rows ?? []).filter(canCheck);
+  const changeDefaults = (change: Partial<ImportOptions>) => {
+    const next = { ...defaults, ...change };
+    setDefaults(next);
+    store(next, compact);
+  };
 
-  const changeSelected = (change: Partial<ImportOptions>) => {
-    setDefaults((prev) => prev && { ...prev, ...change });
-    setRows((prev) =>
-      prev?.map((row) => (row.isChecked ? { ...row, ...change } : row))
+  const applyDefaults = () => {
+    const ids = new Set(importable.map((r) => r.id));
+    setRows((current) =>
+      current.map((row) => (ids.has(row.id) ? { ...row, ...defaults } : row))
     );
   };
 
   const runImport = async () => {
-    // The same movie is only added once.
-    const seen = new Set<number>();
-    const sent = checked.filter((row) => {
-      const id = row.selected!.tmdbId;
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
     setIsImporting(true);
     try {
       const { data } = await axios.post<
@@ -302,209 +415,318 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
           error?: string;
         }[]
       >('/api/v1/libraryimport', {
-        items: sent.map((row) => ({
+        items: importable.map((row) => ({
           rootFolderId: row.rootFolderId,
           relativePath: row.relativePath,
-          tmdbId: row.selected!.tmdbId,
+          tmdbId: row.selected?.tmdbId,
           qualityProfileId: row.qualityProfileId,
           monitored: row.monitor !== 'none',
           monitorCollection: row.monitor === 'movieAndCollection',
           minimumAvailability: row.minimumAvailability,
         })),
       });
-      const done = new Set<string>();
-      data.forEach((result, i) => {
-        if (result.imported) {
-          done.add(sent[i].key);
-        } else {
-          addToast(
-            intl.formatMessage(messages.importfailed, {
-              folder: result.relativePath,
-              error: result.error,
-            }),
-            { appearance: 'error', autoDismiss: true }
-          );
-        }
-      });
-      if (done.size > 0) {
+      const imported = new Set(
+        data
+          .filter((r) => r.imported)
+          .map((r) => `${r.rootFolderId}/${r.relativePath}`)
+      );
+      setRows((current) => current.filter((row) => !imported.has(row.id)));
+      setSelectedIds(
+        (current) => new Set([...current].filter((id) => !imported.has(id)))
+      );
+      if (imported.size) {
         addToast(
-          intl.formatMessage(messages.imported, { count: done.size }),
+          intl.formatMessage(messages.imported, { count: imported.size }),
           { appearance: 'success', autoDismiss: true }
         );
       }
-      setRows((prev) => prev?.filter((row) => !done.has(row.key)));
-    } catch {
-      addToast(intl.formatMessage(messages.importerror), {
-        appearance: 'error',
-        autoDismiss: true,
-      });
+      const failed = data.find((r) => r.error);
+      if (failed) {
+        addToast(
+          intl.formatMessage(messages.importfailed, {
+            error: `${failed.relativePath}: ${failed.error}`,
+          }),
+          { appearance: 'error', autoDismiss: true }
+        );
+      }
+      mutateCache('/api/v1/libraryimport/folders');
+    } catch (e) {
+      addToast(
+        intl.formatMessage(messages.importfailed, {
+          error: axios.isAxiosError(e)
+            ? (e.response?.data?.message ?? e.message)
+            : String(e),
+        }),
+        { appearance: 'error', autoDismiss: true }
+      );
     } finally {
       setIsImporting(false);
     }
   };
 
-  const title = intl.formatMessage(messages.importmovies);
-
-  if (error) {
-    return (
-      <p className="mt-6 text-red-500">
-        {intl.formatMessage(messages.loaderror)}
-      </p>
-    );
-  }
-  if (!rows || !defaults || !profiles) {
-    return <LoadingSpinner />;
-  }
-  if (rows.length === 0) {
-    return (
-      <p className="mt-6 rounded border border-blue-400 p-4 text-gray-700 dark:text-gray-300">
-        {intl.formatMessage(messages.allimported, {
-          path: roots?.map((r) => r.path).join(', '),
-        })}
-      </p>
-    );
-  }
-
-  const isMixed = {
-    monitor: checked.some((r) => r.monitor !== defaults.monitor),
-    minimumAvailability: checked.some(
-      (r) => r.minimumAvailability !== defaults.minimumAvailability
-    ),
-    qualityProfileId: checked.some(
-      (r) => r.qualityProfileId !== defaults.qualityProfileId
-    ),
-  };
-  const buttonClass =
-    'h-9 rounded px-4 text-sm text-white disabled:cursor-default disabled:opacity-60';
+  const unsearched = rows.filter((r) => !r.hasSearched);
+  const existingCount = rows.filter(
+    (r) => eligibility.get(r.id) === 'existing'
+  ).length;
+  const importableIds = new Set(importable.map((r) => r.id));
+  const readyCount = rows.filter(
+    (r) =>
+      eligibility.get(r.id) === 'ready' ||
+      (eligibility.get(r.id) === 'duplicate' && importableIds.has(r.id))
+  ).length;
+  const pendingCount = rows.length - readyCount - existingCount;
+  const isLookingUp = queue.length > 0;
+  const allSelected =
+    importable.length > 0 && importable.length === selectableCount;
 
   return (
     <>
-      <PageTitle title={title} />
-      <div className="flex min-h-[calc(100vh-6rem)] flex-col">
-      <div className="mt-4 flex-1 overflow-x-auto pb-48 text-sm text-gray-700 dark:text-gray-300">
-        <div
-          className={`${gridClass} border-b border-gray-300 py-3 font-bold dark:border-gray-700`}
-        >
-          <input
-            type="checkbox"
-            className="ml-2"
-            aria-label={intl.formatMessage(messages.selectall)}
-            checked={
-              checkable.length > 0 && checkable.every((r) => r.isChecked)
-            }
-            onChange={(e) =>
-              setRows((prev) =>
-                prev?.map((row) => ({
-                  ...row,
-                  isChecked: e.target.checked && canCheck(row),
-                }))
-              )
-            }
-          />
-          <span>{intl.formatMessage(messages.folder)}</span>
-          <span>{intl.formatMessage(messages.movie)}</span>
-          <span>{intl.formatMessage(messages.monitor)}</span>
-          <span className="flex items-center gap-2">
-            {intl.formatMessage(messages.minimumavailability)}
-            <span
-              title={intl.formatMessage(messages.minimumavailabilityhelp)}
-            >
-              <InformationCircleIcon className="h-4 w-4" />
-            </span>
-          </span>
-          <span>{intl.formatMessage(messages.qualityprofile)}</span>
+      <PageTitle title={intl.formatMessage(messages.importmovies)} />
+      <div className="mt-6 min-h-[60vh] text-gray-700 dark:text-gray-300">
+        <div className="mb-6 text-sm">
+          {intl.formatMessage(messages.media)} ·{' '}
+          <Link
+            href="/movies/libraryimport"
+            className="font-medium text-gray-900 hover:underline dark:text-white"
+          >
+            {intl.formatMessage(messages.importmovies)}
+          </Link>
         </div>
 
-        {rows.map((row) => (
-          <div
-            key={row.key}
-            className={`${gridClass} h-[52px] border-b border-gray-200 hover:bg-gray-500/10 dark:border-gray-800`}
-          >
-            <input
-              type="checkbox"
-              className="ml-2 disabled:opacity-40"
-              aria-label={row.label}
-              checked={row.isChecked && canCheck(row)}
-              disabled={!canCheck(row)}
-              onChange={(e) =>
-                updateRow(row.key, { isChecked: e.target.checked })
-              }
-            />
-            <span className="truncate" title={row.label}>
-              {row.label}
-            </span>
-            <SelectMovie
-              initialTerm={row.folderName}
-              selected={row.selected}
-              results={row.results}
-              isExisting={isExisting(row)}
-              isFetching={row.isFetching}
-              isPopulated={row.isPopulated}
-              hasError={row.hasError}
-              onSearch={(term) => search(row, term)}
-              onSelect={(movie) =>
-                updateRow(row.key, {
-                  selected: movie,
-                  isPopulated: true,
-                  isChecked: !movie.isExisting,
-                })
-              }
-            />
-            <OptionSelects
-              value={row}
-              profiles={profiles}
-              onChange={(change) => updateRow(row.key, change)}
-            />
-          </div>
-        ))}
-      </div>
+        {error ? (
+          <p className="text-red-500">
+            {intl.formatMessage(messages.loaderror)}
+          </p>
+        ) : !visible || !profiles ? (
+          <LoadingSpinner />
+        ) : !visible.some((f) => f.unmappedFolders.length) ? (
+          <p className="rounded-lg border border-cyan-600/40 bg-cyan-600/10 p-3 text-sm">
+            {intl.formatMessage(messages.allimported, {
+              path:
+                rootFolderId === 'all'
+                  ? intl.formatMessage(messages.allfolders)
+                  : (visible[0]?.path ?? ''),
+            })}
+          </p>
+        ) : (
+          rows.map((row) => {
+            const status = eligibility.get(row.id) ?? 'unmatched';
+            const isBlocked = status === 'unmatched' || status === 'existing';
+            const isSelected = selectedIds.has(row.id);
+            const needsAttention =
+              isBlocked || (status === 'duplicate' && !isSelected);
+            const isSearching =
+              fetching.has(row.id) || queue.includes(row.id);
+            const selector = (
+              <SelectMovie
+                row={row}
+                isSearching={isSearching}
+                onSearch={(term) => search(row, term, false)}
+                onSelect={(movie) =>
+                  update(row.id, {
+                    selected: movie,
+                    hasSearched: true,
+                  })
+                }
+              />
+            );
 
-      <div className="sticky bottom-0 z-30 flex flex-wrap items-end gap-5 border-t border-gray-300 bg-gray-100 p-4 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
-        <OptionSelects
-          labelled
-          value={defaults}
-          isMixed={isMixed}
-          disabled={checked.length === 0}
-          profiles={profiles}
-          onChange={changeSelected}
-        />
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            className={`${buttonClass} bg-[#5d9cec]`}
-            disabled={checked.length === 0 || isLookingUp || isImporting}
-            onClick={runImport}
-          >
-            {intl.formatMessage(messages.import, { count: checked.length })}
-          </button>
-          {isLookingUp ? (
-            <>
-              <button
-                type="button"
-                className={`${buttonClass} bg-[#ff902b]`}
-                onClick={() => {
-                  queue.current = [];
+            return (
+              <div
+                key={row.id}
+                className={`flex items-center gap-3.5 border-b border-gray-300 px-2 dark:border-gray-700 ${
+                  compact ? 'min-h-[4rem] py-1' : 'min-h-[7rem] py-3'
+                }`}
+                // Lets the browser skip rows that are off screen.
+                style={{
+                  contentVisibility: 'auto',
+                  containIntrinsicSize: compact ? '4rem' : '7rem',
                 }}
               >
-                {intl.formatMessage(messages.cancelprocessing)}
-              </button>
-              <ArrowPathIcon className="h-6 w-6 animate-spin" />
-              <span>{intl.formatMessage(messages.processingfolders)}</span>
-            </>
-          ) : (
-            rows.some((row) => !row.isPopulated) && (
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0 rounded disabled:opacity-40"
+                  aria-label={intl.formatMessage(messages.selectrow)}
+                  checked={isSelected && !isBlocked}
+                  disabled={isBlocked}
+                  onChange={(e) => toggle(row.id, e.target.checked)}
+                />
+                {!compact && (
+                  <div className="relative h-[69px] w-[46px] shrink-0 overflow-hidden rounded-md">
+                    {row.selected?.posterPath ? (
+                      <CachedImage
+                        type="tmdb"
+                        src={`https://image.tmdb.org/t/p/w92${row.selected.posterPath}`}
+                        alt=""
+                        fill
+                        style={{ objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center rounded-md border border-dashed border-gray-400 text-xl text-gray-400">
+                        ?
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="flex min-w-0 flex-1 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="min-w-0">
+                    {row.selected ? (
+                      selector
+                    ) : (
+                      <div className="truncate text-[15px] font-semibold text-gray-900 dark:text-white">
+                        {row.relativePath}
+                      </div>
+                    )}
+                    <div className="mt-0.5 truncate text-xs">
+                      <span className="font-mono text-[11px]">
+                        {row.selected ? row.relativePath : row.path}
+                      </span>
+                      {row.selected?.studio && ` · ${row.selected.studio}`}
+                    </div>
+                  </div>
+                  {needsAttention ? (
+                    <div className="flex items-center justify-end gap-5">
+                      <span className="rounded-full bg-yellow-500/15 px-2.5 py-0.5 text-xs font-medium tracking-wide text-yellow-700 dark:text-yellow-400">
+                        •{' '}
+                        {intl.formatMessage(
+                          status === 'existing'
+                            ? messages.existing
+                            : status === 'duplicate'
+                              ? messages.duplicate
+                              : messages.pending
+                        )}
+                      </span>
+                      {!row.selected && selector}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:w-[50%] xl:shrink-0">
+                      <OptionFields
+                        intl={intl}
+                        value={row}
+                        profiles={profiles}
+                        onChange={(change) => update(row.id, change)}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {!!rows.length && profiles && (
+        <div className="sticky bottom-16 z-10 -mx-4 mt-4 border-t border-gray-300 bg-gray-200 text-gray-700 sm:bottom-0 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300">
+          <div className="grid grid-cols-2 items-end gap-2 border-b border-gray-300 px-6 py-3 md:grid-cols-5 dark:border-gray-700">
+            <div className="col-span-2 self-center text-[11px] font-semibold uppercase tracking-wide md:col-span-1">
+              {intl.formatMessage(messages.defaults)}
+            </div>
+            <OptionFields
+              intl={intl}
+              value={defaults}
+              profiles={profiles}
+              onChange={changeDefaults}
+            />
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={!importable.length}
+              onClick={applyDefaults}
+            >
+              {intl.formatMessage(messages.apply)}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-3 px-6 py-3.5 text-[13px]">
+            <label className="flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded"
+                aria-label={intl.formatMessage(messages.selectall)}
+                checked={allSelected}
+                ref={(el) => {
+                  if (el) {
+                    el.indeterminate = !allSelected && importable.length > 0;
+                  }
+                }}
+                onChange={(e) => selectAll(e.target.checked)}
+              />
+              {intl.formatMessage(messages.selected, {
+                selected: importable.length,
+                total: rows.length,
+              })}
+            </label>
+            <div className="flex flex-1 gap-5">
+              <span>
+                <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-green-500 align-middle" />
+                <strong>
+                  {intl.formatMessage(messages.ready, { count: readyCount })}
+                </strong>
+              </span>
+              {!!pendingCount && (
+                <span>
+                  <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-yellow-500 align-middle" />
+                  {intl.formatMessage(messages.countpending, {
+                    count: pendingCount,
+                  })}
+                </span>
+              )}
+              {!!existingCount && (
+                <span>
+                  <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-gray-400 align-middle" />
+                  {intl.formatMessage(messages.countexisting, {
+                    count: existingCount,
+                  })}
+                </span>
+              )}
+            </div>
+            <label className="flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded"
+                checked={compact}
+                onChange={(e) => {
+                  setCompact(e.target.checked);
+                  store(defaults, e.target.checked);
+                }}
+              />
+              {intl.formatMessage(messages.compact)}
+            </label>
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                className={`${buttonClass} bg-[#27c24c]`}
-                onClick={startProcessing}
+                className={buttonClass}
+                disabled={!importable.length || isLookingUp || isImporting}
+                onClick={runImport}
               >
-                {intl.formatMessage(messages.startprocessing)}
+                {intl.formatMessage(messages.import, {
+                  count: importable.length,
+                })}
               </button>
-            )
-          )}
+              {isLookingUp ? (
+                <button
+                  type="button"
+                  className={primaryClass}
+                  onClick={() => setQueue([])}
+                >
+                  {intl.formatMessage(messages.stop)}
+                </button>
+              ) : (
+                !!unsearched.length && (
+                  <button
+                    type="button"
+                    className={primaryClass}
+                    onClick={() => setQueue(unsearched.map((r) => r.id))}
+                  >
+                    {intl.formatMessage(messages.search, {
+                      count: unsearched.length,
+                    })}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-      </div>
+      )}
     </>
   );
 };
