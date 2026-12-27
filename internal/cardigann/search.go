@@ -148,9 +148,9 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 		return nil, fmt.Errorf("cardigann: %s: read response: %w", def.ID, err)
 	}
 	if responseType(def) == "json" {
-		return ParseJSONResults(def, body)
+		return ParseJSONResults(def, body, config)
 	}
-	return ParseResults(def, string(body))
+	return ParseResults(def, string(body), config)
 }
 
 // applySearchHeaders renders def.Search.Headers against config and, if
@@ -197,7 +197,7 @@ func responseType(def *Definition) string {
 // separately-tracked limitation where cfsolver doesn't clear its specific
 // challenge variant, which this function inherits rather than works
 // around (that's a cfsolver fix, not a cardigann one).
-func SearchViaCfsolver(ctx context.Context, def *Definition, q Query) ([]Result, error) {
+func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string) ([]Result, error) {
 	reqURL, err := BuildSearchURL(def, q)
 	if err != nil {
 		return nil, err
@@ -206,12 +206,17 @@ func SearchViaCfsolver(ctx context.Context, def *Definition, q Query) ([]Result,
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
 	}
-	return ParseResults(def, solved.HTML)
+	return ParseResults(def, solved.HTML, config)
 }
 
-// ParseResults parses already-fetched response HTML into Results using
-// the definition's row selector and field extraction rules.
-func ParseResults(def *Definition, html string) ([]Result, error) {
+// ParseResults parses already-fetched response HTML into Results using the
+// definition's row selector and field extraction rules. config (#432) is
+// made available to a field's own text: template as .Config, alongside
+// .Result -- a tracker whose download link embeds the user's own passkey
+// or API key directly (e.g. 1ptbar-api.yml: "download: text:
+// \"/download.php/{{ .Result.id }}/{{ .Config.passkey }}\"") needs it
+// there, not just in the search path's own template.
+func ParseResults(def *Definition, html string, config map[string]string) ([]Result, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: parse response: %w", def.ID, err)
@@ -220,7 +225,7 @@ func ParseResults(def *Definition, html string) ([]Result, error) {
 	var results []Result
 	var rowErr error
 	doc.Find(def.Search.Rows.Selector).EachWithBreak(func(_ int, row *goquery.Selection) bool {
-		values, err := extractRow(row, def.Search.Fields)
+		values, err := extractRow(row, def.Search.Fields, config)
 		if err != nil {
 			rowErr = fmt.Errorf("cardigann: %s: row %d: %w", def.ID, len(results), err)
 			return false
@@ -244,7 +249,7 @@ func ParseResults(def *Definition, html string) ([]Result, error) {
 // is deliberately simpler than a real JSONPath implementation -- no
 // wildcards, filters, or array indexing beyond "the whole array" -- which
 // is all v1's one JSON-based definition (TorrentLeech, #383) needs.
-func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
+func ParseJSONResults(def *Definition, body []byte, config map[string]string) ([]Result, error) {
 	var root any
 	if err := json.Unmarshal(body, &root); err != nil {
 		return nil, fmt.Errorf("cardigann: %s: parse JSON response: %w", def.ID, err)
@@ -271,7 +276,7 @@ func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
 			}
 			obj = inner
 		}
-		values, err := extractJSONRow(obj, def.Search.Fields)
+		values, err := extractJSONRow(obj, def.Search.Fields, config)
 		if err != nil {
 			return nil, fmt.Errorf("cardigann: %s: row %d: %w", def.ID, i, err)
 		}
@@ -283,7 +288,7 @@ func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
 // extractJSONRow is extractRow's JSON-response counterpart: selector
 // fields look up a dot-path key in the row object instead of running a CSS
 // selector, text (template) fields work exactly as they do for HTML.
-func extractJSONRow(row map[string]any, fields map[string]Field) (map[string]string, error) {
+func extractJSONRow(row map[string]any, fields map[string]Field, config map[string]string) (map[string]string, error) {
 	values := make(map[string]string, len(fields))
 
 	for name, field := range fields {
@@ -311,7 +316,7 @@ func extractJSONRow(row map[string]any, fields map[string]Field) (map[string]str
 		if field.Text == "" {
 			continue
 		}
-		raw, err := renderTemplate(field.Text, templateContext{Result: values})
+		raw, err := renderTemplate(field.Text, templateContext{Result: values, Config: config})
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
 		}
@@ -378,7 +383,7 @@ func jsonPathLookup(root any, path string) (any, error) {
 // can reference the first pass's values via .Result.<name> -- Cardigann's
 // own two-pass composition pattern. A field with no match and no
 // `optional: true` fails the row; an optional one is left empty.
-func extractRow(row *goquery.Selection, fields map[string]Field) (map[string]string, error) {
+func extractRow(row *goquery.Selection, fields map[string]Field, config map[string]string) (map[string]string, error) {
 	values := make(map[string]string, len(fields))
 
 	for name, field := range fields {
@@ -403,7 +408,7 @@ func extractRow(row *goquery.Selection, fields map[string]Field) (map[string]str
 		if field.Text == "" {
 			continue
 		}
-		raw, err := renderTemplate(field.Text, templateContext{Result: values})
+		raw, err := renderTemplate(field.Text, templateContext{Result: values, Config: config})
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
 		}

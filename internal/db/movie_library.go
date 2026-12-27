@@ -196,3 +196,32 @@ func nullableInt(v int) any {
 	}
 	return v
 }
+
+// ListMovieFolderPaths returns every folder a library movie was imported
+// from, what Radarr's MovieRepository.AllMoviePaths() is used for.
+func ListMovieFolderPaths(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
+	rows, err := pool.Query(ctx, `SELECT folder_path FROM movie_library WHERE folder_path IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := map[string]bool{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		out[path] = true
+	}
+	return out, rows.Err()
+}
+
+// SetMovieImportOptions records what Library Import chose for a title it
+// has just added.
+func SetMovieImportOptions(ctx context.Context, pool *pgxpool.Pool, id int, folderPath string, monitored bool, minimumAvailability string) error {
+	_, err := pool.Exec(ctx,
+		`UPDATE movie_library SET folder_path = $1, monitored = $2, minimum_availability = $3 WHERE id = $4`,
+		folderPath, monitored, minimumAvailability, id)
+	return err
+}
