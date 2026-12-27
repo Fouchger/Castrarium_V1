@@ -1,0 +1,99 @@
+# Ported from the Jackett project's own PTTime definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# pttime.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). Upstream
+# queries two separate category-restricted paths (`torrents.php` for
+# most categories, `adults.php` for its adult ones); this engine always
+# uses a search block's first path (see SearchPath's doc comment in
+# types.go), so only `torrents.php` is used here -- the adult-category
+# torrents are unreachable, a known v1 engine limitation, not specific
+# to this tracker. Upstream's own optional-attribute `title` field with
+# a `default:` falling back to `title_default` is supported directly
+# (Field.Default, #352 batch 8). Not verified against a live account:
+# no test account is available.
+id: pttime
+name: PTTime
+description: "PTTime is a ratioless CHINESE Private Torrent Tracker for HD MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+
+links:
+  - https://www.pttime.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    loginmethod: username
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    dutime: month
+    ssl: yes
+  error:
+    - selector: 'td.embedded:has(h2:contains("失败"))'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "0"
+    search_area: "2"
+    notnewword: "1"
+  rows:
+    selector: 'table.torrents > tbody > tr:has(a[href^="download.php?id="])'
+  fields:
+    category:
+      selector: 'a[href^="?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title_default:
+      selector: 'a[href^="details.php?id="]'
+    title:
+      selector: 'a[title][href^="details.php?id="]'
+      attribute: title
+      optional: true
+      default: "{{ .Result.title_default }}"
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    imdbid:
+      selector: 'a[href*="imdb.com/title/tt"]'
+      attribute: href
+      optional: true
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(7)"
+    leechers:
+      selector: "td:nth-child(8)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
