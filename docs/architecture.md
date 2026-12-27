@@ -17,7 +17,7 @@ flowchart LR
   G --> C[cfsolver]
   G --> S[socket-proxy] --> D[Docker]
   G --> Q[qBittorrent, behind Gluetun]
-  G --> X[Plex, TMDB, TVDB, OMDb, indexers, notification services]
+  G --> X[Plex, Jellyfin, Emby, TMDB, TVDB, OMDb, indexers, notification services]
 ```
 
 | Service | Role |
@@ -32,9 +32,9 @@ flowchart LR
 `docker-compose.yml` builds from source; `docker-compose.release.yml` is what
 `install.sh` deploys and now matches it service-for-service ([#291](https://github.com/Fouchger/Castrarium/issues/291) fixed the missing Redis);
 `docker-compose.dev.yml` supports local development.
-`docker-compose.override.yml` is generated at runtime from External Folders
+`docker-compose.override.yml` is generated at runtime from Folders
 settings. The `app` service also mounts the host's `/mnt` and `/srv` read-only under
-`/hostfs`, only so External Folders can browse for a host path
+`/hostfs`, only so Folders can browse for a host path
 ([#300](https://github.com/Fouchger/Castrarium/issues/300)).
 
 ## Backend
@@ -62,6 +62,7 @@ the Application URL and email notifications are set up.
 | `settingsapi`, `dotenv`, `downloaders` | Settings in the database and in `.env` |
 | `tmdb`, `tvdb`, `ratings` | Metadata |
 | `plexapi`, `plexsync` | Plex client, library scan, targeted refresh |
+| `jellyfinapi`, `jellyfinsync`, `embyapi`, `embysync` | Jellyfin and Emby clients, library scan, targeted refresh |
 | `indexers`, `cardigann`, `cfsolver` | Torznab/Newznab and YAML tracker search |
 | `autosearch`, `jobqueue`, `jobs` | Release selection, queue, scheduler |
 | `qbittorrent`, `mediaimport` | Downloads and placing files in root folders |
@@ -75,7 +76,7 @@ the Application URL and email notifications are set up.
 |---|---|
 | Plex library scan | 6 hours |
 | Movie and episode download monitors | 2 minutes |
-| Movie and series automatic search (missing items only) | 1 hour |
+| Movie and series automatic search (missing items and cutoff upgrades) | 1 hour |
 | Series refresh (new episodes of monitored series) | 12 hours |
 
 ### Authentication
@@ -87,7 +88,7 @@ middleware: signed in, `MANAGE_USERS`, `MANAGE_BLOCKLIST`/`VIEW_BLOCKLIST`, or
 `ADMIN` (settings, library changes, search and grab, indexers). The catalogue
 (movie, series, person, search and discover) needs a signed-in user. Email
 addresses are shown only to the user themself and `MANAGE_USERS`. The first
-admin is created by signing in with Plex.
+admin is created by the setup wizard with a Plex, Jellyfin or Emby sign-in.
 
 Sign-in methods, new Plex sign-ins and default permissions are set in
 Settings > Users. Sign-in and password reset attempts are limited per
