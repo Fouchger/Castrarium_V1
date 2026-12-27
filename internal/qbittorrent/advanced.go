@@ -66,15 +66,39 @@ func DefaultAdvancedSettings() AdvancedSettings {
 func (s AdvancedSettings) toPreferences() map[string]interface{} {
 	return map[string]interface{}{
 		"web_ui_auth_subnet_whitelist_enabled":  s.AuthSubnetWhitelistEnabled,
-		"web_ui_auth_subnet_whitelist":           s.AuthSubnetWhitelist,
-		"bypass_local_auth":                      !s.LocalHostAuth,
-		"web_ui_host_header_validation_enabled":  s.HostHeaderValidation,
-		"save_path":                              s.DefaultSavePath,
-		"temp_path_enabled":                      s.TempPath != "",
-		"temp_path":                               s.TempPath,
-		"export_dir_fin":                          s.FinishedTorrentBackupDirectory,
-		"export_dir":                               s.TorrentBackupDirectory,
+		"web_ui_auth_subnet_whitelist":          s.AuthSubnetWhitelist,
+		"bypass_local_auth":                     !s.LocalHostAuth,
+		"web_ui_host_header_validation_enabled": s.HostHeaderValidation,
+		"save_path":                             s.DefaultSavePath,
+		"temp_path_enabled":                     s.TempPath != "",
+		"temp_path":                             s.TempPath,
+
+		// qBittorrent 5.3 renamed the .torrent copy preferences and gave each
+		// its own switch. Both names are sent, as each version ignores the
+		// ones it doesn't know.
+		"torrent_files_backup_enabled":              s.TorrentBackupDirectory != "",
+		"torrent_files_backup_dir":                  s.TorrentBackupDirectory,
+		"torrent_files_finished_backup_dir_enabled": s.FinishedTorrentBackupDirectory != "",
+		"torrent_files_finished_backup_dir":         s.FinishedTorrentBackupDirectory,
+		"export_dir":                                s.TorrentBackupDirectory,
+		"export_dir_fin":                            s.FinishedTorrentBackupDirectory,
 	}
+}
+
+// backupDir reads one .torrent copy folder: from the 5.3 preference and its
+// switch if qbittorrent has them, else from the older one. A switched-off
+// folder reads as empty, unless a path is waiting to be switched on: this
+// app used to seed the path alone, so saving the form must be able to enable
+// it. "backup" is qbittorrent's own untouched default.
+func backupDir(prefs map[string]interface{}, dirKey, enabledKey, oldKey, def string) string {
+	dir, ok := prefs[dirKey].(string)
+	if !ok {
+		return prefString(prefs, oldKey, def)
+	}
+	if !prefBool(prefs, enabledKey, false) && dir == "backup" {
+		return ""
+	}
+	return dir
 }
 
 // fromPreferences reads back the subset of qBittorrent's
@@ -82,14 +106,16 @@ func (s AdvancedSettings) toPreferences() map[string]interface{} {
 // to def for any key that's missing or the wrong type.
 func fromPreferences(prefs map[string]interface{}, def AdvancedSettings) AdvancedSettings {
 	return AdvancedSettings{
-		AuthSubnetWhitelist:            prefString(prefs, "web_ui_auth_subnet_whitelist", def.AuthSubnetWhitelist),
-		AuthSubnetWhitelistEnabled:     prefBool(prefs, "web_ui_auth_subnet_whitelist_enabled", def.AuthSubnetWhitelistEnabled),
-		LocalHostAuth:                  !prefBool(prefs, "bypass_local_auth", !def.LocalHostAuth),
-		HostHeaderValidation:           prefBool(prefs, "web_ui_host_header_validation_enabled", def.HostHeaderValidation),
-		DefaultSavePath:                prefString(prefs, "save_path", def.DefaultSavePath),
-		TempPath:                       prefString(prefs, "temp_path", def.TempPath),
-		FinishedTorrentBackupDirectory: prefString(prefs, "export_dir_fin", def.FinishedTorrentBackupDirectory),
-		TorrentBackupDirectory:         prefString(prefs, "export_dir", def.TorrentBackupDirectory),
+		AuthSubnetWhitelist:        prefString(prefs, "web_ui_auth_subnet_whitelist", def.AuthSubnetWhitelist),
+		AuthSubnetWhitelistEnabled: prefBool(prefs, "web_ui_auth_subnet_whitelist_enabled", def.AuthSubnetWhitelistEnabled),
+		LocalHostAuth:              !prefBool(prefs, "bypass_local_auth", !def.LocalHostAuth),
+		HostHeaderValidation:       prefBool(prefs, "web_ui_host_header_validation_enabled", def.HostHeaderValidation),
+		DefaultSavePath:            prefString(prefs, "save_path", def.DefaultSavePath),
+		TempPath:                   prefString(prefs, "temp_path", def.TempPath),
+		FinishedTorrentBackupDirectory: backupDir(prefs, "torrent_files_finished_backup_dir", "torrent_files_finished_backup_dir_enabled",
+			"export_dir_fin", def.FinishedTorrentBackupDirectory),
+		TorrentBackupDirectory: backupDir(prefs, "torrent_files_backup_dir", "torrent_files_backup_enabled",
+			"export_dir", def.TorrentBackupDirectory),
 	}
 }
 
@@ -139,6 +165,17 @@ func SeedIntoConfig(confPath string, s AdvancedSettings) error {
 	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\TempPathEnabled`, strconv.FormatBool(s.TempPath != ""))
 	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\FinishedTorrentBackupDirectory`, s.FinishedTorrentBackupDirectory)
 	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\TorrentBackupDirectory`, s.TorrentBackupDirectory)
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\FinishedTorrentBackupDirectoryEnabled`, strconv.FormatBool(s.FinishedTorrentBackupDirectory != ""))
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\TorrentBackupEnabled`, strconv.FormatBool(s.TorrentBackupDirectory != ""))
+
+	// Saving Management: torrents follow their category's folder (qbittorrent
+	// defaults to manual) and are relocated when the category or a save path
+	// changes.
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\DisableAutoTMMByDefault`, "false")
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\DisableAutoTMMTriggers\CategoryChanged`, "false")
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\DisableAutoTMMTriggers\DefaultSavePathChanged`, "false")
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\DisableAutoTMMTriggers\CategorySavePathChanged`, "false")
+	lines = setINIKeyIfAbsent(lines, "BitTorrent", `Session\UseCategoryPathsInManualMode`, "true")
 
 	lines = setINIKeyIfAbsent(lines, "LegalNotice", "Accepted", "true")
 
