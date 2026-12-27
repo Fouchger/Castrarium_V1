@@ -19,6 +19,18 @@ RUN go mod download
 COPY cmd/ cmd/
 COPY internal/ internal/
 RUN CGO_ENABLED=0 go build -ldflags "-X github.com/Fouchger/Castrarium/internal/version.CommitSHA=${COMMIT_SHA}" -o /out/castrarium ./cmd/server
+RUN CGO_ENABLED=0 go build -ldflags "-X github.com/Fouchger/Castrarium/internal/version.CommitSHA=${COMMIT_SHA}" -o /out/castrarium-grabber ./cmd/grabber
+
+# --- Grabber runtime (#386/#387) --------------------------------------------
+# No frontend, no docker-cli: this is a plain Go API service (Torznab
+# server, IRC client, cross-seed/share-limit engines), not a container
+# manager like app — it never shells out to `docker compose` itself.
+FROM alpine:3.20 AS grabber
+RUN apk add --no-cache curl ca-certificates
+WORKDIR /app
+COPY --from=go-build /out/castrarium-grabber /usr/local/bin/castrarium-grabber
+EXPOSE 7070
+ENTRYPOINT ["/usr/local/bin/castrarium-grabber"]
 
 # --- Runtime ----------------------------------------------------------------
 FROM node:20-alpine
