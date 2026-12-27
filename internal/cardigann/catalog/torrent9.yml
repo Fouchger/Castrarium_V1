@@ -1,0 +1,63 @@
+# Ported from the Jackett project's own torrent9 definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# torrent9.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: a two-step download (#433) -- the search
+# results page links only to a details page, which itself carries the
+# real magnet link (or, in a script tag, a JS-embedded one this engine's
+# plain CSS-selector pass can't extract, so only the first selector is
+# kept). Upstream's `.Config`-driven sort/title-language toggles,
+# `keywordsfilters`, `category_optional`/`case:` category mapping, and
+# `andmatch` rows filter are all dropped -- a single fixed sort, raw
+# Keywords, a fixed "Other" category, and the default-link title.
+# #352 batch 34 (#433).
+id: torrent9
+name: Torrent9
+description: "Torrent9 is a FRENCH Public site for MOVIES / TV / GENERAL"
+language: fr-FR
+type: public
+links:
+  - https://www.torrent9.pl/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Other, default: true }
+  modes:
+    search: [q]
+
+download:
+  selectors:
+    - selector: 'a[href^="magnet:?"]'
+      attribute: href
+
+search:
+  paths:
+    - path: "search_torrent/{{ .Keywords }}"
+  rows:
+    selector: table.table-striped > tbody > tr
+  fields:
+    category:
+      text: 1
+    title:
+      selector: td:nth-child(1) a
+    details:
+      selector: td:nth-child(1) a
+      attribute: href
+    date:
+      selector: td:nth-child(2):contains("/")
+      optional: true
+      default: now
+    size:
+      selector: td:nth-child(3)
+    seeders:
+      selector: td:nth-child(4)
+      optional: true
+      default: 0
+    leechers:
+      selector: td:nth-child(5)
+      optional: true
+      default: 0
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

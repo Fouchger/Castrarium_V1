@@ -449,3 +449,67 @@ func resultFromValues(v map[string]string) Result {
 		Date:     v["date"],
 	}
 }
+
+// FetchDownloadPage fetches detailsURL with a plain, unauthenticated
+// client -- the public-tracker counterpart to login.go's
+// FetchAuthenticated, for a two-step download (#433, def.Download) on a
+// definition with no login at all.
+func FetchDownloadPage(ctx context.Context, def *Definition, detailsURL string) ([]byte, error) {
+	client := &http.Client{Timeout: defaultTimeout}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, detailsURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: build details request: %w", def.ID, err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: fetch %s: %w", def.ID, detailsURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("cardigann: %s: %s returned %s", def.ID, detailsURL, resp.Status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: read details response: %w", def.ID, err)
+	}
+	return body, nil
+}
+
+// ResolveDownload extracts the real download link (a magnet URI or a
+// direct .torrent URL) from an already-fetched details-page document,
+// trying each of def.Download.Selectors in order until one produces a
+// non-empty value -- Jackett's own "two-step download" mechanism (#433):
+// a details-page link stands in for a direct one on the search results
+// page, and a second selector pass over that details page finds the real
+// link.
+func ResolveDownload(def *Definition, html string) (string, error) {
+	if def.Download == nil || len(def.Download.Selectors) == 0 {
+		return "", fmt.Errorf("cardigann: %s: no download selectors defined", def.ID)
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return "", fmt.Errorf("cardigann: %s: parse details page: %w", def.ID, err)
+	}
+	for _, sel := range def.Download.Selectors {
+		node := doc.Find(sel.Selector).First()
+		if node.Length() == 0 {
+			continue
+		}
+		raw := strings.TrimSpace(node.Text())
+		if sel.Attribute != "" {
+			attr, ok := node.Attr(sel.Attribute)
+			if !ok {
+				continue
+			}
+			raw = attr
+		}
+		val, err := applyFilters(raw, sel.Filters)
+		if err != nil {
+			return "", fmt.Errorf("cardigann: %s: download selector: %w", def.ID, err)
+		}
+		if val != "" {
+			return val, nil
+		}
+	}
+	return "", fmt.Errorf("cardigann: %s: no download selector matched the details page", def.ID)
+}

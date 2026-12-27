@@ -117,7 +117,23 @@ func sendReleaseToQbittorrentForIndexer(ctx context.Context, client *qbittorrent
 	}
 	settings := cardigannSettingsOf(ix)
 	def, err := cardigann.LoadByID(settings.CatalogID)
-	if err != nil || def.Login == nil {
+	if err != nil {
+		return client.AddTorrent(ctx, downloadURL, category)
+	}
+	if def.Download != nil {
+		resolved, err := resolveTwoStepDownload(ctx, def, settings.Config, downloadURL)
+		if err != nil {
+			return fmt.Errorf("resolving %s's download link: %w", def.Name, err)
+		}
+		if def.Login == nil {
+			// qbittorrent fetches resolved itself -- a magnet URI or a
+			// direct, unauthenticated .torrent URL, same as the no-login,
+			// no-two-step case just below.
+			return client.AddTorrent(ctx, resolved, category)
+		}
+		downloadURL = resolved
+	}
+	if def.Login == nil {
 		return client.AddTorrent(ctx, downloadURL, category)
 	}
 	data, err := cardigann.FetchAuthenticated(ctx, def, settings.Config, downloadURL)
@@ -125,6 +141,27 @@ func sendReleaseToQbittorrentForIndexer(ctx context.Context, client *qbittorrent
 		return fmt.Errorf("fetching release over %s's session: %w", def.Name, err)
 	}
 	return client.AddTorrentFile(ctx, filenameFromURL(downloadURL), data, category)
+}
+
+// resolveTwoStepDownload fetches detailsURL (downloadURL falls back to
+// the row's own details link whenever def.Download is set, since the
+// search page never carries a direct one for these sites -- #433) and
+// extracts the real download link from it via def.Download's selectors.
+// A login-gated indexer fetches that details page over its own
+// authenticated session, same as any other authenticated fetch; a public
+// one uses a plain client.
+func resolveTwoStepDownload(ctx context.Context, def *cardigann.Definition, config map[string]string, detailsURL string) (string, error) {
+	var body []byte
+	var err error
+	if def.Login != nil {
+		body, err = cardigann.FetchAuthenticated(ctx, def, config, detailsURL)
+	} else {
+		body, err = cardigann.FetchDownloadPage(ctx, def, detailsURL)
+	}
+	if err != nil {
+		return "", err
+	}
+	return cardigann.ResolveDownload(def, string(body))
 }
 
 // filenameFromURL is the filename sendReleaseToQbittorrent gives

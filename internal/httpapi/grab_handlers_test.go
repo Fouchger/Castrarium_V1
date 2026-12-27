@@ -114,6 +114,32 @@ func TestSendReleaseToQbittorrentForIndexerLoginlessCardigannFallsBackToURL(t *t
 	}
 }
 
+// torrentdownload (public, no login) has a two-step download: (#433) --
+// its DownloadURL at grab time is really the row's own details-page
+// link, standing in for a direct one the search page never carries.
+// sendReleaseToQbittorrentForIndexer must fetch that details page itself
+// and run it through torrentdownload's own download.selectors before
+// handing qbittorrent anything.
+func TestSendReleaseToQbittorrentForIndexerTwoStepDownloadResolvesMagnet(t *testing.T) {
+	detailsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body><a href="magnet:?xt=urn:btih:DEADBEEF">magnet</a></body></html>`))
+	}))
+	defer detailsServer.Close()
+
+	qbtServer, gotURL, gotFile := fakeQbittorrent(t)
+	defer qbtServer.Close()
+	client := qbittorrent.NewClient(qbtServer.URL)
+
+	settings, _ := json.Marshal(cardigannSettings{CatalogID: "torrentdownload"})
+	ix := db.Indexer{Implementation: models.IndexerImplementationCardigann, Settings: settings}
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, detailsServer.URL+"/t/123", "radarr-download"); err != nil {
+		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
+	}
+	if !*gotURL || *gotFile {
+		t.Errorf("expected AddTorrent-by-URL with the resolved magnet, got gotURL=%v gotFile=%v", *gotURL, *gotFile)
+	}
+}
+
 func TestFilenameFromURL(t *testing.T) {
 	cases := map[string]string{
 		"https://www.torrentleech.org/download/123/some.movie.torrent": "some.movie.torrent",
