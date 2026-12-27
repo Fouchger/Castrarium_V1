@@ -21,7 +21,16 @@ type SeriesLibraryEntry struct {
 	AddedAt          time.Time `json:"addedAt"`
 	// FolderPath is the folder Library Import found the series in, "" if
 	// Castrarium's own naming decides it.
-	FolderPath   string `json:"folderPath,omitempty"`
-	SeriesType   string `json:"seriesType"`
-	SeasonFolder bool   `json:"seasonFolder"`
+	FolderPath       string   `json:"folderPath,omitempty"`
+	SeriesType       string   `json:"seriesType"`
+	SeasonFolder     bool     `json:"seasonFolder"`
+	Status           string   `json:"status"`
+	Network          string   `json:"network,omitempty"`
+	Genres           []string `json:"genres"`
+	Certification    string   `json:"certification,omitempty"`
+	OriginalLanguage string   `json:"originalLanguage,omitempty"`
+	OriginalCountry  string   `json:"originalCountry,omitempty"`
+	Rating           float64  `json:"rating"`
+	MonitorNewItems  string   `json:"monitorNewItems"`
+	Language         string   `json:"language"`
 }

@@ -245,6 +245,7 @@ func main() {
 		httpapi.RefreshMonitoredSeries(ctx, pool)
 	})
 	jobs.StartAll(ctx)
+	go httpapi.RefreshUnrefreshedSeries(ctx, pool)
 
 	const nextPort = "3000"
 	nextURL := cfg.NextDevURL
