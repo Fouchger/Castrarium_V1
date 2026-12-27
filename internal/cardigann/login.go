@@ -61,10 +61,18 @@ func FetchAuthenticated(ctx context.Context, def *Definition, config map[string]
 // entries (typically "username"/"password"). The resulting session cookies
 // land in client.Jar, which must not be nil -- see NewSessionClient.
 //
-// It fetches login.path, locates login.form (a CSS selector for the sign-in
-// <form>) to find the real POST target, submits login.inputs rendered
-// against config, then checks the response -- and login.test, if set --
-// against login.error's failure selectors before declaring success.
+// If login.headers or search.headers are set (an API-key tracker, usually
+// UNIT3D-based -- see aither-api.yml, #352 batch 8), they're rendered
+// against config and attached to every request client makes from here on,
+// via its Transport -- login included, since an API-key site's own login
+// probe needs the same header to succeed.
+//
+// With a login.form, it fetches login.path, locates the form (a CSS
+// selector for the sign-in <form>) to find the real POST target, submits
+// login.inputs rendered against config, then checks the response -- and
+// login.test, if set -- against login.error's failure selectors before
+// declaring success. Without a form (the API-key case), it does a plain GET
+// at login.path instead and runs the same error/test checks against that.
 func Login(ctx context.Context, def *Definition, client *http.Client, config map[string]string) error {
 	if def.Login == nil {
 		return nil
@@ -72,9 +80,18 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 	if client.Jar == nil {
 		return fmt.Errorf("cardigann: %s: login requires a client with a cookie jar", def.ID)
 	}
+	if err := applyRequestHeaders(def, client, config); err != nil {
+		return err
+	}
 	base, err := url.Parse(def.Links[0])
 	if err != nil {
 		return fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
+	}
+	if def.Login.Form == "" {
+		if def.Login.Method == "post" {
+			return loginViaPost(ctx, def, client, base, config)
+		}
+		return loginViaGet(ctx, def, client, base)
 	}
 
 	loginPageURL, err := resolveRelative(base, def.Login.Path)
@@ -154,6 +171,136 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 		}
 	}
 	return nil
+}
+
+// loginViaGet is Login's counterpart for an API-key tracker (no
+// login.form): it fetches login.path -- with the session's header already
+// attached by applyRequestHeaders -- and runs the same login.error/
+// login.test checks a form login does. There's no session cookie to set:
+// client.Jar stays empty, and every later request authenticates the same
+// way, by header.
+func loginViaGet(ctx context.Context, def *Definition, client *http.Client, base *url.URL) error {
+	loginURL, err := resolveRelative(base, def.Login.Path)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: invalid login path %q: %w", def.ID, def.Login.Path, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, loginURL.String(), nil)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: build login request: %w", def.ID, err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: fetch login %s: %w", def.ID, loginURL, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: read login response: %w", def.ID, err)
+	}
+	if err := checkLoginErrors(def, string(body)); err != nil {
+		return err
+	}
+	if def.Login.Test != nil {
+		if err := verifyLoginSession(ctx, def, client, base); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loginViaPost is Login's counterpart for a definition with no login.form:
+// rather than fetching login.path first to locate a sign-in form, it POSTs
+// login.inputs (rendered against config) straight to login.path -- for
+// sites simple enough to need no page-scraped value (a CSRF token, say)
+// before the credentials POST.
+func loginViaPost(ctx context.Context, def *Definition, client *http.Client, base *url.URL, config map[string]string) error {
+	postURL, err := resolveRelative(base, def.Login.Path)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: invalid login path %q: %w", def.ID, def.Login.Path, err)
+	}
+	values := url.Values{}
+	for name, tmplStr := range def.Login.Inputs {
+		rendered, err := renderTemplate(tmplStr, templateContext{Config: config})
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: render login input %s: %w", def.ID, name, err)
+		}
+		values.Set(name, rendered)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, postURL.String(), strings.NewReader(values.Encode()))
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: build login request: %w", def.ID, err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: submit login: %w", def.ID, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return fmt.Errorf("cardigann: %s: read login response: %w", def.ID, err)
+	}
+	if err := checkLoginErrors(def, string(body)); err != nil {
+		return err
+	}
+	if def.Login.Test != nil {
+		if err := verifyLoginSession(ctx, def, client, base); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyRequestHeaders renders def.Login.Headers and def.Search.Headers
+// against config (Search's taking precedence on a name both set) and, if
+// either is non-empty, wraps client.Transport so every request the client
+// makes from here on -- login, search, and an authenticated download fetch
+// alike -- carries them.
+func applyRequestHeaders(def *Definition, client *http.Client, config map[string]string) error {
+	if len(def.Login.Headers) == 0 && len(def.Search.Headers) == 0 {
+		return nil
+	}
+	rendered := make(map[string]string, len(def.Login.Headers)+len(def.Search.Headers))
+	for name, vals := range def.Login.Headers {
+		if len(vals) == 0 {
+			continue
+		}
+		v, err := renderTemplate(vals[0], templateContext{Config: config})
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: render login header %s: %w", def.ID, name, err)
+		}
+		rendered[name] = v
+	}
+	for name, vals := range def.Search.Headers {
+		if len(vals) == 0 {
+			continue
+		}
+		v, err := renderTemplate(vals[0], templateContext{Config: config})
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: render search header %s: %w", def.ID, name, err)
+		}
+		rendered[name] = v
+	}
+	client.Transport = &headerTransport{base: client.Transport, headers: rendered}
+	return nil
+}
+
+// headerTransport sets a fixed set of headers on every request before
+// delegating to the wrapped RoundTripper (http.DefaultTransport if nil).
+type headerTransport struct {
+	base    http.RoundTripper
+	headers map[string]string
+}
+
+func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	for name, value := range t.headers {
+		req.Header.Set(name, value)
+	}
+	base := t.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return base.RoundTrip(req)
 }
 
 // checkLoginErrors reports the first login.error entry whose selector

@@ -1,0 +1,91 @@
+# Ported from the Jackett project's own Angel-of-Liberty definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# angel-of-liberty.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# The login form takes a static "secure pin" alongside username/password,
+# added here as a real setting. Upstream's own rows selector appends two
+# further `{{ if .Config... }}` conditionals (an only-upload and a
+# freeleech-only filter) onto the CSS selector string; since rows.selector
+# isn't template-rendered in this engine, those are dropped -- search
+# covers every torrent, not just those two subsets. Category filtering (a
+# `{{ range .Categories }}...{{ end }}` loop) is dropped too.
+# `downloadvolumefactor`/`uploadvolumefactor`'s per-image `case:` mappings
+# have no equivalent field type here, hardcoded to upstream's own "*"
+# (full ratio, not freeleech) default. The dateparse-based date filter is
+# dropped as well, left as raw, unparsed text. Not verified against a
+# live account: no test account is available.
+id: angel-of-liberty
+name: Angel-of-Liberty
+description: "Angel-of-Liberty is a GERMAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://angel-of-liberty.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: pin
+    type: text
+    label: Secure PIN
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="../takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    secure_pin: "{{ .Config.pin }}"
+  error:
+    - selector: 'table:contains("Anmeldung Gescheitert!")'
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movies" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse.php?showsearch=1&search={{ .Keywords }}&incldead=1"
+  rows:
+    selector: 'tr:has(a[href^="download.php?torrent="])'
+  fields:
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    size:
+      selector: "table tr:nth-child(2) > td:nth-child(1) > b:nth-child(1)"
+      optional: true
+    seeders:
+      selector: "table tr:nth-child(2) > td:nth-child(2) > b:nth-child(1)"
+      optional: true
+      default: "0"
+    leechers:
+      selector: "table tr:nth-child(2) > td:nth-child(2) > b:nth-child(2)"
+      optional: true
+      default: "0"
+    date:
+      selector: "table tr:nth-child(2) > td:nth-child(5)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

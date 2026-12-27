@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own Aither (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# aither-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a UNIT3D
+# tracker. This is the first catalog entry using an API-key login: there's
+# no credentials form at all, just a "Bearer <apikey>" Authorization header
+# attached to every request (added for this definition, #352 batch 8),
+# and a JSON:API-style `{data: [{attributes: {...}}]}` response shape
+# (rows.attribute, also added here). Upstream's own title field picks
+# between the release name and a single file's filename depending on a
+# config toggle, and several fields (downloadvolumefactor,
+# uploadvolumefactor, description) use a `case:` mapping this engine's
+# Field type doesn't have; all are simplified to plain selectors or
+# hardcoded to upstream's own "normal" defaults. The dateparse-based date
+# filter is dropped too, left as raw, unparsed text. Not verified against
+# a live account: no test API key is available.
+id: aither-api
+name: "Aither (API)"
+description: "Aither is a Private Torrent Tracker for HD MOVIES / TV"
+language: en-US
+type: private
+
+links:
+  - https://aither.cc/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/torrents
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movie" }
+    - { id: "2", cat: TV, desc: "TV" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents/filter?name={{ .Keywords }}&perPage=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data
+    attribute: attributes
+  fields:
+    category:
+      selector: category_id
+    title:
+      selector: name
+    details:
+      selector: details_link
+    download:
+      selector: download_link
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: created_at
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 432000

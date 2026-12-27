@@ -1,0 +1,76 @@
+# Ported from the Jackett project's own 4thD definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# 4thd.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a Gazelle-based
+# private tracker. Category filtering (a `{{ range .Categories }}...{{
+# end }}` template loop this engine's renderer doesn't support) is
+# dropped -- search covers every category. `downloadvolumefactor`'s
+# freeleech `case:` mapping has no equivalent field type in this engine,
+# hardcoded to upstream's own "*" (full ratio) default. Not verified
+# against a live account: no test account is available.
+id: 4thd
+name: 4thD
+description: "4th Dimension is a Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://4thd.xyz/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form#loginform
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeplogged: "1"
+  error:
+    - selector: form#loginform .warning
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php?auth="]'
+
+caps:
+  categorymappings:
+    - { id: "27", cat: Movies/HD, desc: "MoviesHD" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents.php?title={{ .Keywords }}&order_by=time&order_way=desc&search_type=1"
+  rows:
+    selector: 'table#torrent_table > tbody > tr.torrent:has(a[href^="torrents.php?action=download&id="])'
+  fields:
+    title:
+      selector: 'a[href^="torrents.php?id="]'
+    details:
+      selector: 'a[href^="torrents.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    date:
+      selector: "td:nth-child(5)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

@@ -226,6 +226,13 @@ func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
 		if !ok {
 			return nil, fmt.Errorf("cardigann: %s: row %d: not a JSON object", def.ID, i)
 		}
+		if def.Search.Rows.Attribute != "" {
+			inner, ok := obj[def.Search.Rows.Attribute].(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("cardigann: %s: row %d: rows.attribute %q is not an object", def.ID, i, def.Search.Rows.Attribute)
+			}
+			obj = inner
+		}
 		values, err := extractJSONRow(obj, def.Search.Fields)
 		if err != nil {
 			return nil, fmt.Errorf("cardigann: %s: row %d: %w", def.ID, i, err)
