@@ -33,13 +33,13 @@ func AddSeason(ctx context.Context, pool *pgxpool.Pool, seriesID, seasonNumber i
 // season + episode number), updating its title/air date if it does --
 // re-syncing a series (e.g. re-adding after removal) shouldn't duplicate
 // or orphan existing has_file/monitored state.
-func AddEpisode(ctx context.Context, pool *pgxpool.Pool, seasonID, episodeNumber int, title, airDate string) error {
+func AddEpisode(ctx context.Context, pool *pgxpool.Pool, seasonID, episodeNumber int, title, airDate, overview string) error {
 	_, err := pool.Exec(ctx, `
-		INSERT INTO episode (season_id, episode_number, title, air_date, monitored)
-		SELECT id, $2, $3, NULLIF($4, '')::date, monitored FROM season WHERE id = $1
+		INSERT INTO episode (season_id, episode_number, title, air_date, monitored, overview)
+		SELECT id, $2, $3, NULLIF($4, '')::date, monitored, $5 FROM season WHERE id = $1
 		ON CONFLICT (season_id, episode_number) DO UPDATE SET
-			title = EXCLUDED.title, air_date = EXCLUDED.air_date
-	`, seasonID, episodeNumber, title, airDate)
+			title = EXCLUDED.title, air_date = EXCLUDED.air_date, overview = EXCLUDED.overview
+	`, seasonID, episodeNumber, title, airDate, overview)
 	return err
 }
 

@@ -175,6 +175,22 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: looking up series %d: %v", episode.SeriesID, err)
 			continue
 		}
+		// A season pack is a folder: import each episode in it.
+		s := &Server{DB: pool}
+		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality); handled {
+			if failed {
+				continue // left in sonarr-download, retried next run
+			}
+			refreshMediaServerPath(ctx, pool, "tv", seriesDir(series))
+			plexsync.CompleteAndNotify(ctx, pool, "tv", series.TmdbID, false)
+			if err := db.AddEpisodeDownloadHistory(ctx, pool, history.EpisodeID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
+				applog.Warnf("Series", "CheckCompletedEpisodeDownloads: recording import history: %v", err)
+			}
+			if err := client.SetTorrentCategory(ctx, t.Hash, sonarrCompleteCategory); err != nil {
+				applog.Warnf("Series", "CheckCompletedEpisodeDownloads: recategorizing torrent %s: %v", t.Hash, err)
+			}
+			continue
+		}
 		destPath, err := mediaimport.EpisodeInto(t.ContentPath, seriesDir(series), series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber, series.SeasonFolder)
 		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)

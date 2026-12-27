@@ -153,12 +153,17 @@ func (s *Server) handleRenameSeries(w http.ResponseWriter, r *http.Request) {
 
 	renamed := 0
 	for _, episode := range episodes {
+		if season := queryInt(r, "season"); season != nil && *season != episode.SeasonNumber {
+			continue
+		}
 		if _, err := renameEpisodeFile(r.Context(), s.DB, series, episode); err != nil {
 			applog.Warnf("Series", "handleRenameSeries: renaming episode %d: %v", episode.ID, err)
 			continue
 		}
 		renamed++
 	}
+
+	s.scanSeries(r.Context(), series)
 
 	writeJSON(w, http.StatusOK, struct {
 		Renamed int `json:"renamed"`

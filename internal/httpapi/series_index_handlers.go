@@ -161,6 +161,8 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name      string `json:"name"`
 		SeriesIDs []int  `json:"seriesIds"`
+		// SeasonNumber narrows SeriesSearch to one season.
+		SeasonNumber *int `json:"seasonNumber"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid request.")
@@ -203,7 +205,8 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, episode := range missing {
-			if !slices.Contains(body.SeriesIDs, episode.SeriesID) {
+			if !slices.Contains(body.SeriesIDs, episode.SeriesID) ||
+				(body.SeasonNumber != nil && *body.SeasonNumber != episode.SeasonNumber) {
 				continue
 			}
 			if err := autosearch.EnqueueEpisode(s.Queue, episode.ID); err != nil {
@@ -490,6 +493,9 @@ func (s *Server) handlePreviewSeriesRename(w http.ResponseWriter, r *http.Reques
 		}
 		root := seriesDir(series)
 		for _, episode := range episodes {
+			if season := queryInt(r, "season"); season != nil && *season != episode.SeasonNumber {
+				continue
+			}
 			dir := root
 			if series.SeasonFolder {
 				dir = filepath.Join(root, "Season "+pad2(episode.SeasonNumber))

@@ -102,6 +102,15 @@ test_series() {
     api_call PUT "/series/editor" "$ids,\"path\":\"/etc\",\"moveFiles\":true}" '^400$'
     api_call POST "/series/monitor" "$ids,\"monitor\":\"future\"}" '^204$'
     api_call GET "/series/rename?ids=$series_id"
+    api_call GET "/series/$series_id"
+    api_call GET "/series/$series_id/episodes"
+    api_call GET "/series/$series_id/history"
+    api_call GET "/series/rename?ids=$series_id&season=1"
+    api_call PUT "/series/$series_id/season/1/monitor" '{"monitored":true}' '^204$'
+    api_call PUT "/series/$series_id/season/999/monitor" '{"monitored":true}' '^404$'
+    api_call PUT "/series/episodes/monitor" '{"episodeIds":[]}' '^400$'
+    api_call DELETE "/series/$series_id/episodefiles" '{"episodeIds":[]}' '^400$'
+    api_call GET "/series/999999" '' '^404$'
     api_call GET "/series"
   fi
 
