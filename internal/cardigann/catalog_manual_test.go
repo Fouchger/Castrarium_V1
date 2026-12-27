@@ -12,6 +12,8 @@
 //	go test -tags manual -run TestManualCatalogDMHY -v ./internal/cardigann/...
 //	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
 //	  -run TestManualCatalog1337x -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogSukebeiNyaa -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogShanaProject -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogNewStudio -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogNipponsei -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogInternetArchive -v ./internal/cardigann/...
@@ -208,6 +210,59 @@ func TestManualCatalog1337x(t *testing.T) {
 			break
 		}
 		t.Logf("%d: %q seeders=%d leechers=%d size=%q details=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Details)
+	}
+}
+
+// sukebei.nyaa.si has no Cloudflare challenge, same as nyaa.si: it's the
+// same NyaaV2 codebase.
+func TestManualCatalogSukebeiNyaa(t *testing.T) {
+	def, err := Load("catalog/sukebeinyaasi.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'test'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		if !strings.HasPrefix(r.Download, "magnet:?xt=urn:btih:") {
+			t.Errorf("%d: download %q doesn't look like a magnet link", i, r.Download)
+		}
+		t.Logf("%d: %q seeders=%d leechers=%d size=%q download=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Download)
+	}
+}
+
+// Shana Project has no Cloudflare challenge and its download links
+// redirect straight to a torrent file (or, for stale old posts, a dead
+// third-party host -- a site content issue, not an engine one).
+func TestManualCatalogShanaProject(t *testing.T) {
+	def, err := Load("catalog/shanaproject.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "anime"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'anime'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		if !strings.HasPrefix(r.Download, "/download/") {
+			t.Errorf("%d: download %q doesn't look like a shanaproject.com download link", i, r.Download)
+		}
+		t.Logf("%d: %q size=%q download=%s", i, r.Title, r.Size, r.Download)
 	}
 }
 
