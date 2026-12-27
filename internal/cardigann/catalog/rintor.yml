@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own rintor definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# rintor.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope: a POST-based search (#434) -- `search.paths[].
+# method: post` sends search.inputs as a form-encoded body instead of a
+# query string. Upstream's full category tree, its .Config-driven
+# sort/order toggles, and the `andmatch` rows filter are all dropped in
+# favor of one fixed category, a fixed sort order, and the raw scraped
+# title/size. #352 batch 35 (#434).
+id: rintor
+name: RinTor
+description: "RinTor is a Semi-Private Tracker for 3X"
+language: ru-RU
+type: private
+links:
+  - https://rintor.org/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: XXX, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: post
+  inputs:
+    login_username: "{{ .Config.username }}"
+    login_password: "{{ .Config.password }}"
+    autologin: 1
+  test:
+    path: tracker.php
+    selector: 'a[href="./login.php?logout=1"]'
+
+search:
+  paths:
+    - path: tracker.php
+      method: post
+  inputs:
+    nm: "{{ .Keywords }}"
+    allw: 1
+    dc: 0
+    df: 1
+    da: 1
+    o: 1
+    s: 2
+  rows:
+    selector: 'tr[id^="tor_"]:has(span.tor-approved)'
+  fields:
+    category:
+      text: 1
+    title:
+      selector: td a.tLink
+    details:
+      selector: td a.tLink
+      attribute: href
+    download:
+      selector: 'a[href^="./dl.php?id="]'
+      attribute: href
+    size:
+      selector: td:nth-child(6) u
+    seeders:
+      selector: td.seedmed
+    leechers:
+      selector: td.leechmed
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
