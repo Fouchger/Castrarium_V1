@@ -99,10 +99,14 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 		client.Jar.SetCookies(base, cookies)
 	}
 	if def.Login.Form == "" {
-		if def.Login.Method == "post" {
+		switch def.Login.Method {
+		case "post":
 			return loginViaPost(ctx, def, client, base, config)
+		case "cookie":
+			return loginViaCookie(ctx, def, client, base, config)
+		default:
+			return loginViaGet(ctx, def, client, base, config)
 		}
-		return loginViaGet(ctx, def, client, base, config)
 	}
 
 	loginPageURL, err := resolveRelative(base, def.Login.Path)
@@ -240,6 +244,49 @@ func loginViaGet(ctx context.Context, def *Definition, client *http.Client, base
 		}
 	}
 	return nil
+}
+
+// loginViaCookie is Login's counterpart for a tracker whose session is a raw
+// cookie string the user captures from their own browser and pastes into a
+// settings field (e.g. 1ptbar.yml: "using cookie method because site does a
+// JS call to API/Challenge via JQuery to load response parm required for
+// takelogin.php") -- no login request is ever made; login.inputs (rendered
+// against config, normally a single `cookie` entry) are parsed as a raw
+// "name1=value1; name2=value2" Cookie header and set directly on the
+// session's jar, the same way login.Cookies presets a literal cookie before
+// the login page is fetched (see the Cookies handling above Login's own
+// form/method dispatch). login.test, if set, still runs to confirm the
+// pasted cookie actually works.
+func loginViaCookie(ctx context.Context, def *Definition, client *http.Client, base *url.URL, config map[string]string) error {
+	for name, tmplStr := range def.Login.Inputs {
+		rendered, err := renderTemplate(tmplStr, templateContext{Config: config})
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: render login input %s: %w", def.ID, name, err)
+		}
+		cookies, err := parseCookieHeader(rendered)
+		if err != nil {
+			return fmt.Errorf("cardigann: %s: login input %s: %w", def.ID, name, err)
+		}
+		client.Jar.SetCookies(base, cookies)
+	}
+	if def.Login.Test != nil {
+		if err := verifyLoginSession(ctx, def, client, base); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parseCookieHeader splits a raw "name1=value1; name2=value2" Cookie header
+// value into individual cookies, reusing net/http's own Cookie-header
+// parser (http.Request.Cookies) instead of hand-rolling split-on-semicolon.
+func parseCookieHeader(raw string) ([]*http.Cookie, error) {
+	req := &http.Request{Header: http.Header{"Cookie": {raw}}}
+	cookies := req.Cookies()
+	if len(cookies) == 0 && strings.TrimSpace(raw) != "" {
+		return nil, fmt.Errorf("no valid cookie pairs found in %q", raw)
+	}
+	return cookies, nil
 }
 
 // loginViaPost is Login's counterpart for a definition with no login.form:

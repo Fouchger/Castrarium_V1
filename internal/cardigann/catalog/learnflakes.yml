@@ -1,0 +1,78 @@
+# Ported from the Jackett project's own learnflakes definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# learnflakes.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope (#431): login.method: cookie, the user's own
+# pasted session-cookie string, in place of credentials. Only upstream's
+# first of three paginated search paths is used -- this engine only ever
+# uses Paths[0] -- and the rows selector's {{if .Config.freeleech}}
+# conditional is dropped to a static selector, since the freeleech-only
+# toggle itself is dropped along with every other .Config-driven
+# sort/order setting. #352 batch 31 (#431).
+id: learnflakes
+name: LearnFlakes
+description: "LearnFlakes is a Private Torrent Tracker for CERTIFICATE / TRAINING E-LEARNING"
+language: en-US
+type: private
+links:
+  - https://learnflakes.net/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Books, desc: "LearnFlakes" }
+    - { id: 39, cat: Books/EBook, desc: "E-Books" }
+    - { id: 48, cat: Books/Mags, desc: "Magazines" }
+    - { id: 51, cat: Books, desc: "Programming" }
+    - { id: 52, cat: Books, desc: "Graphic & Design" }
+    - { id: 53, cat: Books, desc: "Udemy" }
+  modes:
+    search: [q]
+    book-search: [q]
+
+settings:
+  - name: cookie
+    type: text
+    label: Cookie
+    required: true
+
+login:
+  method: cookie
+  inputs:
+    cookie: "{{ .Config.cookie }}"
+  test:
+    path: "?p=home&pid=1"
+    selector: div#member_info_bar
+
+search:
+  paths:
+    - path: "/?p=torrents&pid=10&page=1&keywords={{ .Keywords }}&search_type=name&sortOptions%5BsortBy%5D=added&sortOptions%5BsortOrder%5D=desc"
+  rows:
+    selector: 'div.torrent-box[id^="torrent_"]'
+  fields:
+    title:
+      selector: a[href*="?p=torrents&pid=10&action=details&tid="]
+    details:
+      selector: a[href*="?p=torrents&pid=10&action=details&tid="]
+      attribute: href
+    category:
+      selector: a[href*="?p=torrents&pid=10&cid="]
+      attribute: href
+      filters:
+        - name: querystring
+          args: cid
+    download:
+      selector: a[href*="?p=torrents&pid=10&action=download&tid="]
+      attribute: href
+    size:
+      selector: a[rel="torrent_size"]
+    grabs:
+      selector: a[rel="times_completed"]
+    seeders:
+      selector: a[rel="torrent_seeders"]
+    leechers:
+      selector: a[rel="torrent_leechers"]
+    date:
+      selector: div.torrentOwner abbr
+      attribute: data-time
+      optional: true
+      default: now
