@@ -1,0 +1,93 @@
+# Ported from the Jackett project's own TreZzoR definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# trezzor.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Plain
+# `login.method: post`. `rows.selector` embeds a raw Go-template
+# conditional on `.Config.freeleech`, not rendered by this engine --
+# stripped to its else branch (same simplification as houseofdevil.yml
+# /newretro.yml, #352 batches 16 and 20). The `case:`-based
+# volume-factor mapping has no engine equivalent, hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: trezzor
+name: TreZzoR
+description: "TreZzoR is a CZECH Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: cs-CZ
+type: private
+
+links:
+  - https://tracker.czech-server.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: prihlasenie.php
+  method: post
+  inputs:
+    uid: "{{ .Config.username }}"
+    pwd: "{{ .Config.password }}"
+  error:
+    - selector: 'div > font:has(a[href="neregpodp.php"])'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    search: "{{ .Keywords }}"
+    category: "0"
+    active: "0"
+  keywordsfilters:
+    - name: re_replace
+      args: ["(?i)S(\\d{2})E(\\d{2})", "$1 $2"]
+  rows:
+    selector: "tr.torrenty_lista"
+  fields:
+    category:
+      selector: 'a[href^="torrents.php?onlycat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: onlycat
+    title:
+      selector: 'a[href^="details.php?slug="]'
+      attribute: title
+      filters:
+        - name: re_replace
+          args: ["(?i)^(Zobrazit detaily|View details|Detaily): ", ""]
+        - name: re_replace
+          args: ["(?i)[\\s\\->]*FREELEECH.*", ""]
+        - name: re_replace
+          args: [".*?/ ", ""]
+    details:
+      selector: 'a[href^="details.php?slug="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?slug="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(7)"
+    seeders:
+      selector: "td:nth-child(8) a"
+    leechers:
+      selector: "td:nth-child(9) a"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
