@@ -32,12 +32,19 @@ const (
 	Postgres    Service = "postgres"
 	Gluetun     Service = "gluetun"
 	Qbittorrent Service = "qbittorrent"
+	// Grabber is the autobrr+cross-seed+qbit_manage module (#386): a
+	// second binary from this same Go module, run as its own container
+	// (see cmd/grabber and docker-compose.yml's grabber service). Unlike
+	// cfsolver/redis (always-on internal sidecars), it's user-manageable
+	// like qbittorrent — its IRC connections and filters are things a
+	// user will want to see running and be able to restart.
+	Grabber Service = "grabber"
 )
 
 // AllServices lists every container in the stack, app and postgres
 // included — not just the Downloaders page's gluetun/qbittorrent — for
 // Settings > Docker's container list and its "Update All" action.
-var AllServices = []Service{App, Postgres, Gluetun, Qbittorrent}
+var AllServices = []Service{App, Postgres, Gluetun, Qbittorrent, Grabber}
 
 // containerName maps a Service to the fixed container_name docker-compose.yml
 // gives it, used for `docker inspect` status lookups.
@@ -214,7 +221,7 @@ func UpdateAll(ctx context.Context) error {
 		return err
 	}
 
-	upServices := []string{"postgres"}
+	upServices := []string{"postgres", string(Grabber)}
 	for _, svc := range []Service{Gluetun, Qbittorrent} {
 		if status, err := GetStatus(ctx, svc); err == nil && status.Exists {
 			upServices = append(upServices, string(svc))
