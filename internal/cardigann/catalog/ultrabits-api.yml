@@ -1,0 +1,61 @@
+# Ported from the Jackett project's own Ultrabits (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# ultrabits-api.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). A flat JSON API (not UNIT3D) that takes its API key as a
+# query parameter rather than a header -- same loginViaGet-with-query-
+# params mechanism as czteam-api.yml (#352 batch 8). Not verified
+# against a live account: no test API key is available.
+id: ultrabits-api
+name: "Ultrabits (API)"
+description: "Ultrabits is a NORDIC Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: sv-SE
+type: private
+
+links:
+  - https://ultrabits.org/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: "v1/jackett/search?apikey={{ .Config.apikey }}&limit=1"
+  method: get
+  error:
+    - selector: error
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "v1/jackett/search?q={{ .Keywords }}&apikey={{ .Config.apikey }}&limit=100"
+      response:
+        type: json
+  rows:
+    selector: data
+  fields:
+    category:
+      text: "0"
+    title:
+      selector: name
+    details:
+      selector: detailsUrl
+    download:
+      selector: downloadUrl
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
