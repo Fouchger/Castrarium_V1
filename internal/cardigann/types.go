@@ -75,7 +75,7 @@ type LoginBlock struct {
 	// anti-bot check (coastalcrew.yml's "JAVA=OK", #352 batch 11) that a real
 	// browser's JS would set, and that would otherwise redirect the login
 	// GET away from the form entirely.
-	Cookies []string    `yaml:"cookies,omitempty"`
+	Cookies []string     `yaml:"cookies,omitempty"`
 	Error   []LoginError `yaml:"error,omitempty"`
 	Test    *LoginTest   `yaml:"test,omitempty"`
 }
