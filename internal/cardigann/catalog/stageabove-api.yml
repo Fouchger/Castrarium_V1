@@ -1,0 +1,76 @@
+# Ported from the Jackett project's own StageAbove (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# stageabove-api.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md), a UNIT3D tracker. Same API-key login as aither-api.yml
+# (#352 batch 8), with a flat `data.items` array rather than the usual
+# `data`/`attributes` wrapper. `rows.selector` embeds a raw Go-template
+# conditional on `.Config.freeleech`, not rendered by this engine --
+# stripped to its else branch (same simplification as
+# houseofdevil.yml/newretro.yml, #352 batches 16 and 20). Its own
+# `details` attribute is built from `.Config.sitelink` + the row's own
+# `id`; `.Config.sitelink` always renders empty in this engine's second
+# extraction pass, but the remaining relative path still resolves
+# correctly against the tracker's own base URL, so the prefix is
+# dropped rather than hardcoded (same reasoning as sportscora.yml, this
+# batch). Not verified against a live account: no test API key is
+# available.
+id: stageabove-api
+name: "StageAbove (API)"
+description: "StageAbove (PTSKIT) is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+
+links:
+  - https://www.stageabove.top/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/torrents
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents?search={{ .Keywords }}&per_page=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data.items
+  fields:
+    category:
+      selector: category
+    _id:
+      selector: id
+    title:
+      selector: name
+    details:
+      text: "torrents/{{ .Result._id }}"
+    download:
+      selector: download_url
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

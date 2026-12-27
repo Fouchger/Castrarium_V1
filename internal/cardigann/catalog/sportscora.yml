@@ -1,0 +1,76 @@
+# Ported from the Jackett project's own SportsCora (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# sportscora.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# UNIT3D tracker. Same API-key login and JSON:API response shape as
+# aither-api.yml (#352 batch 8), except upstream's own `details`
+# attribute is built here from `.Config.sitelink` + the row's own `id`
+# rather than a `details_link` attribute. `.Config.sitelink` always
+# renders empty in this engine's second extraction pass (`.Config` is
+# a nil map there), but the remaining relative path still resolves
+# correctly against the tracker's own base URL, so the prefix is
+# dropped rather than hardcoded. Not verified against a live account:
+# no test API key is available.
+id: sportscora
+name: "SportsCora (API)"
+description: "SportsCora is a Private Torrent Tracker for SPORTS"
+language: en-US
+type: private
+
+links:
+  - https://sportscora.com/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/torrents
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Sport, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents/filter?name={{ .Keywords }}&perPage=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data
+    attribute: attributes
+  fields:
+    _id:
+      selector: id
+    category:
+      selector: category
+    title:
+      selector: name
+    details:
+      text: "torrents/{{ .Result._id }}"
+    download:
+      selector: download_link
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: created_at
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

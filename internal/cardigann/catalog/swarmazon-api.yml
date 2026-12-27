@@ -1,0 +1,67 @@
+# Ported from the Jackett project's own Swarmazon (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# swarmazon-api.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). A flat JSON API (not UNIT3D) that takes its API key as a
+# query parameter rather than a header -- same loginViaGet-with-query-
+# params mechanism as czteam-api.yml (#352 batch 8). The `case:`-based
+# volume-factor mapping (keyed on a `freeleech` field's own text, "no"
+# vs. anything else) has no engine equivalent and is dropped, hardcoded
+# to 1 (not freeleech), the mapping's own non-"*"-keyed majority case.
+# Not verified against a live account: no test API key is available.
+id: swarmazon-api
+name: "Swarmazon (API)"
+description: "Swarmazon is a Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://swarmazon.club/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: "api/search.php?api_key={{ .Config.apikey }}&limit=1"
+  method: get
+  error:
+    - selector: ':root:contains("Invalid API key")'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/search.php?api_key={{ .Config.apikey }}&filter={{ .Keywords }}&limit=100"
+      response:
+        type: json
+  rows:
+    selector: data
+  fields:
+    category:
+      selector: categoryid
+    title:
+      selector: name
+    details:
+      selector: torrent
+    download:
+      selector: download
+    infohash:
+      selector: hash
+      optional: true
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    size:
+      selector: size
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
