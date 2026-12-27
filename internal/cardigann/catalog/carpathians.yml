@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own Carpathians definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# carpathians.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a TBDev/
+# XBTT tracker. Its login form has no scrapeable page -- login.inputs
+# are POSTed straight to login.path -- using login.method: post (#352
+# batch 8). The `uploadvolumefactor` `case:` mapping and the elapsed-time
+# date chain have no equivalent here, hardcoded/dropped to upstream's own
+# "*"/"now" defaults. Not verified against a live account: no test
+# account is available.
+id: carpathians
+name: Carpathians
+description: "Carpathians is a HUNGARIAN Private Torrent Tracker for GENERAL"
+language: hu-HU
+type: private
+
+links:
+  - https://mycarpathians.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'table.main:contains("Sikertelen bejelentkezés")'
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "0"
+    onlyname: "1"
+  rows:
+    selector: 'table[id!="torrent_ajanlo"] > tbody > tr[id]'
+  fields:
+    download:
+      selector: 'a[href^="download.php/"]'
+      attribute: href
+    title:
+      selector: 'a[id][href^="details.php?"]'
+      attribute: title
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    details:
+      selector: 'a[id][href^="details.php?"]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    date:
+      selector: "font.line"
+      optional: true
+      default: now
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
+    minimumseedtime:
+      text: 172800

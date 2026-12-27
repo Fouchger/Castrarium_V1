@@ -493,6 +493,49 @@ func TestLoginSubmitPathAndSelectorInputFilters(t *testing.T) {
 	}
 }
 
+// Some trackers (e.g. coastalcrew.yml, #352 batch 11) redirect the login
+// page away from the form entirely unless a specific cookie -- one a real
+// browser's own JS would set -- is already present; login.cookies presets
+// it on the jar before the login page is even fetched.
+func TestLoginCookies(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/login.php", func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie("JAVA")
+		if err != nil || cookie.Value != "OK" {
+			http.Redirect(w, r, "/jscheck.php", http.StatusFound)
+			return
+		}
+		w.Write([]byte(`<html><body><form action="/takelogin.php"></form></body></html>`))
+	})
+	mux.HandleFunc("/takelogin.php", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/jscheck.php", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("blocked"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testcookies",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:    "login.php",
+			Method:  "form",
+			Form:    "form",
+			Cookies: []string{"JAVA=OK"},
+			Inputs:  map[string]string{},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+}
+
 // A "$" rows selector (Jackett's convention, e.g. zamundalife.yml) means
 // the response body's own top-level array, for an API with no wrapper
 // object around the result list.

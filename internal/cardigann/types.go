@@ -70,6 +70,12 @@ type LoginBlock struct {
 	// Authorization header, typically. Only the first value of each entry is
 	// used; Cardigann's own YAML always writes a one-element list here.
 	Headers map[string][]string `yaml:"headers,omitempty"`
+	// Cookies are literal "name=value" pairs set on the session's cookie jar
+	// before the login page is even fetched -- a tracker's own pre-flight
+	// anti-bot check (coastalcrew.yml's "JAVA=OK", #352 batch 11) that a real
+	// browser's JS would set, and that would otherwise redirect the login
+	// GET away from the form entirely.
+	Cookies []string `yaml:"cookies,omitempty"`
 	Error   []LoginError        `yaml:"error,omitempty"`
 	Test    *LoginTest          `yaml:"test,omitempty"`
 }
