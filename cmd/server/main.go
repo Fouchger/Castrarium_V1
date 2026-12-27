@@ -179,7 +179,7 @@ func main() {
 	// indexer-proxy resolution (#349/#211) is threaded through by closing
 	// over pool here instead.
 	searchIndexer := func(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
-		return httpapi.SearchIndexer(ctx, pool, ix, query, categories)
+		return httpapi.SearchIndexer(ctx, pool, ix, query, categories, indexers.SearchParams{})
 	}
 	autosearch.RegisterEpisodeHandler(queue, pool, searchIndexer, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
 		return stopRetryingIfPermanent(httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName))

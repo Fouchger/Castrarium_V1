@@ -149,11 +149,51 @@ func TestCaps(ctx context.Context, t Target) error {
 // Search issues a `t=search` query against the indexer and returns its
 // parsed results, mirroring Prowlarr's manual Search page.
 func Search(ctx context.Context, t Target, query string, categories []int) ([]Release, error) {
+	return SearchWithParams(ctx, t, query, categories, SearchParams{})
+}
+
+// SearchParams carries the per-mode query parameters a Torznab/Newznab
+// search can take beyond free-text keywords and categories (#350) -- the
+// parameters a Sonarr/Radarr-style external client queries a Torznab feed
+// with: Mode picks the search type ("tvsearch", "movie", ...; "" and
+// "search" are equivalent, a plain keyword search), and Season/Ep/IMDBID/
+// TVDBID narrow it further. All are "" when the caller didn't supply one.
+type SearchParams struct {
+	Mode   string
+	Season string
+	Ep     string
+	IMDBID string
+	TVDBID string
+}
+
+// SearchWithParams is Search's counterpart for a caller that has per-mode
+// parameters to forward (#350) -- used when Castrarium itself is proxying
+// an external Torznab client's own tvsearch/movie/... request (see
+// httpapi.SearchIndexer) rather than running its own plain keyword search.
+// Search(ctx, t, query, categories) is just this with a zero SearchParams,
+// so every existing caller is unaffected.
+func SearchWithParams(ctx context.Context, t Target, query string, categories []int, p SearchParams) ([]Release, error) {
+	mode := p.Mode
+	if mode == "" {
+		mode = "search"
+	}
 	params := map[string]string{}
 	if query != "" {
 		params["q"] = query
 	}
-	return search(ctx, t, "search", params, categories)
+	if p.Season != "" {
+		params["season"] = p.Season
+	}
+	if p.Ep != "" {
+		params["ep"] = p.Ep
+	}
+	if id := strings.TrimPrefix(p.IMDBID, "tt"); id != "" {
+		params["imdbid"] = id
+	}
+	if p.TVDBID != "" {
+		params["tvdbid"] = p.TVDBID
+	}
+	return search(ctx, t, mode, params, categories)
 }
 
 func search(ctx context.Context, t Target, mode string, params map[string]string, categories []int) ([]Release, error) {

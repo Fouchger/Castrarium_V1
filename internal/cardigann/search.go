@@ -25,15 +25,21 @@ import (
 // (Jackett's own convention for a multi-value filter built with
 // `{{ range .Categories }}...{{ end }}`, see rawSearchInputKey), and as of
 // #350 they also pick which of def.Search.Paths to use, via
-// selectSearchPath, so a definition with endpoints specific to a category
+// selectSearchPaths, so a definition with endpoints specific to a category
 // no longer has to branch on .Categories inside one shared template just
-// to reach the right one. Per-mode params (season/ep/imdbid, ...) remain a
-// later phase: nothing in Castrarium's own Torznab-facing API parses or
-// forwards them yet, so there's nothing for a definition template to read
-// even if Query carried them -- see #350's tracking comment.
+// to reach the right one.
+//
+// SearchParams (#350) carries the embedded Mode/Season/Ep/IMDBID/TVDBID
+// fields: Castrarium's own Torznab-facing API (internal/httpapi's feed
+// handler, internal/grabber's Torznab proxy) now parses and forwards an
+// external tvsearch/movie-style client's own query parameters this far, so
+// a search.inputs template (or a future per-path template) can read them
+// as `.Season`/`.Ep`/`.IMDBID`/`.TVDBID` -- see templateContext. A caller
+// that has none (most do not) leaves SearchParams at its zero value.
 type Query struct {
 	Keywords   string
 	Categories []int
+	indexers.SearchParams
 }
 
 // Result is one row of a search response, normalized to the handful of
@@ -50,23 +56,36 @@ type Result struct {
 
 const DefaultTimeout = 20 * time.Second
 
-// BuildSearchURL renders the search path selectSearchPath picks for q's
-// categories against q and resolves it against the definition's base
-// link. Split out from Search so a caller that needs a non-default fetch
-// path -- e.g. routing a Cloudflare-protected indexer's request through
-// internal/cfsolver instead of a plain http.Client -- can fetch the URL
-// itself and hand the response HTML to ParseResults.
+// BuildSearchURL renders the first of the search paths selectSearchPaths
+// picks for q's categories against q and resolves it against the
+// definition's base link. Split out from Search so a caller that needs a
+// non-default fetch path -- e.g. routing a Cloudflare-protected indexer's
+// request through internal/cfsolver instead of a plain http.Client -- can
+// fetch the URL itself and hand the response HTML to ParseResults.
 //
-// config renders def.Search.Inputs (#434), appended to the URL as query
-// parameters -- unless the selected path sets `method: post`, where
+// A query matching more than one path is Search's and SearchViaCfsolver's
+// concern (searchAcrossPaths fans out across all of them, see #350's
+// tracking comment); BuildSearchURL only ever renders one, same as before
+// that existed -- callers that need every matching path's own URL use
+// buildSearchURLForPath directly, one path at a time.
+func BuildSearchURL(def *Definition, q Query, config map[string]string) (string, error) {
+	return buildSearchURLForPath(def, selectSearchPath(def, q.Categories), q, config)
+}
+
+// buildSearchURLForPath is BuildSearchURL's single-path implementation,
+// taking path explicitly instead of resolving it from q.Categories itself
+// -- what searchAcrossPaths' fan-out needs: the same rendering logic, run
+// once per matching path.
+//
+// config renders path's own effective search.inputs (#434, #350), appended
+// to the URL as query parameters -- unless path sets `method: post`, where
 // Inputs instead becomes the request's body (see searchRequestBody) and
 // plays no part in the URL at all.
-func BuildSearchURL(def *Definition, q Query, config map[string]string) (string, error) {
+func buildSearchURLForPath(def *Definition, path SearchPath, q Query, config map[string]string) (string, error) {
 	base, err := url.Parse(def.Links[0])
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
 	}
-	path := selectSearchPath(def, q.Categories)
 	// Render with a placeholder so the term can be escaped to suit wherever
 	// the template puts it: a path segment or the query string.
 	const placeholder = "__KEYWORDS__"
@@ -74,7 +93,7 @@ func BuildSearchURL(def *Definition, q Query, config map[string]string) (string,
 	if q.Keywords != "" {
 		keywords = placeholder
 	}
-	rendered, err := renderTemplate(path.Path, templateContext{Keywords: keywords})
+	rendered, err := renderTemplate(path.Path, templateContextOf(q, keywords))
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: render search path: %w", def.ID, err)
 	}
@@ -88,11 +107,12 @@ func BuildSearchURL(def *Definition, q Query, config map[string]string) (string,
 		return "", fmt.Errorf("cardigann: %s: invalid rendered path %q: %w", def.ID, relPath, err)
 	}
 	full := base.ResolveReference(rel)
-	if len(def.Search.Inputs) > 0 && searchMethod(path) != "post" {
+	inputs := effectiveSearchInputs(def, path)
+	if len(inputs) > 0 && searchMethod(path) != "post" {
 		values := full.Query()
-		rendered, err := renderSearchInputs(def, q, config)
+		rendered, err := renderSearchInputs(inputs, q, config)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("cardigann: %s: %w", def.ID, err)
 		}
 		raw := rendered[rawSearchInputKey]
 		delete(rendered, rawSearchInputKey)
@@ -104,7 +124,42 @@ func BuildSearchURL(def *Definition, q Query, config map[string]string) (string,
 	return full.String(), nil
 }
 
-// selectSearchPath picks which of def.Search.Paths to use for the
+// effectiveSearchInputs resolves path's own search.inputs against the
+// search-level SearchBlock.Inputs, following Jackett's own `inheritinputs`
+// convention (#350, confirmed against
+// https://github.com/Jackett/Jackett/wiki/Definition-format#search):
+// default (path.InheritInputs nil, i.e. unset) is true, meaning the
+// search-level Inputs are the base and path.Inputs is laid on top, adding
+// new keys and overriding same-named ones; explicitly false drops the
+// search-level Inputs entirely and uses path.Inputs alone. A path with no
+// Inputs of its own is unaffected either way -- it's just the search-level
+// map, same as every definition before #350.
+func effectiveSearchInputs(def *Definition, path SearchPath) map[string]string {
+	if len(path.Inputs) == 0 {
+		return def.Search.Inputs
+	}
+	if path.InheritInputs != nil && !*path.InheritInputs {
+		return path.Inputs
+	}
+	merged := make(map[string]string, len(def.Search.Inputs)+len(path.Inputs))
+	for k, v := range def.Search.Inputs {
+		merged[k] = v
+	}
+	for k, v := range path.Inputs {
+		merged[k] = v
+	}
+	return merged
+}
+
+// selectSearchPath is selectSearchPaths' single-path counterpart, for a
+// caller that only ever wants one (BuildSearchURL, and anywhere else that
+// predates #350's multi-path fan-out) -- the first of selectSearchPaths'
+// matches, same path it always picked before that existed.
+func selectSearchPath(def *Definition, categories []int) SearchPath {
+	return selectSearchPaths(def, categories)[0]
+}
+
+// selectSearchPaths picks every one of def.Search.Paths that matches the
 // caller's requested categories -- see SearchPath's own doc comment for
 // the `categories:`/negation convention this follows. Each path's own
 // listed ids are resolved to the standard Torznab ids they map to (the
@@ -114,17 +169,18 @@ func BuildSearchURL(def *Definition, q Query, config map[string]string) (string,
 // round, so a caller asking for a parent category (e.g. TV) still matches
 // a path scoped to one of its children, and vice versa.
 //
-// The first path that matches wins. A path with no `categories:` at all
-// is a catch-all, used only once no more specific path already matched;
-// with no requested categories, or none of them matching any path, the
-// first catch-all path is used, falling back to Paths[0] -- today's only
-// behavior, so a definition with a single, unscoped path (every one in
-// the catalog as of #350) is unaffected either way.
-//
-// v1 only ever fetches one path per search; real Cardigann can fan a
-// mixed-category search out across every matching path and merge the
-// results, which is deferred -- see #350's tracking comment.
-func selectSearchPath(def *Definition, categories []int) SearchPath {
+// Every scoped path that matches is returned -- real Cardigann/Jackett's
+// own mixed-category fan-out (#350): a query whose requested categories
+// span more than one of the definition's paths runs against all of them
+// (searchAcrossPaths merges the results). A path with no `categories:` at
+// all is a catch-all, used only once no scoped path matched at all; with
+// no requested categories, or none of them matching any scoped path, the
+// first catch-all path is used alone, falling back to Paths[0] alone --
+// today's only behavior, so a definition with a single, unscoped path
+// (every one in the catalog as of #350) always gets exactly that one path
+// back, unaffected either way.
+func selectSearchPaths(def *Definition, categories []int) []SearchPath {
+	var matched []SearchPath
 	var fallback *SearchPath
 	for i := range def.Search.Paths {
 		path := &def.Search.Paths[i]
@@ -138,18 +194,21 @@ func selectSearchPath(def *Definition, categories []int) SearchPath {
 		if len(categories) == 0 {
 			continue
 		}
-		matched := indexers.MatchesCategories(ids, categories) || indexers.MatchesCategories(categories, ids)
-		if matched != negate {
-			return *path
+		isMatch := indexers.MatchesCategories(ids, categories) || indexers.MatchesCategories(categories, ids)
+		if isMatch != negate {
+			matched = append(matched, *path)
 		}
 	}
+	if len(matched) > 0 {
+		return matched
+	}
 	if fallback != nil {
-		return *fallback
+		return []SearchPath{*fallback}
 	}
 	if len(def.Search.Paths) > 0 {
-		return def.Search.Paths[0]
+		return []SearchPath{def.Search.Paths[0]}
 	}
-	return SearchPath{}
+	return []SearchPath{{}}
 }
 
 // searchPathCategoryIDs resolves one search path's own `categories:` list
@@ -215,31 +274,54 @@ func searchMethod(path SearchPath) string {
 	return path.Method
 }
 
-// renderSearchInputs renders every def.Search.Inputs entry against q and
-// config -- shared by BuildSearchURL (GET: appended as query parameters)
-// and searchRequestBody (POST: form-encoded as the request body) so both
-// use the exact same values.
-func renderSearchInputs(def *Definition, q Query, config map[string]string) (map[string]string, error) {
-	rendered := make(map[string]string, len(def.Search.Inputs))
-	for name, tmplStr := range def.Search.Inputs {
-		v, err := renderTemplate(tmplStr, templateContext{Keywords: q.Keywords, Config: config, Categories: q.Categories})
+// templateContextOf builds the templateContext common to every search
+// template (a path, or a search.inputs entry) from q and config --
+// keywords is the already-placeholder-substituted (or, for an inputs
+// entry, the real) keyword value to render with, since BuildSearchURL's
+// path rendering and renderSearchInputs need different handling of it (a
+// path needs the __KEYWORDS__ placeholder so it can be escaped per
+// destination; an inputs entry just wants q.Keywords directly).
+func templateContextOf(q Query, keywords string) templateContext {
+	return templateContext{
+		Keywords:   keywords,
+		Categories: q.Categories,
+		Mode:       q.Mode,
+		Season:     q.Season,
+		Ep:         q.Ep,
+		IMDBID:     q.IMDBID,
+		TVDBID:     q.TVDBID,
+	}
+}
+
+// renderSearchInputs renders every entry of inputs (effectiveSearchInputs'
+// result: a path's own search.inputs merged with/replacing the
+// search-level ones, #350) against q and config -- shared by
+// buildSearchURLForPath (GET: appended as query parameters) and
+// searchRequestBody (POST: form-encoded as the request body) so both use
+// the exact same values.
+func renderSearchInputs(inputs map[string]string, q Query, config map[string]string) (map[string]string, error) {
+	rendered := make(map[string]string, len(inputs))
+	for name, tmplStr := range inputs {
+		ctx := templateContextOf(q, q.Keywords)
+		ctx.Config = config
+		v, err := renderTemplate(tmplStr, ctx)
 		if err != nil {
-			return nil, fmt.Errorf("cardigann: %s: render search input %s: %w", def.ID, name, err)
+			return nil, fmt.Errorf("render search input %s: %w", name, err)
 		}
 		rendered[name] = v
 	}
 	return rendered, nil
 }
 
-// searchRequestBody renders def.Search.Inputs as a form-encoded POST body
-// (#434) -- a search whose method is "post" sends its parameters there
-// instead of in the URL, Jackett's own mechanism for a tracker whose
-// search endpoint expects POST, same as many of its login endpoints
-// already do.
-func searchRequestBody(def *Definition, q Query, config map[string]string) (string, error) {
-	rendered, err := renderSearchInputs(def, q, config)
+// searchRequestBody renders path's effective search.inputs (#434, #350) as
+// a form-encoded POST body -- a search whose method is "post" sends its
+// parameters there instead of in the URL, Jackett's own mechanism for a
+// tracker whose search endpoint expects POST, same as many of its login
+// endpoints already do.
+func searchRequestBody(def *Definition, path SearchPath, q Query, config map[string]string) (string, error) {
+	rendered, err := renderSearchInputs(effectiveSearchInputs(def, path), q, config)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("cardigann: %s: %w", def.ID, err)
 	}
 	raw := rendered[rawSearchInputKey]
 	delete(rendered, rawSearchInputKey)
@@ -312,12 +394,12 @@ func SearchWithLoginViaCfsolver(ctx context.Context, def *Definition, q Query, c
 	return Search(ctx, def, q, config, client)
 }
 
-// Search renders the search path selectSearchPath picks for q's
-// categories, fetches it over plain HTTP, and parses the response into
-// Results. Sites that block plain HTTP clients (most public torrent
-// trackers sit behind Cloudflare) need BuildSearchURL + a cfsolver-backed
-// fetch + ParseResults instead -- see catalog_manual_test.go for that
-// path.
+// Search fetches and parses every search path selectSearchPaths picks for
+// q's categories over plain HTTP, merging their results when there's more
+// than one (#350's fan-out, via searchAcrossPaths). Sites that block plain
+// HTTP clients (most public torrent trackers sit behind Cloudflare) need
+// BuildSearchURL + a cfsolver-backed fetch + ParseResults instead -- see
+// catalog_manual_test.go for that path.
 //
 // config is only used to render def.Search.Headers (#435) -- a public
 // tracker that needs a static header (a Referer/X-Requested-With an
@@ -336,16 +418,25 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 			return nil, err
 		}
 	}
+	return searchAcrossPaths(def, q.Categories, func(path SearchPath) ([]Result, error) {
+		return searchOnePath(ctx, def, path, q, config, client)
+	})
+}
 
-	reqURL, err := BuildSearchURL(def, q, config)
+// searchOnePath is Search's single-path fetch-and-parse step: build path's
+// own URL/request, run it over client, and parse the response according
+// to path's own declared method/response type. Shared by Search's fan-out
+// (searchAcrossPaths calls this once per matching path) so a multi-path
+// search and a single-path one go through the exact same request logic.
+func searchOnePath(ctx context.Context, def *Definition, path SearchPath, q Query, config map[string]string, client *http.Client) ([]Result, error) {
+	reqURL, err := buildSearchURLForPath(def, path, q, config)
 	if err != nil {
 		return nil, err
 	}
-	path := selectSearchPath(def, q.Categories)
 
 	var req *http.Request
 	if searchMethod(path) == "post" {
-		body, err := searchRequestBody(def, q, config)
+		body, err := searchRequestBody(def, path, q, config)
 		if err != nil {
 			return nil, err
 		}
@@ -382,6 +473,75 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 		return ParseJSONResults(def, body, config)
 	}
 	return ParseResults(def, string(body), config)
+}
+
+// searchAcrossPaths selects every search path matching categories and
+// fetches each via fetchOne, merging their results -- Cardigann/Jackett's
+// own mixed-category fan-out (#350): a query whose requested categories
+// belong to more than one of the definition's search.paths entries is run
+// against every one of them instead of just the first that matches,
+// rather than silently dropping the rest the way a single-path-only
+// engine would.
+//
+// A query that resolves to exactly one path (every definition in the
+// catalog today, and any mixed-category one whose requested categories
+// all happen to land on the same path) calls fetchOne once directly and
+// returns its result/error unchanged -- no behavior change for the common
+// case this fan-out didn't exist to handle.
+//
+// A multi-path fan-out tolerates one path's request failing (continues
+// with the rest, Jackett's own behavior) and only reports an error if
+// every path failed, in which case that's the last path's own error,
+// since there'd otherwise be nothing a caller could act on from several
+// unrelated failures at once. Successful paths' results are merged in
+// path order and deduplicated by resultDedupeKey -- two paths covering
+// overlapping categories (realistically: a scoped path alongside a
+// catch-all, though selectSearchPaths never returns both together today)
+// can otherwise list the exact same release twice.
+func searchAcrossPaths(def *Definition, categories []int, fetchOne func(path SearchPath) ([]Result, error)) ([]Result, error) {
+	paths := selectSearchPaths(def, categories)
+	if len(paths) == 1 {
+		return fetchOne(paths[0])
+	}
+	var merged []Result
+	seen := make(map[string]bool)
+	var lastErr error
+	anyOK := false
+	for _, path := range paths {
+		results, err := fetchOne(path)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		anyOK = true
+		for _, r := range results {
+			key := resultDedupeKey(r)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			merged = append(merged, r)
+		}
+	}
+	if !anyOK {
+		return nil, lastErr
+	}
+	return merged, nil
+}
+
+// resultDedupeKey identifies a Result for searchAcrossPaths' merge: its
+// Details (info/details) URL when it has one -- the canonical identity a
+// tracker gives one release -- else its Download URL, else its title and
+// size together (the only fields left that distinguish one release from
+// another with neither of the first two).
+func resultDedupeKey(r Result) string {
+	if r.Details != "" {
+		return r.Details
+	}
+	if r.Download != "" {
+		return r.Download
+	}
+	return r.Title + "\x00" + r.Size
 }
 
 // decodeBody transcodes body to UTF-8 using the definition's own
@@ -454,15 +614,17 @@ func responseType(path SearchPath) string {
 // proxy (nil by default, same as before #349) routes cfsolver's solving
 // browser through a residential/mobile-reputation IP instead, which does.
 func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string, proxy *indexerproxy.Config) ([]Result, error) {
-	reqURL, err := BuildSearchURL(def, q, config)
-	if err != nil {
-		return nil, err
-	}
-	solved, err := cfsolver.Solve(ctx, reqURL, proxy)
-	if err != nil {
-		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
-	}
-	return ParseResults(def, solved.HTML, config)
+	return searchAcrossPaths(def, q.Categories, func(path SearchPath) ([]Result, error) {
+		reqURL, err := buildSearchURLForPath(def, path, q, config)
+		if err != nil {
+			return nil, err
+		}
+		solved, err := cfsolver.Solve(ctx, reqURL, proxy)
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
+		}
+		return ParseResults(def, solved.HTML, config)
+	})
 }
 
 // ParseResults parses already-fetched response HTML into Results using the

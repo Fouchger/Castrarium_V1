@@ -37,8 +37,12 @@ func SearchMovieIndexer(pool *pgxpool.Pool) autosearch.MovieSearchFunc {
 		var releases []indexers.Release
 		var err error
 		if ix.Implementation == models.IndexerImplementationCardigann {
-			// Cardigann definitions are searched by keywords only.
-			releases, err = SearchIndexer(ctx, pool, ix, q.Text(), nil)
+			// Cardigann definitions are searched by keywords, same as
+			// before #350 -- but now with the movie's own imdbid forwarded
+			// too (indexers.SearchParams, cardigann.Query's `.IMDBID`),
+			// for the rare definition whose search.inputs wants to filter
+			// or branch on it; most don't and are unaffected.
+			releases, err = SearchIndexer(ctx, pool, ix, q.Text(), nil, indexers.SearchParams{Mode: "movie", IMDBID: q.ImdbID})
 		} else {
 			releases, err = searchTorznabMovie(ctx, pool, ix, q)
 		}

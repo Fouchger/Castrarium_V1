@@ -42,13 +42,17 @@ func cardigannSettingsOf(ix db.Indexer) cardigannSettings {
 // SearchIndexer dispatches a search to the right backend for ix's
 // Implementation, normalizing either one's results to indexers.Release so
 // handleSearchIndexers doesn't need to care which engine produced them.
+// params (#350) carries the caller's per-mode query parameters (season/ep/
+// imdbid/tvdbid, and the t= mode itself) -- zero value for a caller with
+// none, e.g. a plain keyword search; see indexers.SearchParams' own doc
+// comment for what forwards where.
 // Exported so internal/autosearch's periodic scan can use the same
 // dispatch its manual-search counterpart does, via a function value passed
 // in from cmd/server (same pattern as GrabFunc, and for the same reason:
 // autosearch can't import this package without a cycle) — before #289,
 // autosearch called indexers.Search directly and so never searched a
 // Cardigann-backed indexer at all.
-func SearchIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, query string, categories []int) (releases []indexers.Release, err error) {
+func SearchIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, query string, categories []int, params indexers.SearchParams) (releases []indexers.Release, err error) {
 	// Every caller logs or returns this error, and it can quote the indexer key.
 	defer func() { err = redact.Error(err) }()
 	proxy, err := resolveIndexerProxy(ctx, pool, ix)
@@ -62,40 +66,41 @@ func SearchIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, query
 		if err != nil {
 			return nil, err
 		}
+		q := cardigann.Query{Keywords: query, Categories: categories, SearchParams: params}
 		var results []cardigann.Result
 		switch {
 		case def.Login != nil && settings.UseCfsolver:
 			// A login-gated indexer that's also Cloudflare-protected
 			// (#438): the challenge-solve and the login session need to
 			// share one client, not run one after the other separately.
-			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, proxy)
+			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, q, settings.Config, proxy)
 		case def.Login != nil:
 			client, cerr := proxiedClient(proxy)
 			if cerr != nil {
 				return nil, cerr
 			}
-			results, err = cardigann.SearchWithLogin(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, client)
+			results, err = cardigann.SearchWithLogin(ctx, def, q, settings.Config, client)
 		case settings.UseCfsolver:
-			results, err = cardigann.SearchViaCfsolver(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, proxy)
+			results, err = cardigann.SearchViaCfsolver(ctx, def, q, settings.Config, proxy)
 		default:
 			client, cerr := proxiedClient(proxy)
 			if cerr != nil {
 				return nil, cerr
 			}
-			results, err = cardigann.Search(ctx, def, cardigann.Query{Keywords: query, Categories: categories}, settings.Config, client)
+			results, err = cardigann.Search(ctx, def, q, settings.Config, client)
 		}
 		if err != nil {
 			return nil, err
 		}
 		return releasesFromCardigann(def, results), nil
 	default:
-		return indexers.Search(ctx, indexers.Target{
+		return indexers.SearchWithParams(ctx, indexers.Target{
 			BaseURL:    ix.BaseURL,
 			APIPath:    ix.APIPath,
 			APIKey:     ix.APIKey,
 			Categories: ix.Categories,
 			Proxy:      proxy,
-		}, query, categories)
+		}, query, categories, params)
 	}
 }
 
@@ -110,7 +115,7 @@ const cardigannTestKeyword = "test"
 func testIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer) (err error) {
 	defer func() { err = redact.Error(err) }()
 	if ix.Implementation == models.IndexerImplementationCardigann {
-		_, err := SearchIndexer(ctx, pool, ix, cardigannTestKeyword, nil)
+		_, err := SearchIndexer(ctx, pool, ix, cardigannTestKeyword, nil, indexers.SearchParams{})
 		return err
 	}
 	proxy, err := resolveIndexerProxy(ctx, pool, ix)
@@ -623,7 +628,7 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 		if !ix.Enabled || (len(wanted) > 0 && !wanted[ix.ID]) {
 			continue
 		}
-		releases, err := s.queryIndexer(r.Context(), ix, query, categories, db.IndexerHistoryEntry{Source: models.IndexerSourceSearch})
+		releases, err := s.queryIndexer(r.Context(), ix, query, categories, indexers.SearchParams{}, db.IndexerHistoryEntry{Source: models.IndexerSourceSearch})
 		// Always set Releases to a non-nil slice so the JSON field is never
 		// "null": the frontend's per-indexer result panels index into it
 		// directly without a null guard (#292).
@@ -640,10 +645,12 @@ func (s *Server) handleSearchIndexers(w http.ResponseWriter, r *http.Request) {
 }
 
 // queryIndexer searches one indexer and records the query to history; entry
-// carries who asked (source, host, user agent).
-func (s *Server) queryIndexer(ctx context.Context, ix db.Indexer, query string, categories []int, entry db.IndexerHistoryEntry) ([]indexers.Release, error) {
+// carries who asked (source, host, user agent). params (#350) is the
+// caller's own per-mode query parameters, forwarded to SearchIndexer
+// unchanged.
+func (s *Server) queryIndexer(ctx context.Context, ix db.Indexer, query string, categories []int, params indexers.SearchParams, entry db.IndexerHistoryEntry) ([]indexers.Release, error) {
 	start := time.Now()
-	releases, err := SearchIndexer(ctx, s.DB, ix, query, categories)
+	releases, err := SearchIndexer(ctx, s.DB, ix, query, categories, params)
 	entry.IndexerID = ix.ID
 	entry.EventType = models.IndexerHistoryEventQuery
 	entry.Query = query
