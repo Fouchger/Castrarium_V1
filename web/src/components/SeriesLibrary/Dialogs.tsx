@@ -534,10 +534,16 @@ interface Rename {
   newPath: string;
 }
 
-export const OrganizeDialog = ({ series, onClose, onDone }: Common) => {
+export const OrganizeDialog = ({
+  series,
+  season,
+  onClose,
+  onDone,
+}: Common & { season?: number }) => {
+  const only = season === undefined ? '' : `season=${season}`;
   const intl = useIntl();
   const { data } = useSWR<Rename[]>(
-    `/api/v1/series/rename?ids=${series.map((s) => s.id).join(',')}`,
+    `/api/v1/series/rename?ids=${series.map((s) => s.id).join(',')}&${only}`,
     { revalidateOnFocus: false }
   );
   const { busy, run } = useAction(onDone);
@@ -552,7 +558,7 @@ export const OrganizeDialog = ({ series, onClose, onDone }: Common) => {
       onOk={() =>
         run(async () => {
           for (const id of new Set(data?.map((r) => r.seriesId))) {
-            await axios.post(`/api/v1/series/${id}/rename`);
+            await axios.post(`/api/v1/series/${id}/rename?${only}`);
           }
         })
       }

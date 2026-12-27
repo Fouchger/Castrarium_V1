@@ -8,7 +8,7 @@ export const posterUrl = (path?: string) =>
     ? `https://image.tmdb.org/t/p/w300_and_h450_face${path}`
     : `/images/castrarium_poster_not_found_logo_top.png`;
 
-export const seriesPath = (s: Series) => `/tv/${s.tmdbId}`;
+export const seriesPath = (s: Series) => `/series/${s.id}`;
 
 export const formatBytes = (bytes: number) => {
   if (!bytes) return '0 B';
