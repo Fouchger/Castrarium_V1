@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own Zappateers definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# zappateers.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Form login with `login.selectorinputs` pulling a CSRF
+# token's value off a hidden `_token` input on the login page itself
+# (same mechanism as xtremebytes.yml/xwtclassics.yml, #352 batch 29).
+# Upstream has no login test selector of its own (commented out), so
+# none is configured here either. Upstream's own `date` field runs a
+# long chain of per-language relative-time-string translations feeding
+# a `timeago` filter this engine doesn't have, so it's dropped (not
+# essential to a search result). The `case:`-based volume-factor
+# mappings have no engine equivalent, hardcoded to upstream's own "*"
+# default. Not verified against a live account: no test account is
+# available.
+id: zappateers
+name: Zappateers
+description: "Zappateers is a Private Torrent Tracker for Frank Zappa MUSIC"
+language: en-US
+type: private
+
+links:
+  - https://zappateers.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: 'form[action$="/login"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    remember: "on"
+  selectorinputs:
+    _token:
+      selector: 'input[name="_token"]'
+      attribute: value
+  error:
+    - selector: "div#ERROR_COPY"
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Audio, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents/filter
+  inputs:
+    search: "{{ .Keywords }}"
+    qty: "50"
+    page: "0"
+    view: list
+  rows:
+    selector: "table > tbody > tr"
+  fields:
+    category:
+      selector: 'a[href*="/categories/"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "/categories/(\\d+)"
+    title:
+      selector: a.view-torrent
+    download:
+      selector: 'a[href*="/download/"]'
+      attribute: href
+    details:
+      selector: a.view-torrent
+      attribute: href
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
