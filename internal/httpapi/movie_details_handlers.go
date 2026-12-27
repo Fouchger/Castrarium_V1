@@ -152,17 +152,42 @@ func (s *Server) handleListMovieFiles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, files)
 }
 
+// movieHistoryItem is one row of the movie's History, Radarr's
+// HistoryResource.
+type movieHistoryItem struct {
+	models.DownloadHistoryEntry
+	Languages           []models.Language `json:"languages"`
+	IndexerFlags        []string          `json:"indexerFlags"`
+	QualityCutoffNotMet bool              `json:"qualityCutoffNotMet"`
+}
+
 // handleMovieHistory implements GET /api/v1/movies/{id}/history.
 func (s *Server) handleMovieHistory(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid id.")
+	movie, ok := s.movieForFiles(w, r)
+	if !ok {
 		return
 	}
-	history, err := db.ListMovieHistory(r.Context(), s.DB, id)
+	history, err := db.ListMovieHistory(r.Context(), s.DB, movie.ID)
+	var original string
+	if err == nil {
+		original, err = db.MovieOriginalLanguage(r.Context(), s.DB, movie.ID)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve history.")
 		return
 	}
-	writeJSON(w, http.StatusOK, history)
+	out := make([]movieHistoryItem, len(history))
+	for i, h := range history {
+		languages := h.Data.LanguageIDs
+		if len(languages) == 0 {
+			languages = models.FileLanguages(models.ReleaseTags(h.SourceTitle, movie.Title), original)
+		}
+		out[i] = movieHistoryItem{
+			DownloadHistoryEntry: h,
+			Languages:            models.LanguagesByID(languages),
+			IndexerFlags:         flagNames(h.Data.IndexerFlags),
+			QualityCutoffNotMet:  models.IsCutoffUnmet(h.Quality, movie.QualityCutoff),
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }

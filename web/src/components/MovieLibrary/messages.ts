@@ -17,7 +17,7 @@ const messages = defineMessages('components.MovieLibrary', {
   searchfiltered: 'Search Filtered',
   searchselected: 'Search Selected',
   searchconfirm: 'Are you sure you want to run a search for {count} movie(s)?',
-  searchstarted: 'Search started for monitored movies.',
+  searchstarted: 'Search started.',
   rsssync: 'RSS Sync',
   selectmovies: 'Select Movies',
   stopselecting: 'Stop Selecting',

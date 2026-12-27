@@ -69,6 +69,12 @@ type Release struct {
 	Grabs       *int      `json:"grabs,omitempty"`
 	Files       *int      `json:"files,omitempty"`
 	Categories  []int     `json:"categories,omitempty"`
+	// ImdbID ("tt…"), TmdbID and InfoHash are "" or 0 when not reported.
+	ImdbID   string `json:"imdbId,omitempty"`
+	TmdbID   int    `json:"tmdbId,omitempty"`
+	InfoHash string `json:"infoHash,omitempty"`
+	// IndexerFlags are the bits of models.IndexerFlags.
+	IndexerFlags int `json:"indexerFlags,omitempty"`
 }
 
 func (t Target) endpoint() (*url.URL, error) {
@@ -117,14 +123,22 @@ func TestCaps(ctx context.Context, t Target) error {
 // Search issues a `t=search` query against the indexer and returns its
 // parsed results, mirroring Prowlarr's manual Search page.
 func Search(ctx context.Context, t Target, query string, categories []int) ([]Release, error) {
+	params := map[string]string{}
+	if query != "" {
+		params["q"] = query
+	}
+	return search(ctx, t, "search", params, categories)
+}
+
+func search(ctx context.Context, t Target, mode string, params map[string]string, categories []int) ([]Release, error) {
 	u, err := t.endpoint()
 	if err != nil {
 		return nil, err
 	}
 	q := u.Query()
-	q.Set("t", "search")
-	if query != "" {
-		q.Set("q", query)
+	q.Set("t", mode)
+	for name, value := range params {
+		q.Set(name, value)
 	}
 	if t.APIKey != "" {
 		q.Set("apikey", t.APIKey)
@@ -197,6 +211,39 @@ func releaseFromItem(item rssItem) Release {
 		case "category":
 			if err == nil {
 				r.Categories = append(r.Categories, num)
+			}
+		case "imdb", "imdbid":
+			if id, err := strconv.Atoi(strings.TrimPrefix(a.Value, "tt")); err == nil && id > 0 {
+				r.ImdbID = fmt.Sprintf("tt%07d", id)
+			}
+		case "tmdbid":
+			if err == nil {
+				r.TmdbID = num
+			}
+		case "infohash":
+			r.InfoHash = strings.ToLower(a.Value)
+		case "downloadvolumefactor":
+			// Radarr's flags: G_Freeleech, G_Halfleech and the two between.
+			switch a.Value {
+			case "0":
+				r.IndexerFlags |= 1
+			case "0.25":
+				r.IndexerFlags |= 256
+			case "0.5":
+				r.IndexerFlags |= 2
+			case "0.75":
+				r.IndexerFlags |= 512
+			}
+		case "uploadvolumefactor":
+			if a.Value == "2" {
+				r.IndexerFlags |= 4
+			}
+		case "tag":
+			switch strings.ToLower(a.Value) {
+			case "internal":
+				r.IndexerFlags |= 32
+			case "scene":
+				r.IndexerFlags |= 128
 			}
 		case "magneturl":
 			if strings.HasPrefix(a.Value, "magnet:") {

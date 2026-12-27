@@ -198,7 +198,7 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	err = GrabMovieRelease(r.Context(), s.DB, id, body.DownloadURL, body.Title, body.IndexerName)
+	err = GrabMovieRelease(r.Context(), s.DB, id, pastedGrab(body))
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
@@ -237,7 +237,8 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 // internal/httpapi/download_monitor.go) needs that hash to know when this
 // specific release finishes. A grab still counts as successful even if that
 // lookup comes up empty; the title just won't auto-import later.
-func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, downloadURL, title, indexerName string) error {
+func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, grab models.ReleaseGrab) error {
+	downloadURL, title, indexerName := grab.DownloadURL, grab.Title, grab.IndexerName
 	if _, err := db.GetMovieLibraryEntry(ctx, pool, movieID); err != nil {
 		return fmt.Errorf("%w: %v", ErrMovieNotFound, err)
 	}
@@ -262,12 +263,31 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, down
 		return fmt.Errorf("%w: unable to send this release to qbittorrent: %v", ErrQbittorrentUnreachable, err)
 	}
 
-	hash := findTorrentHashByName(ctx, client, title, radarrDownloadCategory)
-	quality := models.ParseQuality(title)
-	if err := db.AddDownloadHistory(ctx, pool, movieID, models.DownloadEventGrabbed, title, quality, hash, indexerName); err != nil {
+	hash := grab.InfoHash
+	if hash == "" {
+		hash = findTorrentHashByName(ctx, client, title, radarrDownloadCategory)
+	}
+	quality := grab.Quality
+	if quality == "" {
+		quality = models.ParseQuality(title)
+	}
+	data := grab.Data
+	data.DownloadClient = "qBittorrent"
+	if err := db.AddMovieHistory(ctx, pool, movieID, models.DownloadEventGrabbed, title, quality, hash, indexerName, data); err != nil {
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
 	return nil
+}
+
+// pastedGrab is the grab of a release the user picked from a plain search,
+// which says nothing about it but its name.
+func pastedGrab(body grabBody) models.ReleaseGrab {
+	data := models.HistoryData{
+		ReleaseSource: models.ReleaseSourceInteractiveSearch,
+		ReleaseGroup:  models.ParseReleaseGroup(body.Title),
+	}
+	data.Proper, data.Real = models.ParseRevision(body.Title)
+	return models.ReleaseGrab{DownloadURL: body.DownloadURL, Title: body.Title, IndexerName: body.IndexerName, Data: data}
 }
 
 // GrabEpisodeRelease is GrabMovieRelease's episode-level counterpart (see

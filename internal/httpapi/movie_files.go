@@ -175,9 +175,20 @@ func applyMovieFiles(ctx context.Context, pool *pgxpool.Pool, movie models.Movie
 	return db.SetMovieFileSummary(ctx, pool, movie.ID, files[0].Quality, files[0].Size)
 }
 
+// applyGrab sets what the grab knew, or the user overrode, about a release.
+func applyGrab(f *models.MovieFile, grab models.HistoryData) {
+	if grab.ReleaseSource == "" {
+		return // grabbed before this was recorded
+	}
+	if len(grab.LanguageIDs) > 0 {
+		f.LanguageIDs = grab.LanguageIDs
+	}
+	f.Proper, f.Real, f.IndexerFlags = grab.Proper, grab.Real, grab.IndexerFlags
+}
+
 // recordImportedFile replaces a movie's records with the file a download was
 // just imported to, named from the release rather than the renamed file.
-func recordImportedFile(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry, path, quality, release string) error {
+func recordImportedFile(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry, path, quality, release string, grab models.HistoryData) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
@@ -188,6 +199,7 @@ func recordImportedFile(ctx context.Context, pool *pgxpool.Pool, movie models.Mo
 	}
 	f := parsedMovieFile(movie, language, release)
 	f.RelativePath, f.Size, f.Quality = filepath.Base(path), info.Size(), quality
+	applyGrab(&f, grab)
 	f.MediaInfo = readMedia(ctx, path)
 	if err := db.DeleteMovieFileRecords(ctx, pool, movie.ID); err != nil {
 		return err
@@ -405,6 +417,7 @@ func (s *Server) handleDeleteMovieFiles(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusInternalServerError, "Unable to delete movie file")
 			return
 		}
+		recordFileDeleted(ctx, s.DB, movie.ID, f.RelativePath, f.Quality, f.Size)
 		if err := db.DeleteMovieFileRecord(ctx, s.DB, f.ID); err != nil {
 			writeError(w, http.StatusInternalServerError, "Deleted, but unable to update the movie.")
 			return
@@ -546,4 +559,12 @@ func (s *Server) handleMovieFileOptions(w http.ResponseWriter, _ *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"qualities": models.QualityLadder, "languages": models.Languages(), "indexerFlags": models.IndexerFlags,
 	})
+}
+
+// recordFileDeleted adds a deleted file to History, as Radarr does.
+func recordFileDeleted(ctx context.Context, pool *pgxpool.Pool, movieID int, path, quality string, size int64) {
+	if err := db.AddMovieHistory(ctx, pool, movieID, models.DownloadEventDeleted, path, quality, "", "",
+		models.HistoryData{Reason: "Manual", Size: size}); err != nil {
+		applog.Warnf("Movies", "recording the deletion of %s: %v", path, err)
+	}
 }

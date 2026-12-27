@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 
+	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
@@ -87,4 +88,10 @@ func selectBestEpisodeRelease(episode models.Episode, candidates []candidate) (c
 		return bestSingle, true
 	}
 	return bestPack, foundPack
+}
+
+// candidate is a release and the indexer it came from, for an episode search.
+type candidate struct {
+	release     indexers.Release
+	indexerName string
 }

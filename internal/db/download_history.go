@@ -18,6 +18,21 @@ func AddDownloadHistory(ctx context.Context, pool *pgxpool.Pool, movieID int, ev
 	return err
 }
 
+// AddMovieHistory is AddDownloadHistory with the event's details.
+func AddMovieHistory(ctx context.Context, pool *pgxpool.Pool, movieID int, eventType, sourceTitle, quality, torrentHash, indexerName string, data models.HistoryData) error {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO download_history (movie_id, event_type, source_title, quality, torrent_hash, indexer_name, data)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, nullableInt(movieID), eventType, sourceTitle, quality, nullableString(torrentHash), nullableString(indexerName), data)
+	return err
+}
+
+// GetHistoryEntry returns one history event.
+func GetHistoryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (models.DownloadHistoryEntry, error) {
+	return scanDownloadHistoryEntry(pool.QueryRow(ctx, `
+		SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+` WHERE dh.id = $1`, id))
+}
+
 // AddEpisodeDownloadHistory records a grab/import/failure event for an
 // episode -- the Sonarr-equivalent counterpart to AddDownloadHistory (see
 // issue #252), sharing the same table via episode_id rather than movie_id
@@ -32,7 +47,7 @@ func AddEpisodeDownloadHistory(ctx context.Context, pool *pgxpool.Pool, episodeI
 
 const downloadHistoryColumns = `
 	dh.id, dh.movie_id, ml.title, dh.episode_id, sl.title, se.season_number, e.episode_number,
-	dh.event_type, dh.source_title, dh.quality, dh.torrent_hash, dh.indexer_name, dh.created_at
+	dh.event_type, dh.source_title, dh.quality, dh.torrent_hash, dh.indexer_name, dh.created_at, dh.data
 `
 
 const downloadHistoryFrom = `
@@ -56,7 +71,7 @@ func scanDownloadHistoryEntry(row downloadHistoryRow) (models.DownloadHistoryEnt
 	var movieTitle, seriesTitle, torrentHash, indexerName *string
 	if err := row.Scan(
 		&e.ID, &movieID, &movieTitle, &episodeID, &seriesTitle, &seasonNumber, &episodeNumber,
-		&e.EventType, &e.SourceTitle, &e.Quality, &torrentHash, &indexerName, &e.CreatedAt,
+		&e.EventType, &e.SourceTitle, &e.Quality, &torrentHash, &indexerName, &e.CreatedAt, &e.Data,
 	); err != nil {
 		return models.DownloadHistoryEntry{}, err
 	}
@@ -116,9 +131,12 @@ func FindGrabbedHistoryByHash(ctx context.Context, pool *pgxpool.Pool, torrentHa
 	row := pool.QueryRow(ctx, `
 		SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+`
 		WHERE dh.torrent_hash = $1 AND dh.event_type = $2
+		  -- A grab since marked as failed is not imported.
+		  AND NOT EXISTS (SELECT 1 FROM download_history f
+		                  WHERE f.torrent_hash = dh.torrent_hash AND f.event_type = $3 AND f.id > dh.id)
 		ORDER BY dh.created_at DESC
 		LIMIT 1
-	`, torrentHash, models.DownloadEventGrabbed)
+	`, torrentHash, models.DownloadEventGrabbed, models.DownloadEventFailed)
 	return scanDownloadHistoryEntry(row)
 }
 
@@ -131,7 +149,7 @@ func FindGrabbedHistoryByHash(ctx context.Context, pool *pgxpool.Pool, torrentHa
 func FindLatestGrab(ctx context.Context, pool *pgxpool.Pool, movieID int) (models.DownloadHistoryEntry, error) {
 	row := pool.QueryRow(ctx, `
 		SELECT `+downloadHistoryColumns+` `+downloadHistoryFrom+`
-		WHERE dh.movie_id = $1
+		WHERE dh.movie_id = $1 AND dh.event_type IN ('grabbed', 'imported', 'failed')
 		ORDER BY dh.created_at DESC
 		LIMIT 1
 	`, movieID)

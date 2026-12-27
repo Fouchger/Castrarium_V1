@@ -145,7 +145,7 @@ func movieMetadata(d tmdb.MovieDetails) models.MovieMetadata {
 		PosterPath: d.PosterPath, OriginalTitle: d.OriginalTitle, Overview: d.Overview,
 		Certification: d.Certification, OriginalLanguage: d.OriginalLanguage, Runtime: d.Runtime,
 		Popularity: d.Popularity, TmdbRating: d.VoteAverage, TmdbVotes: d.VoteCount,
-		// The cinema date availability searches use (autosearch.searchAndGrab).
+		// The cinema date availability searches use (autosearch.wantedUnasked).
 		InCinemas: dateOnly(d.TheatricalDate), DigitalRelease: dateOnly(d.DigitalDate),
 		PhysicalRelease: dateOnly(d.PhysicalDate), ImdbID: d.ImdbID, YoutubeTrailerID: d.TrailerKey,
 	}
@@ -378,15 +378,8 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]int{"id": id})
 		return
 	case "MoviesSearch":
-		if s.Queue == nil {
-			writeError(w, http.StatusServiceUnavailable, "Search is not ready yet.")
-			return
-		}
-		for _, movie := range library {
-			if err := autosearch.EnqueueMovieManual(s.Queue, movie.ID); err != nil {
-				applog.Warnf("Movies", "queueing search for %q: %v", movie.Title, err)
-			}
-		}
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": s.searchMovies(library, true)})
+		return
 	case "DeleteMovieFiles":
 		runMovieCommand(body.Name, body.MovieIDs, func(ctx context.Context, _ func(string)) (string, error) {
 			var failed error
@@ -448,8 +441,13 @@ func (s *Server) deleteMovieFiles(ctx context.Context, movie models.MovieLibrary
 		return err
 	}
 	for file := findMovieFile(dir); file != ""; file = findMovieFile(dir) {
+		info, statErr := os.Stat(file)
 		if err := os.Remove(file); err != nil {
 			return err
+		}
+		if statErr == nil {
+			name := filepath.Base(file)
+			recordFileDeleted(ctx, s.DB, movie.ID, name, models.ParseQuality(name), info.Size())
 		}
 	}
 	if movie.HasFile && isDir(dir) {

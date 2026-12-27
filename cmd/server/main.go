@@ -23,6 +23,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/httpapi"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/jobs"
+	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
@@ -166,8 +167,11 @@ func main() {
 	queue := jobqueue.New(cfg.RedisAddr)
 	defer queue.Close()
 	queue.RegisterSmokeTestHandler()
-	autosearch.RegisterHandler(queue, pool, httpapi.SearchIndexer, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
-		return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName))
+	autosearch.RegisterHandler(queue, autosearch.MovieSearcher{
+		Pool: pool, Search: httpapi.SearchMovieIndexer(pool), Queued: httpapi.QueuedMovieGrab(pool),
+		Grab: func(ctx context.Context, movieID int, grab models.ReleaseGrab) error {
+			return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, grab))
+		},
 	})
 	autosearch.RegisterEpisodeHandler(queue, pool, httpapi.SearchIndexer, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
 		return stopRetryingIfPermanent(httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName))

@@ -3,6 +3,7 @@ package autosearch
 import (
 	"testing"
 
+	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
@@ -59,4 +60,8 @@ func TestSelectBestEpisodeRelease_FallsBackToPackWhenNoSingleEpisode(t *testing.
 	if best.release.Title != "Severance.S01.COMPLETE.1080p.WEB-DL-GROUP" {
 		t.Errorf("got %q, want the season pack (the only candidate)", best.release.Title)
 	}
+}
+
+func rel(title string, size int64) candidate {
+	return candidate{release: indexers.Release{Title: title, Size: size}, indexerName: "TestIndexer"}
 }

@@ -51,13 +51,10 @@ import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
-import {
-  HistoryDialog,
-  InteractiveSearchDialog,
-  row,
-  table,
-} from './Dialogs';
+import { row, table } from './Dialogs';
 import { ExtraFileTable, MovieFileTable } from './Files';
+import { HistoryDialog } from './History';
+import { InteractiveSearchDialog } from './InteractiveSearch';
 import { ManageFilesDialog } from './ManageFiles';
 import messages from './messages';
 import type {
@@ -155,7 +152,7 @@ const LibraryMovie = () => {
         data?.some((c) => c.status === 'started') ? 1000 : 0,
     }
   );
-  // The refreshes started here whose result is still to be shown.
+  // The commands started here whose result is still to be shown.
   const [awaited, setAwaited] = useState<number[]>([]);
   const {
     data: movie,
@@ -184,8 +181,14 @@ const LibraryMovie = () => {
     (c) => c.name === 'RefreshMovie' && c.movieIds?.includes(id)
   );
   const refreshing = refreshes.find((c) => c.status === 'started');
+  const searching = (commands ?? []).find(
+    (c) =>
+      c.name === 'MoviesSearch' &&
+      c.status === 'started' &&
+      c.movieIds?.includes(id)
+  );
   // A finished command may have changed the movie and its files.
-  const busy = `${running?.length ?? 0} ${refreshing?.id ?? ''}`;
+  const busy = `${running?.length ?? 0} ${refreshing?.id ?? ''} ${searching?.id ?? ''}`;
   useEffect(() => {
     mutate();
     mutateFiles();
@@ -238,17 +241,12 @@ const LibraryMovie = () => {
       reload();
     }
   };
-  const command = (name: string, done?: string) =>
-    act(
-      () =>
-        axios.post('/api/v1/movies/commands', { name, movieIds: [movie.id] }),
-      done
-    );
-  const refresh = () =>
+  // Start a command whose progress and result are shown here.
+  const command = (name: string) =>
     act(async () => {
       const { data } = await axios.post<{ id: number }>(
         '/api/v1/movies/commands',
-        { name: 'RefreshMovie', movieIds: [movie.id] }
+        { name, movieIds: [movie.id] }
       );
       setAwaited((current) => [...current, data.id]);
       await mutateCommands();
@@ -309,12 +307,14 @@ const LibraryMovie = () => {
             icon={ArrowPathIcon}
             spinning={!!refreshing}
             disabled={!!refreshing}
-            onClick={refresh}
+            onClick={() => command('RefreshMovie')}
           />
           <ToolbarButton
             label={t('searchmovie')}
             icon={MagnifyingGlassIcon}
-            onClick={() => command('MoviesSearch', t('searchstarted'))}
+            spinning={!!searching}
+            disabled={!!searching}
+            onClick={() => command('MoviesSearch')}
           />
           <ToolbarButton
             label={t('interactivesearch')}
@@ -352,10 +352,13 @@ const LibraryMovie = () => {
         </div>
       )}
 
-      {refreshing?.message && (
-        <p role="status" className="mb-2 text-sm text-gray-500">
-          {refreshing.message}
-        </p>
+      {[refreshing, searching].map(
+        (c) =>
+          c?.message && (
+            <p key={c.name} role="status" className="mb-2 text-sm text-gray-500">
+              {c.message}
+            </p>
+          )
       )}
 
       <div
@@ -649,7 +652,14 @@ const LibraryMovie = () => {
         />
       )}
       {open?.name === 'history' && (
-        <HistoryDialog movie={movie} onClose={close} />
+        <HistoryDialog
+          movie={movie}
+          onClose={close}
+          onChanged={() => {
+            reload();
+            mutateCommands();
+          }}
+        />
       )}
       {open?.name === 'interactive' && (
         <InteractiveSearchDialog

@@ -77,8 +77,10 @@ func ListMovieIndex(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieInde
 // its movie.
 func ListGrabbedMovieHashes(ctx context.Context, pool *pgxpool.Pool) (map[string]int, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT lower(torrent_hash), movie_id FROM download_history
-		WHERE event_type = 'grabbed' AND movie_id IS NOT NULL AND torrent_hash IS NOT NULL`)
+		SELECT lower(torrent_hash), movie_id FROM download_history g
+		WHERE event_type = 'grabbed' AND movie_id IS NOT NULL AND torrent_hash IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM download_history f
+		                  WHERE f.torrent_hash = g.torrent_hash AND f.event_type = 'failed' AND f.id > g.id)`)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +167,6 @@ func ApplyMovieTags(ctx context.Context, pool *pgxpool.Pool, movieID int, tags [
 		ON CONFLICT DO NOTHING`, movieID, tags)
 	return err
 }
-
 
 // AddImportExclusion keeps monitored collections from adding a movie again.
 func AddImportExclusion(ctx context.Context, pool *pgxpool.Pool, tmdbID int, title string) error {

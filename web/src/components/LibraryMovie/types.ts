@@ -24,11 +24,55 @@ export interface MovieFile {
 
 export interface HistoryEntry {
   id: number;
-  eventType: 'grabbed' | 'imported' | 'failed';
+  eventType: 'grabbed' | 'imported' | 'failed' | 'deleted' | 'renamed';
   sourceTitle: string;
   quality: string;
   indexerName?: string;
+  torrentHash?: string;
   createdAt: string;
+  languages: Language[];
+  indexerFlags: string[];
+  qualityCutoffNotMet: boolean;
+  data?: {
+    infoUrl?: string;
+    size?: number;
+    publishedDate?: string;
+    releaseSource?: string;
+    releaseGroup?: string;
+    downloadClient?: string;
+    droppedPath?: string;
+    importedPath?: string;
+    reason?: string;
+    message?: string;
+    sourcePath?: string;
+    sourceRelativePath?: string;
+    path?: string;
+    relativePath?: string;
+  };
+}
+
+export interface Release {
+  guid: string;
+  indexerId: number;
+  indexer: string;
+  protocol: string;
+  title: string;
+  infoUrl?: string;
+  publishDate?: string;
+  ageMinutes?: number;
+  size: number;
+  seeders?: number;
+  leechers?: number;
+  quality: string;
+  proper: boolean;
+  real: boolean;
+  qualityWeight: number;
+  languages: Language[];
+  indexerFlags: string[];
+  rejections: string[];
+  downloadAllowed: boolean;
+  releaseWeight: number;
+  history?: { grabbed: string; failed?: string };
 }
 
 export interface Language {

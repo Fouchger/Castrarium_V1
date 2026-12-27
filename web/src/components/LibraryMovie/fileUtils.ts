@@ -1,3 +1,6 @@
+import type { IntlShape } from 'react-intl';
+import messages from './messages';
+
 // Ported from Radarr's formatBitrate and MediaInfo formatting.
 // See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 
@@ -20,3 +23,18 @@ export const mediaInfoTitle = (key: string) =>
 /** Compares file names with their numbers in order. */
 export const naturalCompare = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+/** Radarr's formatAge, of an age in minutes. */
+export const formatAge = (intl: IntlShape, minutes?: number) => {
+  if (minutes === undefined) return '-';
+  if (minutes < 120) {
+    return intl.formatMessage(messages.ageminutes, { count: minutes });
+  }
+  return minutes < 48 * 60
+    ? intl.formatMessage(messages.agehours, {
+        count: Math.floor(minutes / 60),
+      })
+    : intl.formatMessage(messages.agedays, {
+        count: Math.floor(minutes / 1440),
+      });
+};

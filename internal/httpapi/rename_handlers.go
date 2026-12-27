@@ -95,6 +95,15 @@ func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
 	if history, err := db.FindLatestGrab(r.Context(), s.DB, id); err == nil {
 		relocateTorrentIfGrabbed(r.Context(), history.TorrentHash, existingPath, newPath)
 	}
+	if newPath != existingPath {
+		data := models.HistoryData{SourcePath: existingPath, Path: newPath}
+		data.SourceRelativePath, _ = filepath.Rel(movieDir(movie), existingPath)
+		data.RelativePath, _ = filepath.Rel(movieDir(movie), newPath)
+		if err := db.AddMovieHistory(r.Context(), s.DB, id, models.DownloadEventRenamed, data.RelativePath,
+			movie.FileQuality, "", "", data); err != nil {
+			applog.Warnf("Movies", "handleRenameMovie: recording history of movie %d: %v", id, err)
+		}
+	}
 
 	writeJSON(w, http.StatusOK, struct {
 		Path string `json:"path"`

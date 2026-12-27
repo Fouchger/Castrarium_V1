@@ -16,6 +16,8 @@ const messages = defineMessages('components.MovieActivity.History', {
   grabbed: 'Grabbed',
   imported: 'Imported',
   failed: 'Failed',
+  deleted: 'Deleted',
+  renamed: 'Renamed',
 });
 
 interface HistoryEntry {
@@ -23,15 +25,20 @@ interface HistoryEntry {
   movieTitle?: string;
   seriesTitle?: string;
   sourceTitle: string;
-  eventType: 'grabbed' | 'imported' | 'failed';
+  eventType: 'grabbed' | 'imported' | 'failed' | 'deleted' | 'renamed';
   quality: string;
   createdAt: string;
 }
 
-const eventBadge: Record<HistoryEntry['eventType'], 'primary' | 'success' | 'danger'> = {
+const eventBadge: Record<
+  HistoryEntry['eventType'],
+  'primary' | 'success' | 'danger' | 'warning'
+> = {
   grabbed: 'primary',
   imported: 'success',
   failed: 'danger',
+  deleted: 'warning',
+  renamed: 'primary',
 };
 
 const History = () => {
