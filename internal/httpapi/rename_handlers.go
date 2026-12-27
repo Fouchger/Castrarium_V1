@@ -55,61 +55,6 @@ func relocateTorrentIfGrabbed(ctx context.Context, hash, oldPath, renamedPath st
 	pointTorrentAtImportedFile(ctx, client, hash, oldPath, renamedPath)
 }
 
-// handleRenameMovie implements POST /api/v1/movies/{id}/rename (#392): the
-// manual "Rename Files" action, recomputing a movie's canonical filename
-// from its current title/year and renaming it in place.
-func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid id.")
-		return
-	}
-	movie, err := db.GetMovieLibraryEntry(r.Context(), s.DB, id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "Movie not found.")
-		return
-	}
-	if !movie.HasFile {
-		writeError(w, http.StatusBadRequest, "This movie has no file to rename.")
-		return
-	}
-
-	existingPath := mainMovieFile(r.Context(), s.DB, movie, movieDir(movie))
-	if existingPath == "" {
-		writeError(w, http.StatusNotFound, "Could not find this movie's file on disk.")
-		return
-	}
-
-	newPath, err := mediaimport.RenameMovie(existingPath, movieDir(movie), movie.Title, movie.Year, movie.Version)
-	if err != nil {
-		applog.Warnf("Movies", "handleRenameMovie: renaming movie %d: %v", id, err)
-		writeError(w, http.StatusInternalServerError, "Unable to rename the file.")
-		return
-	}
-
-	// The renamed file keeps its record.
-	if _, err := syncMovieFiles(r.Context(), s.DB, movie, movieDir(movie)); err != nil {
-		applog.Warnf("Movies", "handleRenameMovie: recording the new name of movie %d: %v", id, err)
-	}
-
-	if history, err := db.FindLatestGrab(r.Context(), s.DB, id); err == nil {
-		relocateTorrentIfGrabbed(r.Context(), history.TorrentHash, existingPath, newPath)
-	}
-	if newPath != existingPath {
-		data := models.HistoryData{SourcePath: existingPath, Path: newPath}
-		data.SourceRelativePath, _ = filepath.Rel(movieDir(movie), existingPath)
-		data.RelativePath, _ = filepath.Rel(movieDir(movie), newPath)
-		if err := db.AddMovieHistory(r.Context(), s.DB, id, models.DownloadEventRenamed, data.RelativePath,
-			movie.FileQuality, "", "", data); err != nil {
-			applog.Warnf("Movies", "handleRenameMovie: recording history of movie %d: %v", id, err)
-		}
-	}
-
-	writeJSON(w, http.StatusOK, struct {
-		Path string `json:"path"`
-	}{Path: newPath})
-}
-
 // handleRenameEpisode implements POST
 // /api/v1/series/episodes/{id}/rename (#392): RenameMovie's per-episode
 // counterpart.

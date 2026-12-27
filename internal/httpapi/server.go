@@ -274,6 +274,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewMovieRename)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/files", s.handleListMovieFiles)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/folder", s.handleMovieFolderName)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/moviefiles", s.handleListMovieFileRecords)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/moviefiles", s.handleEditMovieFiles)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}/moviefiles", s.handleDeleteMovieFiles)

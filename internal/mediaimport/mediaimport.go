@@ -120,16 +120,31 @@ func MovieRenamePath(existingPath, movieDir, title string, year, version int) st
 	return filepath.Join(movieDir, movieName(title, year, version)+filepath.Ext(existingPath))
 }
 
-// RenameMovie recomputes a movie's canonical filename from title/year and,
-// if existingPath doesn't already match it, renames the file on disk within
-// the movie's folder -- the manual "Rename Files" action (#392). As in
-// Radarr, the folder itself keeps its name. Unlike Movie, this renames in
-// place rather than importing from a download folder: src and dest are the
-// same file, no hardlink/copy involved.
+// ErrDestinationExists is why a movie file is not renamed onto another.
+var ErrDestinationExists = errors.New("there is already a file at the destination")
+
+// RenameMovie renames a movie's file to its canonical name in the movie's
+// folder -- "Preview Rename" and "Organize" (#392, #495). As in Radarr, the
+// folder keeps its name and no existing file is ever replaced.
 func RenameMovie(existingPath, movieDir, title string, year, version int) (string, error) {
-	ext := filepath.Ext(existingPath)
-	name := movieName(title, year, version)
-	return renamePlace(existingPath, movieDir, name, ext)
+	dest := MovieRenamePath(existingPath, movieDir, title, year, version)
+	if dest == existingPath {
+		return dest, nil
+	}
+	from, err := os.Stat(existingPath)
+	if err != nil {
+		return "", fmt.Errorf("mediaimport: statting %s: %w", existingPath, err)
+	}
+	// The same file is a change of case only, on a filesystem that ignores it.
+	if to, err := os.Lstat(dest); err == nil && !os.SameFile(from, to) {
+		return "", fmt.Errorf("mediaimport: %s: %w", dest, ErrDestinationExists)
+	} else if err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("mediaimport: statting %s: %w", dest, err)
+	}
+	if err := os.Rename(existingPath, dest); err != nil {
+		return "", fmt.Errorf("mediaimport: renaming %s to %s: %w", existingPath, dest, err)
+	}
+	return dest, nil
 }
 
 // RenameEpisode is RenameMovie's per-episode counterpart, using Episode's

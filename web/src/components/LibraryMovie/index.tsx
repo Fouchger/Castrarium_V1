@@ -7,7 +7,6 @@ import PageTitle from '@app/components/Common/PageTitle';
 import {
   DeleteDialog,
   EditDialog,
-  OrganizeDialog,
 } from '@app/components/MovieLibrary/Dialogs';
 import movieMessages from '@app/components/MovieLibrary/messages';
 import type { Movie } from '@app/components/MovieLibrary/types';
@@ -57,6 +56,7 @@ import { HistoryDialog } from './History';
 import { InteractiveSearchDialog } from './InteractiveSearch';
 import { ManageFilesDialog } from './ManageFiles';
 import messages from './messages';
+import { PreviewRenameDialog } from './PreviewRename';
 import type {
   MovieCommand,
   MovieDetail,
@@ -187,8 +187,22 @@ const LibraryMovie = () => {
       c.status === 'started' &&
       c.movieIds?.includes(id)
   );
+  const [renaming, moving] = ['RenameFiles', 'MoveMovie'].map((name) =>
+    (commands ?? []).find(
+      (c) =>
+        c.name === name && c.status === 'started' && c.movieIds?.includes(id)
+    )
+  );
+  // A move is started by saving the movie, so its result is awaited from here.
+  useEffect(() => {
+    if (moving && !awaited.includes(moving.id)) {
+      setAwaited([...awaited, moving.id]);
+    }
+  }, [moving, awaited]);
   // A finished command may have changed the movie and its files.
-  const busy = `${running?.length ?? 0} ${refreshing?.id ?? ''} ${searching?.id ?? ''}`;
+  const busy = [running?.length, refreshing, searching, renaming, moving]
+    .map((c) => (typeof c === 'object' ? c.id : (c ?? '')))
+    .join(' ');
   useEffect(() => {
     mutate();
     mutateFiles();
@@ -242,11 +256,11 @@ const LibraryMovie = () => {
     }
   };
   // Start a command whose progress and result are shown here.
-  const command = (name: string) =>
+  const command = (name: string, files?: number[]) =>
     act(async () => {
       const { data } = await axios.post<{ id: number }>(
         '/api/v1/movies/commands',
-        { name, movieIds: [movie.id] }
+        { name, movieIds: [movie.id], files }
       );
       setAwaited((current) => [...current, data.id]);
       await mutateCommands();
@@ -352,7 +366,7 @@ const LibraryMovie = () => {
         </div>
       )}
 
-      {[refreshing, searching].map(
+      {[refreshing, searching, renaming, moving].map(
         (c) =>
           c?.message && (
             <p key={c.name} role="status" className="mb-2 text-sm text-gray-500">
@@ -630,7 +644,10 @@ const LibraryMovie = () => {
         <EditDialog
           movies={[movie]}
           onClose={close}
-          onDone={done}
+          onDone={() => {
+            done();
+            mutateCommands();
+          }}
           onDelete={() => setOpen({ name: 'delete' })}
         />
       )}
@@ -642,7 +659,14 @@ const LibraryMovie = () => {
         />
       )}
       {open?.name === 'rename' && (
-        <OrganizeDialog movies={[movie]} onClose={close} onDone={done} />
+        <PreviewRenameDialog
+          movie={movie}
+          onClose={close}
+          onOrganize={(files) => {
+            close();
+            command('RenameFiles', files);
+          }}
+        />
       )}
       {open?.name === 'manage' && (
         <ManageFilesDialog

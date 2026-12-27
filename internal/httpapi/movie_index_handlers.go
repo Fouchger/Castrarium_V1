@@ -333,11 +333,13 @@ func (s *Server) moviesByIDs(ctx context.Context, ids []int) ([]models.MovieLibr
 }
 
 // handleMovieCommand implements POST /api/v1/movies/commands: Radarr's
-// RefreshMovie, MoviesSearch, RssSync and DeleteMovieFiles.
+// RefreshMovie, MoviesSearch, RenameFiles, RssSync and DeleteMovieFiles.
 func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name     string `json:"name"`
 		MovieIDs []int  `json:"movieIds"`
+		// Files are the movie file ids RenameFiles renames.
+		Files []int `json:"files"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid request.")
@@ -376,6 +378,13 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 			return strings.Join(messages, " "), failed
 		})
 		writeJSON(w, http.StatusAccepted, map[string]int{"id": id})
+		return
+	case "RenameFiles":
+		if len(library) != 1 || len(body.Files) == 0 {
+			writeError(w, http.StatusBadRequest, "One movie and the files to rename are required.")
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": s.renameFilesCommand(library[0], body.Files)})
 		return
 	case "MoviesSearch":
 		writeJSON(w, http.StatusAccepted, map[string]int{"id": s.searchMovies(library, true)})
@@ -456,6 +465,10 @@ func (s *Server) deleteMovieFiles(ctx context.Context, movie models.MovieLibrary
 	return nil
 }
 
+// errSharedFolder is why nothing in a folder that is not the movie's alone is
+// deleted, moved or renamed.
+var errSharedFolder = errors.New("This movie's folder is not its own")
+
 // deleteMovie removes a movie from the library and, if asked, its folder.
 func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclusion bool) error {
 	movie, err := db.GetMovieLibraryEntry(ctx, s.DB, id)
@@ -465,7 +478,7 @@ func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclus
 	if deleteFiles {
 		dir, err := s.ownMovieDir(ctx, movie)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %v", errSharedFolder, err)
 		}
 		if err := os.RemoveAll(dir); err != nil {
 			return err
@@ -495,7 +508,7 @@ func (s *Server) handleRemoveMovie(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if err := s.deleteMovie(r.Context(), id, q.Get("deleteFiles") == "true", q.Get("addImportExclusion") == "true"); err != nil {
 		applog.Warnf("Movies", "deleting movie %d: %v", id, err)
-		writeError(w, http.StatusInternalServerError, "Unable to remove this movie.")
+		writeDeleteError(w, err, "Unable to remove this movie.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -515,11 +528,19 @@ func (s *Server) handleDeleteMoviesBulk(w http.ResponseWriter, r *http.Request) 
 	for _, id := range body.MovieIDs {
 		if err := s.deleteMovie(r.Context(), id, body.DeleteFiles, body.AddImportExclusion); err != nil {
 			applog.Warnf("Movies", "deleting movie %d: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "Unable to delete every selected movie.")
+			writeDeleteError(w, err, "Unable to delete every selected movie.")
 			return
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeDeleteError(w http.ResponseWriter, err error, otherwise string) {
+	if errors.Is(err, errSharedFolder) {
+		writeError(w, http.StatusBadRequest, errSharedFolder.Error()+", so it was not deleted. Untick Delete Movie Files to remove it from the library only.")
+		return
+	}
+	writeError(w, http.StatusInternalServerError, otherwise)
 }
 
 type movieEditorBody struct {
@@ -574,6 +595,7 @@ func (s *Server) handleEditMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, movie := range library {
+		original := movie
 		from := movieDir(movie)
 		set(&movie.Monitored, body.Monitored)
 		set(&movie.QualityProfileID, body.QualityProfileID)
@@ -591,18 +613,26 @@ func (s *Server) handleEditMovies(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Path != nil && filepath.Clean(*body.Path) != filepath.Clean(from) {
 			to = filepath.Clean(*body.Path)
-			if !s.insideRootFolder(ctx, to) {
-				writeError(w, http.StatusBadRequest, "The path must be inside a folder from Settings > Folders.")
+			root, problem := s.newMoviePath(ctx, movie.ID, to)
+			if problem != "" {
+				writeError(w, http.StatusBadRequest, problem)
 				return
 			}
-			movie.FolderPath = to
+			movie.RootFolder, movie.FolderPath = root, to
 		}
+		moveAcross := false
 		if to != from && body.MoveFiles {
-			if err := s.moveSeriesFolder(ctx, from, to); err != nil {
+			var err error
+			if moveAcross, err = s.moveMovieFolder(ctx, original, to); err != nil {
 				applog.Warnf("Movies", "moving %q: %v", movie.Title, err)
 				writeError(w, http.StatusBadRequest, "Unable to move the movie folder: "+err.Error())
 				return
 			}
+		}
+		// A folder on another drive is copied in the background, and the new
+		// path recorded once everything is there.
+		if moveAcross {
+			movie.RootFolder, movie.FolderPath = original.RootFolder, original.FolderPath
 		}
 		if err := db.UpdateMovie(ctx, s.DB, movie); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to update this movie.")
@@ -614,40 +644,9 @@ func (s *Server) handleEditMovies(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if moveAcross {
+			s.moveMovieCommand(original, to)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type movieRename struct {
-	MovieID      int    `json:"movieId"`
-	ExistingPath string `json:"existingPath"`
-	NewPath      string `json:"newPath"`
-}
-
-// handlePreviewMovieRename implements GET /api/v1/movies/rename?ids=1,2: the
-// files Organize would rename.
-func (s *Server) handlePreviewMovieRename(w http.ResponseWriter, r *http.Request) {
-	var ids []int
-	for _, raw := range strings.Split(r.URL.Query().Get("ids"), ",") {
-		if id, err := strconv.Atoi(raw); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	library, err := s.moviesByIDs(r.Context(), ids)
-	if err != nil || len(library) == 0 {
-		writeError(w, http.StatusBadRequest, "A valid ids is required.")
-		return
-	}
-	out := []movieRename{}
-	for _, movie := range library {
-		existing := mainMovieFile(r.Context(), s.DB, movie, movieDir(movie))
-		if existing == "" {
-			continue
-		}
-		renamed := mediaimport.MovieRenamePath(existing, movieDir(movie), movie.Title, movie.Year, movie.Version)
-		if renamed != existing {
-			out = append(out, movieRename{movie.ID, existing, renamed})
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
 }

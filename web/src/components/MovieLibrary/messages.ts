@@ -125,9 +125,9 @@ const messages = defineMessages('components.MovieLibrary', {
   deletefolders: 'Delete Movie Folders',
   deletefoldershelp: 'Delete the movie folders and all their contents',
   addexclusion: 'Add List Exclusion',
-  addexclusionhelp: 'Prevent movie from being added by monitored collections',
+  addexclusionhelp: 'Prevent movie from being added to Castrarium by lists',
   deleteconfirmation:
-    'The movie folder `{path}` and all of its content will be deleted.',
+    'The movie folder {path} and all of its content will be deleted.',
   deletecount: '{count} movie files totaling {size}',
   settags: 'Set Tags',
   applytags: 'Apply Tags',
@@ -137,6 +137,24 @@ const messages = defineMessages('components.MovieLibrary', {
   renameintro: 'The following files will be renamed:',
   renamenothing: 'Success! My work is done, no files to rename.',
   organize: 'Organize',
+  organizeheader: 'Organize & Rename',
+  organizeloaderror: 'Error loading previews',
+  organizerelative: 'All paths are relative to: {path}',
+  organizepattern: 'Naming pattern: {pattern}',
+  filebrowser: 'File Browser',
+  filebrowserplaceholder: 'Start typing or select a path below',
+  errorloadingcontents: 'Error loading contents',
+  type: 'Type',
+  name: 'Name',
+  ok: 'Ok',
+  updatemoviepath: 'Update Movie Path',
+  updatepath: 'Update Path',
+  announcedavailability:
+    'Movies are considered available as soon as they are added to Castrarium.',
+  incinemasavailability:
+    'Movies are considered available as soon as movies hit cinemas.',
+  releasedavailability:
+    'Movies are considered available as soon as the Blu-Ray or streaming version is released.',
   deletefiles: 'Delete Files',
   deletefilesheader: 'Delete Selected Movie Files',
   deletefilesconfirm:

@@ -274,6 +274,13 @@ func SetMovieFolderPath(ctx context.Context, pool *pgxpool.Pool, id int, folderP
 	return err
 }
 
+// SetMovieLocation records where a movie's folder now is.
+func SetMovieLocation(ctx context.Context, pool *pgxpool.Pool, id int, rootFolder, folderPath string) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET root_folder = $1, folder_path = $2 WHERE id = $3`,
+		rootFolder, folderPath, id)
+	return err
+}
+
 // MarkMovieFileMissing records that a movie's file is gone from disk, and
 // stops reporting the title as available.
 func MarkMovieFileMissing(ctx context.Context, pool *pgxpool.Pool, id int) error {

@@ -82,6 +82,11 @@ test_movies() {
     api_call PUT "/movies/editor" "$ids,\"minimumAvailability\":\"released\"}" '^204$'
     api_call PUT "/movies/editor" "$ids,\"path\":\"/etc\",\"moveFiles\":true}" '^400$'
     api_call GET "/movies/rename?ids=$movie_id"
+    api_call GET "/movies/$movie_id/folder"
+    api_call GET "/settings/filesystem/browse?root=movies"
+    api_call GET "/settings/filesystem/browse?root=movies&path=/etc" '' '^400$'
+    api_call POST "/movies/commands" "{\"name\":\"RenameFiles\",\"movieIds\":[$movie_id]}" '^400$'
+    api_call PUT "/movies/editor" "$ids,\"path\":\"/data\"}" '^400$'
     api_call GET "/movies/$movie_id"
     api_call GET "/movies/$movie_id/files"
     api_call GET "/movies/$movie_id/history"

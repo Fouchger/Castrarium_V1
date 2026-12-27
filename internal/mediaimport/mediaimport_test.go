@@ -378,3 +378,27 @@ func assertHardlinked(t *testing.T, src, dest string) {
 		t.Error("expected destination to be a hardlink of the source (same inode), it was not")
 	}
 }
+
+func TestRenameMovieReplacesNothing(t *testing.T) {
+	dir := t.TempDir()
+	src, dest := filepath.Join(dir, "heat.1080p.mkv"), filepath.Join(dir, "Heat (1995).mkv")
+	other := filepath.Join(dir, "Heat (1995).mp4")
+	for _, p := range []string{src, dest, other} {
+		if err := os.WriteFile(p, []byte(p), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := RenameMovie(src, dir, "Heat", 1995, 1); !errors.Is(err, ErrDestinationExists) {
+		t.Fatalf("err = %v", err)
+	}
+	if err := os.Remove(dest); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := RenameMovie(src, dir, "Heat", 1995, 1); err != nil || got != dest {
+		t.Fatalf("renamed to %q, %v", got, err)
+	}
+	// A video of the same name in another container is left alone.
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal(err)
+	}
+}

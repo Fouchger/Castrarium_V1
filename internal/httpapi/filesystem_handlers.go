@@ -43,6 +43,10 @@ func (s *Server) handleBrowseFilesystem(w http.ResponseWriter, r *http.Request) 
 		handleBrowseHostFilesystem(w, r)
 		return
 	}
+	if r.URL.Query().Get("root") == "movies" {
+		s.handleBrowseMovieFolders(w, r)
+		return
+	}
 	path := resolveBrowsePath(r.URL.Query().Get("path"))
 
 	info, err := os.Stat(path)
