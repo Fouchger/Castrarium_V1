@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own UzTracker definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# uztracker.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# TorrentPier II tracker. Its login form embeds a per-request hidden
+# "_token" that must be echoed back on the POST, using
+# login.selectorinputs (added for booktracker.yml, #357). Upstream's own
+# title field runs a long regex chain to normalize Russian season/episode
+# phrasing and optionally strip Cyrillic text; dropped as purely
+# cosmetic, using the raw title text instead. `downloadvolumefactor`'s
+# per-image case mapping has no equivalent field type in this engine, so
+# it's hardcoded to upstream's own "*" (full ratio) default. Both
+# `download` and `magnet` hrefs are tried by one selector, since a row
+# has only one of the two. Not verified against a live account: like
+# TorrentLeech (#383), no test account is available.
+id: uztracker
+name: UzTracker
+description: "UzTracker is an UZBEK Semi-Private Torrent Tracker"
+language: ru-RU
+type: semi-private
+
+links:
+  - https://uztracker.me/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: 'form[action="/login"]'
+  inputs:
+    login_username: "{{ .Config.username }}"
+    login_password: "{{ .Config.password }}"
+    autologin: "1"
+    redirect: /
+  selectorinputs:
+    _token:
+      selector: 'input[name="_token"]'
+      attribute: value
+  error:
+    - selector: table.error
+  test:
+    path: search
+    selector: 'a[href="/login?logout=1"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movies" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "tracker?nm={{ .Keywords }}&o=1&s=2&tm=-1&sns=-1&srg=-1"
+  rows:
+    selector: 'tr[id^="tor_"]:has(a[href^="/dl/"]), tr[id^="tor_"]:has(a[href^="magnet:?xt="])'
+  fields:
+    title:
+      selector: a.tLink
+    details:
+      selector: a.tLink
+      attribute: href
+    download:
+      selector: 'a[href^="/dl/"], a[href^="magnet:?xt="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6) > u"
+    seeders:
+      selector: "td.seedmed > b"
+    leechers:
+      selector: "td.leechmed > b"
+    date:
+      selector: "td:last-child > u"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

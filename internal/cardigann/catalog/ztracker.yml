@@ -1,0 +1,87 @@
+# Ported from the Jackett project's own zTracker definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# ztracker.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Upstream's
+# own category-filter input is a `{{ range .Categories }}...{{ end }}`
+# template loop this engine's renderer doesn't support, so it's dropped
+# (search covers every category); freeleech-only toggle is hardcoded to
+# upstream's own default (show everything). `downloadvolumefactor` and
+# `uploadvolumefactor`'s per-image case mappings have no equivalent field
+# type in this engine, so both are hardcoded to upstream's own "*"
+# defaults. The elaborate localized-date filter chain is dropped too,
+# left as raw, unparsed text. Not verified against a live account: like
+# TorrentLeech (#383), no test account is available.
+id: ztracker
+name: zTracker
+description: "zTracker is a Semi-Private Torrent Tracker for 0DAY / GENERAL"
+language: en-US
+type: semi-private
+
+links:
+  - https://ztracker.cc/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    logintype: "yes"
+  error:
+    - selector: div.error
+  test:
+    path: index.php
+    selector: 'a[href*="/logout.php?logouthash="]'
+
+caps:
+  categorymappings:
+    - { id: "18", cat: Other, desc: "Other" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse_old.php?keywords={{ .Keywords }}&search_type=t_name&ts_type=1"
+  rows:
+    selector: 'table[border="1"] > tbody > tr:has(a[href*="details.php?id="])'
+  fields:
+    title:
+      selector: 'a[href*="details.php?id="][onmouseover]'
+      attribute: onmouseover
+      filters:
+        - name: regexp
+          args: "<font class=\\'smalltext\\'>(.*?)</font>"
+    details:
+      selector: 'a[href*="details.php?id="][onmouseover]'
+      attribute: href
+    download:
+      selector: 'a[href*="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details.php", "download.php"]
+    size:
+      selector: "td:nth-child(11)"
+      optional: true
+    seeders:
+      selector: "td:nth-child(7)"
+    leechers:
+      selector: "td:nth-child(8)"
+    date:
+      selector: "td:nth-child(2)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
