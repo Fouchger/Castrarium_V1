@@ -14,19 +14,15 @@ Direct GPL-3.0 -> GPL-3.0, no compatibility concerns.
 
 ## Upstream reference
 
-None yet — nothing has been ported. This project has no integration in Castrarium today (see
-`internal/indexers/torznab.go` for the one existing indexer feature, which is an original
-Torznab client, not ported from Sonarr or Prowlarr). On the first port, record the upstream
-commit and release here (see the ledger README).
+Commit `f8e9c8e6c363f4d8a225332f772afcff858f1109` (`develop`, 2026-12-19).
 
 ## What's been ported
 
-Nothing yet. When code is ported or closely translated from this project:
-
-1. Add a header comment in the affected file naming this project, the specific upstream file(s)
-   it's based on, and this license.
-2. Record the file(s) ported and the date in a table below.
+Each file below carries a header naming the upstream files it is based on.
 
 | Date | Castrarium file(s) | Upstream source | Notes |
 |---|---|---|---|
-| — | — | — | — |
+| 2026-12-27 | `internal/httpapi/series_library_import_handlers.go` | `RootFolders/RootFolderService.cs`, `Tv/AddSeriesService.cs`, `Series/SeriesImportController.cs` | Unmapped folders and bulk import; TMDB replaces SkyHook/TVDB. #454 |
+| 2026-12-27 | `internal/httpapi/series_library_scan.go` | `MediaFiles/DiskScanService.cs` | Library rescan and its file filters; episode name parsing is original. #454 |
+| 2026-12-27 | `internal/db/series_import.go` | `Tv/EpisodeRepository.cs`, `Tv/EpisodeMonitoredService.cs` | Monitor choices. #454 |
+| 2026-12-27 | `web/src/components/SeriesLibraryImport/` | `frontend/src/AddSeries/ImportSeries/`, `frontend/src/RootFolder/` | Folder list and import page, restyled with Tailwind. #454 |
