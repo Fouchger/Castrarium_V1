@@ -263,3 +263,19 @@ func TestParseJSONResultsRowsSelectorNotArray(t *testing.T) {
 		t.Fatal("expected error when rows selector doesn't select an array, got nil")
 	}
 }
+
+// A "$" rows selector (Jackett's convention, e.g. zamundalife.yml) means
+// the response body's own top-level array, for an API with no wrapper
+// object around the result list.
+func TestParseJSONResultsRootArraySelector(t *testing.T) {
+	def := jsonTestDefinition("https://example.invalid")
+	def.Search.Rows.Selector = "$"
+	const body = `[{"fid": "1", "filename": "a.torrent", "name": "A", "size": 100, "seeders": 1, "leechers": 0, "addedTimestamp": "2024-05-01 12:00:00"}]`
+	results, err := ParseJSONResults(def, []byte(body))
+	if err != nil {
+		t.Fatalf("ParseJSONResults: %v", err)
+	}
+	if len(results) != 1 || results[0].Title != "A" {
+		t.Fatalf("results = %+v", results)
+	}
+}

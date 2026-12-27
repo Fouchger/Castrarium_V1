@@ -12,6 +12,8 @@
 //	go test -tags manual -run TestManualCatalogDMHY -v ./internal/cardigann/...
 //	CFSOLVER_CHROME_PATH=/usr/bin/chromium-browser go test -tags manual \
 //	  -run TestManualCatalog1337x -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogU3C3 -v ./internal/cardigann/...
+//	go test -tags manual -run TestManualCatalogZamundaLife -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogSukebeiNyaa -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogShanaProject -v ./internal/cardigann/...
 //	go test -tags manual -run TestManualCatalogNewStudio -v ./internal/cardigann/...
@@ -210,6 +212,59 @@ func TestManualCatalog1337x(t *testing.T) {
 			break
 		}
 		t.Logf("%d: %q seeders=%d leechers=%d size=%q details=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Details)
+	}
+}
+
+// U3C3 has no Cloudflare challenge, and each result's own row carries a
+// direct magnet link.
+func TestManualCatalogU3C3(t *testing.T) {
+	def, err := Load("catalog/u3c3.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "matrix"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'matrix'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		if !strings.HasPrefix(r.Download, "magnet:?xt=urn:btih:") {
+			t.Errorf("%d: download %q doesn't look like a magnet link", i, r.Download)
+		}
+		t.Logf("%d: %q size=%q download=%s", i, r.Title, r.Size, r.Download)
+	}
+}
+
+// Zamunda LIFE validates the JSON engine over a definition whose rows
+// selector is the empty string -- the response body's own top-level array,
+// not a nested one.
+func TestManualCatalogZamundaLife(t *testing.T) {
+	def, err := Load("catalog/zamundalife.yml")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	results, err := Search(context.Background(), def, Query{Keywords: "test"}, nil)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) == 0 {
+		t.Fatal("expected at least one result for 'test'")
+	}
+	for i, r := range results {
+		if i >= 3 {
+			break
+		}
+		if !strings.HasPrefix(r.Download, "magnet:?xt=urn:btih:") {
+			t.Errorf("%d: download %q doesn't look like a magnet link", i, r.Download)
+		}
+		t.Logf("%d: %q seeders=%d leechers=%d size=%q download=%s", i, r.Title, r.Seeders, r.Leechers, r.Size, r.Download)
 	}
 }
 
