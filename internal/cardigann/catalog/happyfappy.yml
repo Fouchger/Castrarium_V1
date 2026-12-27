@@ -1,0 +1,83 @@
+# Ported from the Jackett project's own HappyFappy definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# happyfappy.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# Luminance tracker (same engine as empornium.yml/femdomcult.yml, #352
+# batch 13). Upstream's login block omits `form:` entirely, written
+# explicitly as `form: form`. The `case:` description mapping is
+# dropped for the raw tag text. Not verified against a live account: no
+# test account is available.
+id: happyfappy
+name: HappyFappy
+description: "HappyFappy (HF) is a Private Torrent Tracker for XXX"
+language: en-US
+type: private
+
+links:
+  - https://www.happyfappy.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: form
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeploggedin: "1"
+  error:
+    - selector: div.error
+  test:
+    path: torrents.php
+    selector: "#nav_userinfo"
+
+caps:
+  categorymappings:
+    - { id: "0", cat: XXX, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    title: "{{ .Keywords }}"
+    order_by: time
+    order_way: desc
+    action: advanced
+  rows:
+    selector: 'table#torrent_table > tbody > tr[class^="torrent row"]:has(a[href*="action=download"])'
+  fields:
+    category:
+      selector: 'a[href^="/torrents.php?filter_cat["]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "\\[(\\d+)\\]"
+    title:
+      selector: 'a[href^="/torrents.php?id="]'
+    details:
+      selector: 'a[href^="/torrents.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="/torrents.php?action=download&id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

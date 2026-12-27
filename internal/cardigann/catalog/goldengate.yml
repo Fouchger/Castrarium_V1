@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own GoldenGate definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# goldengate.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login page redirects away from the sign-in form unless a specific
+# cookie (one a real browser's JS would set) is already present, same as
+# coastalcrew.yml -- login.cookies (#352 batch 11) presets it on the jar
+# first. The relative-date text replacements are dropped, left as raw,
+# unparsed text. Not verified against a live account: no test account is
+# available.
+id: goldengate
+name: GoldenGate
+description: "GoldenGate (GG) is a GERMAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://leo-test.store/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="logintracker.php"]'
+  cookies: ["JAVA=OK"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div#login_error
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: cart.php
+  inputs:
+    cat: "0"
+    search: "{{ .Keywords }}"
+  rows:
+    selector: "table > tbody > tr:not(tr:first-child)"
+  fields:
+    category:
+      selector: 'a[href^="cart.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: "td:nth-child(4) > a"
+    details:
+      selector: "td:nth-child(4) > a"
+      attribute: href
+    download:
+      selector: 'a[href^="download_ssl.php?torrent="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(12)"
+    seeders:
+      selector: "td:nth-child(13) > span:nth-child(1)"
+    leechers:
+      selector: "td:nth-child(13) > span:nth-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
