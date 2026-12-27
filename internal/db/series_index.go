@@ -197,9 +197,9 @@ func UpdateSeries(ctx context.Context, pool *pgxpool.Pool, s models.SeriesLibrar
 	return err
 }
 
-// SetEpisodeFileSize records the size of an episode's file.
-func SetEpisodeFileSize(ctx context.Context, pool *pgxpool.Pool, episodeID int, size int64) error {
-	_, err := pool.Exec(ctx, `UPDATE episode SET file_size = $1 WHERE id = $2`, size, episodeID)
+// SetEpisodeFile records where an episode's file is and how big it is.
+func SetEpisodeFile(ctx context.Context, pool *pgxpool.Pool, episodeID int, path string, size int64) error {
+	_, err := pool.Exec(ctx, `UPDATE episode SET file_path = $1, file_size = $2 WHERE id = $3`, path, size, episodeID)
 	return err
 }
 

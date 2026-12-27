@@ -95,7 +95,7 @@ func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbI
 			continue
 		}
 		for _, ep := range seasonDetails.Episodes {
-			if err := db.AddEpisode(ctx, pool, seasonID, ep.EpisodeNumber, ep.Name, ep.AirDate); err != nil {
+			if err := db.AddEpisode(ctx, pool, seasonID, ep.EpisodeNumber, ep.Name, ep.AirDate, ep.Overview); err != nil {
 				applog.Warnf("Series", "syncSeriesEpisodes: add episode S%02dE%02d for series %d: %v", season.SeasonNumber, ep.EpisodeNumber, seriesID, err)
 			}
 		}

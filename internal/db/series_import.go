@@ -64,7 +64,7 @@ func ApplyEpisodeMonitor(ctx context.Context, pool *pgxpool.Pool, seriesID int, 
 
 // ClearEpisodeFile records that an episode's file is no longer on disk.
 func ClearEpisodeFile(ctx context.Context, pool *pgxpool.Pool, episodeID int) error {
-	_, err := pool.Exec(ctx, `UPDATE episode SET has_file = false, file_quality = NULL WHERE id = $1`, episodeID)
+	_, err := pool.Exec(ctx, `UPDATE episode SET has_file = false, file_quality = NULL, file_size = 0, file_path = '' WHERE id = $1`, episodeID)
 	return err
 }
 

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Transition } from '@headlessui/react';
 import Button from '@app/components/Common/Button';
 import Header from '@app/components/Common/Header';
@@ -193,7 +194,14 @@ const EpisodeWanted = ({ variant }: EpisodeWantedProps) => {
             <tbody>
               {episodes.map((e) => (
                 <tr key={e.id} className="border-b border-gray-200 dark:border-gray-800">
-                  <td className="py-2">{e.seriesTitle}</td>
+                  <td className="py-2">
+                    <Link
+                      href={`/series/${e.seriesId}`}
+                      className="hover:text-indigo-400"
+                    >
+                      {e.seriesTitle}
+                    </Link>
+                  </td>
                   <td className="py-2">{episodeCode(e)}</td>
                   <td className="py-2">{e.title}</td>
                   <td className="py-2">{e.airDate}</td>
