@@ -1,0 +1,97 @@
+# Ported from the Jackett project's own eStone definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# estone.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are
+# POSTed straight to login.path -- using login.method: post (#352 batch
+# 8). Its `download`/`details` fields read an attribute off the row
+# element itself (an empty `selector:`, which this engine already
+# resolves to the row -- see search.go's extractSelectorField), not off
+# a child. Both `case:` volume-factor mappings and the verified/
+# unverified `case:` description are dropped or hardcoded to upstream's
+# own "*" default; the elaborate date-parsing chain is dropped, left as
+# raw, unparsed text. Not verified against a live account: no test
+# account is available.
+id: estone
+name: eStone
+description: "eStone is a HUNGARIAN Private Torrent Tracker for XXX"
+language: hu-HU
+type: private
+
+links:
+  - https://estone.cc/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: post
+  inputs:
+    login_username: "{{ .Config.username }}"
+    login_password: "{{ .Config.password }}"
+  error:
+    - selector: 'script:contains("hiba(")'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: XXX, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: letoltes.php
+  inputs:
+    kereses_nev: "{{ .Keywords }}"
+    miben: "0"
+  rows:
+    selector: 'body > div[id="felsohatter2"] > div[id^="torrent_"]'
+  fields:
+    title:
+      selector: "a[title]"
+      attribute: title
+    category:
+      selector: div#kategoria_torrent > a
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    details:
+      attribute: id
+      filters:
+        - name: replace
+          args: ["torrent_", "adatlap.php?id="]
+    download:
+      attribute: id
+      filters:
+        - name: replace
+          args: ["torrent_", "download.php?id="]
+    size:
+      selector: 'input[id^="meret_"]'
+      attribute: value
+    seeders:
+      selector: "div:nth-child(6) > div > a"
+    leechers:
+      selector: "div:nth-child(7) > div > a"
+    date:
+      selector: "div:nth-child(4)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
+    minimumseedtime:
+      text: 86400

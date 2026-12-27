@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own Explosiv-World definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# explosiv-world.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md), a "THX JSON" tracker (same engine as dasunerwartete.yml,
+# #352 batch 12) -- see that file's header for the same simplifications
+# applied here (the `_onlyup`-via-CSS-pseudo-selector-on-JSON trick isn't
+# supported, so `downloadvolumefactor` is hardcoded to upstream's own
+# "*" default). Not verified against a live account: no test account is
+# available.
+id: explosiv-world
+name: Explosiv-World
+description: "Explosiv-World (EW) is a GERMAN Private Torrent Tracker for GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://explosiv-world.biz/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form
+  inputs:
+    login_identifier: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    loggiin: Einloggen
+  error:
+    - selector: div.alert
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents_search.php?ajax=true&search={{ .Keywords }}&page=1"
+      response:
+        type: json
+  rows:
+    selector: data
+  fields:
+    title:
+      selector: name
+    _id:
+      selector: id
+    details:
+      text: "details.php?id={{ .Result._id }}"
+    download:
+      selector: download_link
+    size:
+      selector: size
+    date:
+      selector: added
+      optional: true
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
+    minimumseedtime:
+      text: 172800
