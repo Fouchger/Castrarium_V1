@@ -1,0 +1,106 @@
+# Ported from the Jackett project's own PuntoTorrent definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# puntotorrent.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login form has no scrapeable page -- login.inputs are POSTed straight
+# to login.path -- using login.method: post (#352 batch 8). Upstream's
+# own elaborate title reconstruction extracts several `_`-prefixed
+# quality-tag fields (remux/webdl/hdtv/dvd/bluray/resolution) and
+# appends them to the title via an `append` filter whose `args:` is
+# itself a template referencing those fields -- filter `args:` are
+# literal, not re-rendered against `.Result` (the same gap documented
+# in indietorrents.yml, #352 batch 17), so that whole decoration step
+# is unsupported. Kept the rest of `title_default`'s own `re_replace`
+# chain (its args are plain regex strings, so they work normally) --
+# it still normalizes season/episode markers into S/E notation and
+# replaces separators with dots, just without the trailing quality-tag
+# suffix. Dropped the separate `title_vose` (English-dub) variant for
+# the same reason. The `case:`-based volume-factor mapping has no
+# engine equivalent, hardcoded to upstream's own "*" default. Not
+# verified against a live account: no test account is available.
+id: puntotorrent
+name: PuntoTorrent
+description: "PuntoTorrent is a SPANISH Private Torrent Tracker for 0DAY / GENERAL"
+language: es-ES
+type: private
+
+links:
+  - https://xbt.puntotorrent.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "index.php?page=login"
+  method: post
+  inputs:
+    uid: "{{ .Config.username }}"
+    pwd: "{{ .Config.password }}"
+  error:
+    - selector: .lista>span
+  test:
+    path: index.php
+    selector: 'form[name="jump1"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: index.php
+  inputs:
+    page: torrents
+    active: "0"
+    search: "{{ .Keywords }}"
+  rows:
+    selector: "#mcol .block-content-l table table.lista > tbody > tr:not(:first-child):not(.descripcion)"
+  fields:
+    category:
+      selector: "td:nth-child(1) a"
+      attribute: href
+      filters:
+        - name: querystring
+          args: category
+    title:
+      selector: "td:nth-child(2)"
+      optional: true
+      filters:
+        - name: re_replace
+          args: ["(?i)T[\\s-_]?(\\d{1,2})(.*)\\[(\\d{1,2})[x|\\/|\\\\](\\d{1,2})\\]", "S$1E$3 $2"]
+        - name: re_replace
+          args: ["(?i)T[\\s-_]?(\\d{1,2})\\b", " S$1 "]
+        - name: re_replace
+          args: ["\\W", "."]
+        - name: re_replace
+          args: ["\\.+", "."]
+        - name: re_replace
+          args: ["^\\.", ""]
+    details:
+      selector: 'a[href^="download.php"]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["download.php?", "index.php?page=torrent-details&"]
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8) a"
+    leechers:
+      selector: "td:nth-child(9) a"
+    download:
+      selector: 'a[href^="download.php"]'
+      attribute: href
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

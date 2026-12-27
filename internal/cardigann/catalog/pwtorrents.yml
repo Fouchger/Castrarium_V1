@@ -1,0 +1,87 @@
+# Ported from the Jackett project's own PWTorrents definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# pwtorrents.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login form has no scrapeable page -- login.inputs are POSTed straight
+# to login.path -- using login.method: post (#352 batch 8). Upstream
+# itself points 2FA-enabled accounts to a separate, cookie-based
+# PWTorrents2FA indexer (excluded below); plain PWTorrents' own login
+# has no 2FA requirement. Upstream's `download` field branches on
+# `.Config.seedbox` between a normal and a seedbox-specific download
+# link -- both `.Result`-derived, so the plain (non-seedbox)
+# `download.php` link is used directly. The `case:`-based volume-factor
+# mappings have no engine equivalent and are dropped / hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: pwtorrents
+name: PWTorrents
+description: "PWTorrents (PWT) is a Private Torrent Tracker for PROFESSIONAL WRESTLING"
+language: en-US
+type: private
+
+links:
+  - https://pwtorrents.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'table.main:contains("Login failed!")'
+  test:
+    path: my.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table[border="1"][cellspacing="0"][cellpadding="5"] tr:has(a[href^="download.php?id="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+      optional: true
+      default: No Title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(5)"
+    seeders:
+      selector: "td:nth-child(9)"
+    leechers:
+      selector: "td:nth-child(10)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

@@ -1,0 +1,94 @@
+# Ported from the Jackett project's own PuTao definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# putao.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login. Upstream's own `search` input composes an
+# IMDBID/DoubanID/keyword fallback chain with nested Go-template
+# conditionals; simplified to a plain keyword search, since Cardigann's
+# own `.Query.*` IMDb/Douban lookup is a Prowlarr-side feature this
+# engine doesn't implement. `title`'s optional-attribute field with a
+# `default:` falling back to `title_default` is supported directly
+# (Field.Default, #352 batch 8). Not verified against a live account:
+# no test account is available.
+id: putao
+name: "PuTao (葡萄)"
+description: "PuTao (葡萄) is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+
+links:
+  - https://pt.sjtu.edu.cn/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    checkcode: XxXx
+    logout: ""
+  error:
+    - selector: 'td.embedded:has(h2:contains("失败"))'
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php?hash="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "0"
+    spstate: "0"
+    picktype: "0"
+    search_mode: "0"
+    notnewword: "1"
+  rows:
+    selector: 'table.torrents > tbody > tr:has(table.torrentname)'
+  fields:
+    category:
+      selector: 'a[href^="?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title_default:
+      selector: 'a[href^="details.php?id="]'
+    title:
+      selector: 'a[title][href^="details.php?id="]'
+      attribute: title
+      optional: true
+      default: "{{ .Result.title_default }}"
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(5)"
+    seeders:
+      selector: "td:nth-child(6)"
+    leechers:
+      selector: "td:nth-child(7)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

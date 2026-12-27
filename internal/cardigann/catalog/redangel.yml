@@ -1,0 +1,73 @@
+# Ported from the Jackett project's own Red Angel definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# redangel.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login. The `case:`-based description mapping has no engine
+# equivalent and is dropped. Not verified against a live account: no
+# test account is available.
+id: redangel
+name: Red Angel
+description: "Red Angel is a HUNGARIAN Private Tracker for MOVIES / TV / GENERAL"
+language: hu-HU
+type: private
+
+links:
+  - https://red-angel.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form:has(input[name="password"])'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'div.error:contains("Hibás felhasználónév vagy jelszó!")'
+  test:
+    path: index.php
+    selector: 'form[action="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    search: "{{ .Keywords }}"
+  rows:
+    selector: "div.ra-desktop-table > table > tbody > tr:has(a.ra-list-download)"
+  fields:
+    category:
+      selector: td.ra-catalog-type
+    title:
+      selector: a.ra-torrent-title
+    details:
+      selector: a.ra-torrent-title
+      attribute: href
+    download:
+      selector: a.ra-list-download
+      attribute: href
+    size:
+      selector: "td:nth-last-child(5)"
+    seeders:
+      selector: td.seed
+    leechers:
+      selector: td.leech
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
