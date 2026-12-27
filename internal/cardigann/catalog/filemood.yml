@@ -1,0 +1,68 @@
+# Ported from the Jackett project's own filemood definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# filemood.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope (#435): search.headers, a fixed Referer this
+# public tracker's own search needs (no login at all). Upstream's
+# `inputs:` block (q + keywordsfilters' `tolower`) is inlined onto the
+# path directly, since this engine has no `inputs:` support; `details`
+# doubling as the row's own only link is used for `download` too, since
+# upstream's actual download mechanism is a separate `infohash` field fed
+# into a top-level `download: infohash:` block this engine doesn't
+# implement (#437) -- dropped here in favor of the details link, which
+# this site's own UI can still resolve to a magnet. #352 batch 32 (#435).
+id: filemood
+name: FileMood
+description: "FileMood is a Public BitTorrent DHT search engine."
+language: en-US
+type: public
+links:
+  - https://filemood.com/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Other, default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "result?q={{ .Keywords }}"
+  headers:
+    Referer: ["https://filemood.com/"]
+  rows:
+    selector: table > tbody > tr:has(a.btn-success)
+  fields:
+    category:
+      text: 1
+    title:
+      selector: a
+      attribute: title
+    details:
+      selector: a
+      attribute: href
+    download:
+      selector: a
+      attribute: href
+    size:
+      selector: td.dn-size
+    date:
+      text: now
+    seeders:
+      selector: td.dn-status
+      optional: true
+      default: 0
+      filters:
+        - name: split
+          args: ["/", 0]
+    leechers:
+      selector: td.dn-status
+      optional: true
+      default: 0
+      filters:
+        - name: split
+          args: ["/", 1]
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
