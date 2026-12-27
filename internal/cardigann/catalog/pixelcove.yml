@@ -1,0 +1,87 @@
+# Ported from the Jackett project's own PixelCove definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# pixelcove.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# Luminance tracker (same engine as empornium.yml/femdomcult.yml/
+# happyfappy.yml/kufirc.yml, #352 batches 11, 13, 14 and 17). Upstream's
+# own login block omits `form:` entirely, written explicitly as
+# `form: form`. Upstream itself points 2FA-enabled accounts to a
+# separate PixelCove2FA indexer (a cookie-based login, unsupported);
+# plain PixelCove's own login has no 2FA requirement. The `case:`-based
+# description/volume-factor mappings are dropped / hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: pixelcove
+name: PixelCove
+description: "PixelCove (Ultimate Gamer) is a Private Torrent Tracker for GAMES"
+language: en-US
+type: private
+
+links:
+  - https://www.pixelcove.me/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: form
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeploggedin: 1
+  error:
+    - selector: div.error
+  test:
+    path: torrents.php
+    selector: a.username
+
+caps:
+  categorymappings:
+    - { id: "0", cat: PC/Games, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    order_by: time
+    order_way: desc
+    action: advanced
+    title: "{{ .Keywords }}"
+  rows:
+    selector: 'table#torrent_table > tbody > tr[class^="torrent row"]:has(a[href*="action=download"])'
+  fields:
+    download:
+      selector: 'a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    title:
+      selector: 'a[href^="/torrents.php?id="]'
+    category:
+      selector: 'a[href*="filter_cat"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "\\[(\\d+?)\\]"
+    details:
+      selector: 'a[href^="/torrents.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

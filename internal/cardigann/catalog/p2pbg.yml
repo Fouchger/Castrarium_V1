@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own P2PBG definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# p2pbg.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login. Upstream's own `download` field composes a URL from two
+# intermediate `.Result`-only fields (`text:` fields rendered against
+# `.Result` are supported). `allowEmptyInputs: true` is an informational
+# flag with no engine equivalent, omitted. Not verified against a live
+# account: no test account is available.
+id: p2pbg
+name: P2PBG
+description: "P2PBG is a BULGARIAN Private PAY2DL Torrent Tracker for 0DAY / GENERAL"
+language: bg-BG
+type: private
+
+links:
+  - https://www.p2pbg.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: form.auth-form
+  inputs:
+    uid: "{{ .Config.username }}"
+    pwd: "{{ .Config.password }}"
+    remember: 1
+  error:
+    - selector: 'div.auth-notice:contains("Incorrect")'
+  test:
+    path: /
+    selector: 'form[action$="logout"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents
+  inputs:
+    category: "0"
+    search: "{{ .Keywords }}"
+    active: "0"
+  rows:
+    selector: 'table.torrent-index__table:not(table.torrent-index__table--recommended) > tbody > tr.torrent-index__row'
+  fields:
+    category:
+      selector: 'a[href*="category="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: category
+    title:
+      selector: "td:nth-child(2) a"
+    title_download:
+      text: "{{ .Result.title }}"
+      filters:
+        - name: urlencode
+    infohash:
+      selector: "td:nth-child(2) a"
+      attribute: onclick
+      filters:
+        - name: regexp
+          args: ([A-F|a-f|0-9]{40})
+    details:
+      text: "torrents/{{ .Result.infohash }}"
+    download:
+      text: "download.php?id={{ .Result.infohash }}&f={{ .Result.title_download }}.torrent"
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own Party-Tracker definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# party-tracker.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its login form has no scrapeable page -- login.inputs are
+# POSTed straight to login.path -- using login.method: post (#352
+# batch 8). The `case:`-based description/volume-factor mappings have
+# no engine equivalent and are dropped / hardcoded to upstream's own
+# "*" default. Not verified against a live account: no test account is
+# available.
+id: party-tracker
+name: Party-Tracker
+description: "Party-Tracker is a HUNGARIAN private tracker for MOVIES / TV / GENERAL"
+language: hu-HU
+type: private
+
+links:
+  - https://party-tracker.info/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'table.main:contains("Hiba")'
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php?url="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: letoltes.php
+  inputs:
+    search: "{{ .Keywords }}"
+    ker: "0"
+    incldead: "1"
+  rows:
+    selector: 'table.main > tbody > tr:has(a[href^="letoltes.php?tipus="])'
+  fields:
+    category:
+      selector: 'a[href^="letoltes.php?tipus="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: tipus
+    title:
+      selector: 'a[href^="details.php?id="]'
+      attribute: title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
