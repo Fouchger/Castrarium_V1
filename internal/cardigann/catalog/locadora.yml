@@ -1,0 +1,72 @@
+# Ported from the Jackett project's own Locadora (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# locadora.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a UNIT3D
+# tracker. Same API-key login and JSON:API response shape as
+# aither-api.yml (#352 batch 8) -- see that file's header for the engine
+# capabilities this relies on and what's simplified away. Not verified
+# against a live account: no test API key is available.
+id: locadora
+name: "Locadora (API)"
+description: "Locadora is a BRAZILIAN Private Torrent Tracker for MOVIES / TV / ANIME"
+language: pt-BR
+type: private
+
+links:
+  - https://locadora.cc/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/torrents
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: 'a[href*="/login"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents/filter?name={{ .Keywords }}&perPage=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: data
+    attribute: attributes
+  fields:
+    category:
+      selector: category_id
+    title:
+      selector: name
+    details:
+      selector: details_link
+    download:
+      selector: download_link
+    infohash:
+      selector: info_hash
+      optional: true
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: created_at
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

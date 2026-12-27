@@ -1,0 +1,81 @@
+# Ported from the Jackett project's own MadsRevolution definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# madsrevolution.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its login form has no scrapeable page -- login.inputs are
+# POSTed straight to login.path -- using login.method: post (#352
+# batch 8). The `case:`-based volume-factor mapping has no engine
+# equivalent, hardcoded to upstream's own "*" default; the genre/
+# description fields are dropped as cosmetic. Not verified against a
+# live account: no test account is available.
+id: madsrevolution
+name: MadsRevolution
+description: "MadsRevolution (MR) is a Private Torrent Tracker for GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://madsrevolution.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeplogged: 1
+  error:
+    - selector: div#error-text
+  test:
+    path: index.php
+    selector: 'a[href^="logout.php?auth="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    searchstr: "{{ .Keywords }}"
+    tags_type: "0"
+  rows:
+    selector: 'table#torrent_table > tbody > tr.torrent:has(a[href^="torrents.php?action=download&id="])'
+  fields:
+    category:
+      selector: a.c-sub
+      attribute: href
+      filters:
+        - name: regexp
+          args: "\\[(\\d+)\\]"
+    title:
+      selector: 'a[href^="torrents.php?id="]'
+    details:
+      selector: 'a[href^="torrents.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(2)"
+    leechers:
+      selector: "td:nth-last-child(1)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

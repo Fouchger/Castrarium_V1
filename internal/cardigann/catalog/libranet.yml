@@ -1,0 +1,87 @@
+# Ported from the Jackett project's own LibraNet definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# libranet.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). Upstream's own
+# `title` field composes an alternate (book-only) decorated form from
+# several intermediate selector fields; the port drops that decoration
+# in favor of the plain release-title selector. The `case:`-based
+# volume-factor mapping has no engine equivalent, hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: libranet
+name: LibraNet
+description: "LibraNet is a HUNGARIAN Private Torrent Tracker for BOOKS / MUSIC"
+language: hu-HU
+type: private
+
+links:
+  - http://libranet.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.text:contains("Error")'
+  test:
+    path: /
+    selector: 'a[href="/logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Books, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table.rounded tr:has(a[href^="browse.php?cat="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details", "download"]
+        - name: replace
+          args: ["&hit=1", ""]
+    size:
+      selector: "td:nth-last-child(6)"
+    seeders:
+      selector: "td:nth-last-child(4)"
+    leechers:
+      selector: "td:nth-last-child(3)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
