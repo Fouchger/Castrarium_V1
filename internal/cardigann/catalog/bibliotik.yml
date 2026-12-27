@@ -1,0 +1,84 @@
+# Ported from the Jackett project's own Bibliotik definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bibliotik.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# has no form page to scrape first -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (added for acrossthetasman.yml,
+# #352 batch 8). Category filtering (a `{{ range .Categories }}...{{ end
+# }}` template loop) is dropped -- search covers every category.
+# Upstream's own `category` field maps a selector's content via `case:`
+# (not supported here) and its `title` field composes author/year/format
+# from several other fields; both are simplified to one plain title
+# selector. Not verified against a live account: no test account is
+# available.
+id: bibliotik
+name: Bibliotik
+description: "Bibliotik is a Private Torrent Tracker for EBOOKS"
+language: en-US
+type: private
+
+links:
+  - https://bibliotik.me/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: /
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div.alert-error
+  test:
+    path: torrents/
+    selector: 'a[href*="logout"]'
+
+caps:
+  categorymappings:
+    - { id: "5", cat: Books/EBook, desc: "Ebooks" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents/?search={{ .Keywords }}&orderby=added&order=DESC"
+  rows:
+    selector: "table#torrents_table > tbody > tr:has(.title)"
+  fields:
+    title:
+      selector: .title a
+    details:
+      selector: .title a
+      attribute: href
+    download:
+      selector: 'a[title="Download"]'
+      attribute: href
+    date:
+      selector: .t_files_size_added time
+      attribute: datetime
+      optional: true
+    size:
+      selector: ".t_files_size_added span"
+      attribute: data-bytecount
+      optional: true
+    seeders:
+      selector: .seeders
+      optional: true
+      default: "0"
+    leechers:
+      selector: .leechers
+      optional: true
+      default: "0"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

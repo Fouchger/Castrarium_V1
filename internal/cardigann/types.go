@@ -163,7 +163,10 @@ type Field struct {
 	Attribute string   `yaml:"attribute,omitempty"`
 	Text      string   `yaml:"text,omitempty"`
 	Optional  bool     `yaml:"optional,omitempty"`
-	Filters   []Filter `yaml:"filters,omitempty"`
+	// Default is used, before Filters run, in place of a missing Optional
+	// field's selector match -- Jackett's own `default:` key.
+	Default string   `yaml:"default,omitempty"`
+	Filters []Filter `yaml:"filters,omitempty"`
 }
 
 // Filter is one step in a field's post-processing pipeline, e.g.
