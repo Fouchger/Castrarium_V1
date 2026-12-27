@@ -3,6 +3,14 @@
 // THIRD_PARTY_LICENSES/prowlarr/NOTICE.md).
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import { CustomFilterModal } from '@app/components/Indexers/CustomFilterModal';
+import {
+  customFilterKey,
+  evaluateFilter,
+  isCustomFilterKey,
+  type CustomFilter,
+  type FilterField,
+} from '@app/components/Indexers/customFilter';
 import { categoryOptions } from '@app/components/Indexers/IndexerModals';
 import IndexersLayout from '@app/components/Indexers/IndexersLayout';
 import type { Column, Indexer, Sort } from '@app/components/Indexers/shared';
@@ -47,6 +55,7 @@ import {
   ExclamationTriangleIcon,
   FunnelIcon,
   LinkIcon,
+  PencilIcon,
   TableCellsIcon,
 } from '@heroicons/react/24/solid';
 import axios from 'axios';
@@ -59,6 +68,8 @@ const messages = defineMessages('components.Indexers.Search', {
   options: 'Options',
   sort: 'Sort',
   filter: 'Filter',
+  newCustomFilter: 'New Custom Filter…',
+  editFilter: 'Edit Filter',
   protocol: 'Protocol',
   age: 'Age',
   title: 'Title',
@@ -67,6 +78,8 @@ const messages = defineMessages('components.Indexers.Search', {
   size: 'Size',
   grabs: 'Grabs',
   peers: 'Peers',
+  seeders: 'Seeders',
+  leechers: 'Leechers',
   category: 'Category',
   categories: 'Categories',
   actions: 'Actions',
@@ -170,6 +183,8 @@ const predicates: Record<string, (r: Row) => boolean> = {
   seeded: (r) => (r.seeders ?? 0) > 0,
 };
 
+const NEW_CUSTOM_FILTER = '__newCustomFilter__';
+
 const IndexersSearch = () => {
   const intl = useIntl();
   const router = useRouter();
@@ -194,6 +209,13 @@ const IndexersSearch = () => {
     ascending: true,
   });
   const [filter, setFilter] = useStored('searchFilter', 'all');
+  const [customFilters, setCustomFilters] = useStored<CustomFilter[]>(
+    'searchCustomFilters',
+    []
+  );
+  const [filterDialog, setFilterDialog] = useState<{
+    filter?: CustomFilter;
+  } | null>(null);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   const search = async (
@@ -255,8 +277,25 @@ const IndexersSearch = () => {
       protocol: r.protocol,
     }))
   );
+  const customFilterFields: FilterField<Row>[] = [
+    { name: 'title', label: intl.formatMessage(messages.title), type: 'string', value: (r) => r.title },
+    { name: 'indexer', label: intl.formatMessage(messages.indexer), type: 'string', value: (r) => r.indexerName },
+    { name: 'protocol', label: intl.formatMessage(messages.protocol), type: 'string', value: (r) => r.protocol },
+    { name: 'size', label: intl.formatMessage(messages.size), type: 'number', value: (r) => r.size },
+    { name: 'grabs', label: intl.formatMessage(messages.grabs), type: 'number', value: (r) => r.grabs ?? 0 },
+    { name: 'seeders', label: intl.formatMessage(messages.seeders), type: 'number', value: (r) => r.seeders ?? 0 },
+    { name: 'leechers', label: intl.formatMessage(messages.leechers), type: 'number', value: (r) => r.leechers ?? 0 },
+    { name: 'age', label: intl.formatMessage(messages.age), type: 'date', value: (r) => r.publishDate },
+  ];
+  const activeCustomFilter = isCustomFilterKey(filter)
+    ? customFilters.find((f) => customFilterKey(f.id) === filter)
+    : undefined;
   const items = rows
-    .filter(predicates[filter] ?? predicates.all)
+    .filter((r) =>
+      activeCustomFilter
+        ? evaluateFilter(r, customFilterFields, activeCustomFilter)
+        : (predicates[filter] ?? predicates.all)(r)
+    )
     .sort(
       (a, b) =>
         compare(sortValue(a, sort.key), sortValue(b, sort.key)) *
@@ -388,11 +427,29 @@ const IndexersSearch = () => {
             icon={FunnelIcon}
             disabled={!rows.length}
             selected={filter}
-            onSelect={setFilter}
-            options={(['all', 'torrent', 'usenet', 'seeded'] as const).map(
-              (key) => ({ key, label: intl.formatMessage(messages[key]) })
-            )}
+            onSelect={(key) =>
+              key === NEW_CUSTOM_FILTER
+                ? setFilterDialog({})
+                : setFilter(key)
+            }
+            options={[
+              ...(['all', 'torrent', 'usenet', 'seeded'] as const).map(
+                (key) => ({ key, label: intl.formatMessage(messages[key]) })
+              ),
+              ...customFilters.map((f) => ({
+                key: customFilterKey(f.id),
+                label: f.name,
+              })),
+              { key: NEW_CUSTOM_FILTER, label: intl.formatMessage(messages.newCustomFilter) },
+            ]}
           />
+          {activeCustomFilter && (
+            <ToolbarButton
+              label={intl.formatMessage(messages.editFilter)}
+              icon={PencilIcon}
+              onClick={() => setFilterDialog({ filter: activeCustomFilter })}
+            />
+          )}
         </ToolbarSection>
       </Toolbar>
 
@@ -648,6 +705,32 @@ const IndexersSearch = () => {
           labels={labels}
           onChange={setColumns}
           onClose={() => setOptions(false)}
+        />
+      )}
+      {filterDialog && (
+        <CustomFilterModal
+          fields={customFilterFields}
+          filter={filterDialog.filter}
+          onClose={() => setFilterDialog(null)}
+          onSave={(saved) => {
+            setCustomFilters([
+              ...customFilters.filter((f) => f.id !== saved.id),
+              saved,
+            ]);
+            setFilter(customFilterKey(saved.id));
+            setFilterDialog(null);
+          }}
+          onDelete={
+            filterDialog.filter
+              ? () => {
+                  setCustomFilters(
+                    customFilters.filter((f) => f.id !== filterDialog.filter?.id)
+                  );
+                  setFilter('all');
+                  setFilterDialog(null);
+                }
+              : undefined
+          }
         />
       )}
     </IndexersLayout>
