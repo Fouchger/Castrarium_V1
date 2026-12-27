@@ -80,6 +80,50 @@ func Episode(contentPath, rootFolder, seriesTitle string, year, season, episode 
 	return place(contentPath, dir, baseName, ext)
 }
 
+// RenameMovie recomputes a movie's canonical path from rootFolder/title/
+// year (the same convention Movie uses) and, if existingPath doesn't
+// already match it, renames the file on disk to it -- the manual "Rename
+// Files" action (#392), for a title/year correction or a naming-convention
+// change made after the file was originally imported. Unlike Movie, this
+// renames in place rather than importing from a download folder: src and
+// dest are the same file, no hardlink/copy involved.
+func RenameMovie(existingPath, rootFolder, title string, year int) (string, error) {
+	ext := filepath.Ext(existingPath)
+	name := sanitize(fmt.Sprintf("%s (%d)", title, year))
+	return renamePlace(existingPath, filepath.Join(rootFolder, name), name, ext)
+}
+
+// RenameEpisode is RenameMovie's per-episode counterpart, using Episode's
+// own naming convention.
+func RenameEpisode(existingPath, rootFolder, seriesTitle string, year, season, episode int) (string, error) {
+	ext := filepath.Ext(existingPath)
+	seriesName := sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year))
+	seasonFolder := fmt.Sprintf("Season %02d", season)
+	dir := filepath.Join(rootFolder, seriesName, seasonFolder)
+	baseName := sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode))
+	return renamePlace(existingPath, dir, baseName, ext)
+}
+
+// renamePlace is place's in-place-rename counterpart: it moves src to
+// dir/baseName+ext (creating dir first) instead of linking/copying a
+// separate source file in. A no-op when src is already at that path.
+func renamePlace(src, dir, baseName, ext string) (string, error) {
+	dest := filepath.Join(dir, baseName+ext)
+	if dest == src {
+		return dest, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("mediaimport: creating %s: %w", dir, err)
+	}
+	if err := os.Rename(src, dest); err != nil {
+		return "", fmt.Errorf("mediaimport: renaming %s to %s: %w", src, dest, err)
+	}
+	if err := removeOtherVideos(dest, baseName); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
 // place puts src at dir/baseName+ext, then removes any superseded video of
 // the same name. The order matters: nothing existing is touched until the
 // new file is completely in place.
