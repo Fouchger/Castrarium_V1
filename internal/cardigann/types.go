@@ -108,6 +108,12 @@ type LoginBlock struct {
 	Cookies []string     `yaml:"cookies,omitempty"`
 	Error   []LoginError `yaml:"error,omitempty"`
 	Test    *LoginTest   `yaml:"test,omitempty"`
+	// Selectors (#436) changes what each Inputs key means: instead of the
+	// literal form field name to submit, it's a CSS selector run against
+	// the login form, whose matched element's own `name` attribute is the
+	// real field name -- a site that randomizes/obfuscates its form field
+	// names per request, so they can't be hardcoded in the definition.
+	Selectors bool `yaml:"selectors,omitempty"`
 }
 
 // LoginSelectorInput names one value to read off the login page's own HTML

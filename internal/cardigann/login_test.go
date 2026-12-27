@@ -324,6 +324,100 @@ func TestLoginSelectorInputs(t *testing.T) {
 	}
 }
 
+// A site that randomizes/obfuscates its login form's field names (#436)
+// keys login.inputs by CSS selector instead of a literal field name --
+// login.selectors: true changes what each key means: resolve it against
+// the login form, and submit under the matched element's own `name`
+// attribute, not the key itself.
+func TestLoginSelectorKeyedInputs(t *testing.T) {
+	var gotUsernameField, gotPasswordField string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/login.php", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Write([]byte(`<html><body><form action="/login.php" method="post">
+				<input type="text" placeholder="Username" name="field_a7f3">
+				<input type="password" placeholder="Password" name="field_9c21">
+			</form></body></html>`))
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		for name, vals := range r.Form {
+			if len(vals) > 0 && vals[0] == "gooduser" {
+				gotUsernameField = name
+			}
+			if len(vals) > 0 && vals[0] == "goodpass" {
+				gotPasswordField = name
+			}
+		}
+		if gotUsernameField != "field_a7f3" || gotPasswordField != "field_9c21" {
+			w.Write([]byte(`<html><body><form><p class="error">denied</p></form></body></html>`))
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "valid"})
+		w.Write([]byte("ok"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testselectorkeyed",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:   "login.php",
+			Method: "form",
+			Form:   "form",
+			Inputs: map[string]string{
+				`input[placeholder="Username"]`: "{{ .Config.username }}",
+				`input[placeholder="Password"]`: "{{ .Config.password }}",
+			},
+			Selectors: true,
+			Error:     []LoginError{{Selector: "p.error"}},
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"username": "gooduser", "password": "goodpass"}); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if gotUsernameField != "field_a7f3" {
+		t.Errorf("username posted under field %q, want field_a7f3", gotUsernameField)
+	}
+	if gotPasswordField != "field_9c21" {
+		t.Errorf("password posted under field %q, want field_9c21", gotPasswordField)
+	}
+}
+
+func TestLoginSelectorKeyedInputsMissingSelectorFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<html><body><form action="/login.php" method="post"></form></body></html>`))
+	}))
+	defer server.Close()
+
+	def := &Definition{
+		ID:    "testselectorkeyed",
+		Links: []string{server.URL},
+		Login: &LoginBlock{
+			Path:      "login.php",
+			Method:    "form",
+			Form:      "form",
+			Inputs:    map[string]string{`input[name="nonexistent"]`: "{{ .Config.username }}"},
+			Selectors: true,
+		},
+	}
+	client, err := NewSessionClient()
+	if err != nil {
+		t.Fatalf("NewSessionClient: %v", err)
+	}
+	if err := Login(context.Background(), def, client, map[string]string{"username": "gooduser"}); err == nil {
+		t.Fatal("expected an error when the selector matches nothing, got nil")
+	}
+}
+
 // UNIT3D-based private trackers (e.g. aither-api.yml, #352 batch 8) don't
 // POST credentials at all: login.path is just a GET probe, authenticated by
 // a header (typically "Authorization: Bearer <apikey>") that must then be
