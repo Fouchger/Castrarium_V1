@@ -41,3 +41,18 @@ export interface ImportRow extends ImportOptions {
   hasSearched: boolean;
   hasError: boolean;
 }
+
+export interface MovieCopy {
+  rootFolderId?: number;
+  relativePath: string;
+  path: string;
+  inLibrary: boolean;
+  version?: number;
+  file?: string;
+  quality: string;
+  fileSize: number;
+  folderSize: number;
+  fileCount: number;
+  subtitles: number;
+  modified: string;
+}

@@ -76,7 +76,7 @@ func (s *Server) handleListLibraryImportFolders(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve root folders.")
 		return
 	}
-	mapped, err := db.ListMovieFolderPaths(r.Context(), s.DB)
+	mapped, err := s.mappedMovieFolders(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
 		return
@@ -174,8 +174,10 @@ func (s *Server) handleLookupLibraryImport(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	for i := range results {
-		if _, err := db.GetMovieLibraryEntryByTmdbID(r.Context(), s.DB, results[i].TmdbID); err == nil {
-			results[i].IsExisting = true
+		// An entry with no file of its own takes the folder, so it is
+		// not a second copy.
+		if entry, err := db.GetMovieLibraryEntryByTmdbID(r.Context(), s.DB, results[i].TmdbID); err == nil {
+			results[i].IsExisting = hasMovieCopy(entry)
 		} else if !errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
 			return
@@ -192,6 +194,9 @@ type libraryImportItem struct {
 	Monitored           bool   `json:"monitored"`
 	MonitorCollection   bool   `json:"monitorCollection"`
 	MinimumAvailability string `json:"minimumAvailability"`
+	// KeepVersion imports an extra copy of a movie already in the library,
+	// naming it "(Version N)".
+	KeepVersion bool `json:"keepVersion"`
 }
 
 type libraryImportBody struct {
@@ -260,13 +265,9 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 	if err != nil {
 		return "TMDB lookup failed."
 	}
-	entry, err := db.AddMovieToLibrary(r.Context(), s.DB, item.TmdbID, details.Title, releaseYear(details.ReleaseDate), details.PosterPath, item.QualityProfileID, rootPath)
-	if errors.Is(err, db.ErrAlreadyInLibrary) {
-		return "This movie is already in the library."
-	}
-	if err != nil {
-		applog.Warnf("LibraryImport", "Adding tmdbId %d failed: %v", item.TmdbID, err)
-		return "Unable to add to the library."
+	entry, path, msg := s.addImportedMovie(r.Context(), rootPath, path, item, details)
+	if msg != "" {
+		return msg
 	}
 	if err := db.SetMovieImportOptions(r.Context(), s.DB, entry.ID, path, item.Monitored, item.MinimumAvailability); err != nil {
 		applog.Warnf("LibraryImport", "Saving import options for tmdbId %d failed: %v", item.TmdbID, err)
