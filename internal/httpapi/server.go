@@ -326,6 +326,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewSeriesRename)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetSeries)
 			r.With(auth.RequirePermission(0)).Get("/{id}/episodes", s.handleListSeriesEpisodes)
+			r.With(auth.RequirePermission(0)).Get("/{id}/episodes/{episodeId}/file", s.handleGetEpisodeFile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/history", s.handleSeriesHistory)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/season/{season}/monitor", s.handleSetSeasonMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}/episodefiles", s.handleDeleteEpisodeFiles)

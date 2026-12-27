@@ -104,6 +104,7 @@ test_series() {
     api_call GET "/series/rename?ids=$series_id"
     api_call GET "/series/$series_id"
     api_call GET "/series/$series_id/episodes"
+    api_call GET "/series/$series_id/episodes/999999/file" '' '^404$'
     api_call GET "/series/$series_id/history"
     api_call GET "/series/rename?ids=$series_id&season=1"
     api_call PUT "/series/$series_id/season/1/monitor" '{"monitored":true}' '^204$'

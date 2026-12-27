@@ -37,6 +37,9 @@ func (s *Server) handleGetSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Invalid id.")
 		return
 	}
+	if series, err := db.GetSeriesLibraryEntry(r.Context(), s.DB, id); err == nil {
+		s.reconcileSeriesFiles(r.Context(), series)
+	}
 	items, err := db.ListSeriesIndex(r.Context(), s.DB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve the series.")
@@ -63,6 +66,9 @@ func (s *Server) handleListSeriesEpisodes(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid id.")
 		return
+	}
+	if series, err := db.GetSeriesLibraryEntry(r.Context(), s.DB, id); err == nil {
+		s.reconcileSeriesFiles(r.Context(), series)
 	}
 	episodes, err := db.ListSeriesEpisodes(r.Context(), s.DB, id)
 	if err != nil {
