@@ -10,7 +10,13 @@ import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { PlusIcon, EyeIcon, EyeSlashIcon, TrashIcon } from '@heroicons/react/24/outline';
+import {
+  PlusIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  PencilSquareIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -39,6 +45,9 @@ const messages = defineMessages('components.MovieLibrary', {
   removed: '<strong>{title}</strong> removed from the library.',
   qualityprofile: 'Quality Profile',
   cutoffunmet: 'Cutoff Unmet',
+  renamefiles: 'Rename Files',
+  renamed: 'File renamed.',
+  renamefailed: 'Unable to rename this file.',
 });
 
 interface MovieLibraryEntry {
@@ -189,6 +198,24 @@ const MovieLibrary = () => {
     }
   };
 
+  const renameMovie = async (movie: MovieLibraryEntry) => {
+    setPendingId(movie.id);
+    try {
+      await axios.post(`/api/v1/movies/${movie.id}/rename`);
+      addToast(intl.formatMessage(messages.renamed), {
+        appearance: 'success',
+        autoDismiss: true,
+      });
+    } catch {
+      addToast(intl.formatMessage(messages.renamefailed), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setPendingId(null);
+    }
+  };
+
   const removeMovie = async (movie: MovieLibraryEntry) => {
     setPendingId(movie.id);
     try {
@@ -306,6 +333,17 @@ const MovieLibrary = () => {
                           </option>
                         ))}
                       </select>
+                    )}
+                    {movie.hasFile && (
+                      <Button
+                        buttonType="ghost"
+                        buttonSize="sm"
+                        disabled={pendingId === movie.id}
+                        title={intl.formatMessage(messages.renamefiles)}
+                        onClick={() => renameMovie(movie)}
+                      >
+                        <PencilSquareIcon className="h-4 w-4" />
+                      </Button>
                     )}
                     <Button
                       buttonType="danger"
