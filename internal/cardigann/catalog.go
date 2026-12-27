@@ -28,6 +28,21 @@ type CatalogEntry struct {
 	Protocol    string         `json:"protocol"`   // every Cardigann catalog entry today is a torrent tracker.
 	Categories  []string       `json:"categories"` // distinct top-level category names, e.g. "Movies", "TV".
 	Settings    []SettingField `json:"settings,omitempty"` // credentials/options the Add Indexer UI must collect (#383), e.g. a private tracker's username/password.
+	// SupportsInteractiveLogin tells the Add/Edit Indexer UI whether it can
+	// offer a "Solve login interactively" button (#481/#439) next to this
+	// definition's cookie field, instead of (or alongside) the user pasting
+	// one by hand -- only possible for the method:cookie login mechanism,
+	// since that's the only one Castrarium can hand a captured cookie
+	// string to.
+	SupportsInteractiveLogin bool `json:"supportsInteractiveLogin,omitempty"`
+}
+
+// SupportsInteractiveLogin reports whether def's login mechanism accepts a
+// cookie obtained by any means -- including the interactive browser-solve
+// flow (#481/#439) -- rather than a mechanism Castrarium itself drives
+// (form/post/get), which an interactive session can't feed back into.
+func SupportsInteractiveLogin(def *Definition) bool {
+	return def.Login != nil && def.Login.Method == "cookie"
 }
 
 // ListCatalog returns every bundled definition's summary, sorted by name.
@@ -39,14 +54,15 @@ func ListCatalog() ([]CatalogEntry, error) {
 	out := make([]CatalogEntry, 0, len(defs))
 	for _, def := range defs {
 		out = append(out, CatalogEntry{
-			ID:          def.ID,
-			Name:        def.Name,
-			Description: def.Description,
-			Language:    def.Language,
-			Privacy:     def.Type,
-			Protocol:    "torrent",
-			Categories:  topLevelCategories(def.Caps.CategoryMappings),
-			Settings:    def.Settings,
+			ID:                       def.ID,
+			Name:                     def.Name,
+			Description:              def.Description,
+			Language:                 def.Language,
+			Privacy:                  def.Type,
+			Protocol:                 "torrent",
+			Categories:               topLevelCategories(def.Caps.CategoryMappings),
+			Settings:                 def.Settings,
+			SupportsInteractiveLogin: SupportsInteractiveLogin(def),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

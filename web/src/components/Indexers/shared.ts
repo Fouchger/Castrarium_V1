@@ -41,6 +41,10 @@ export interface Indexer {
   // private tracker's username/password -- present when editing an
   // already-saved indexer (see CatalogEntry.settings for Add Indexer).
   settingFields?: SettingField[];
+  // Whether this definition's login mechanism accepts a cookie obtained by
+  // any means, including the interactive browser-solve flow (#481/#439),
+  // rather than one Castrarium itself drives (form/post/get).
+  supportsInteractiveLogin?: boolean;
   status: {
     initialFailure: string;
     mostRecentFailure: string;
@@ -68,6 +72,7 @@ export interface CatalogEntry {
   categories: string[];
   kind: 'cardigann' | 'generic';
   settings?: SettingField[];
+  supportsInteractiveLogin?: boolean;
 }
 
 export interface HistoryEntry {

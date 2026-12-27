@@ -41,6 +41,10 @@ type indexerView struct {
 	// needs this to know which fields to show for an already-saved indexer,
 	// where (unlike Add Indexer) no CatalogEntry is in hand.
 	SettingFields []cardigann.SettingField `json:"settingFields,omitempty"`
+	// SupportsInteractiveLogin mirrors cardigann.CatalogEntry's own field of
+	// the same name, for the Edit Indexer modal (#481/#439), where no
+	// CatalogEntry is in hand.
+	SupportsInteractiveLogin bool `json:"supportsInteractiveLogin,omitempty"`
 }
 
 func viewOfIndexer(ix db.Indexer, failures map[int]db.IndexerFailure) indexerView {
@@ -53,6 +57,7 @@ func viewOfIndexer(ix db.Indexer, failures map[int]db.IndexerFailure) indexerVie
 			v.SiteURL = def.Links[0]
 			v.SearchModes = def.Caps.Modes
 			v.SettingFields = def.Settings
+			v.SupportsInteractiveLogin = cardigann.SupportsInteractiveLogin(def)
 			// Derived, so rows saved with the site's own ids display right.
 			categories = definitionCategoryIDs(def)
 		}

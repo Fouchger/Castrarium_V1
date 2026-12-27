@@ -364,6 +364,14 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Put("/{id}", s.handleUpdateIndexer)
 				r.Delete("/{id}", s.handleDeleteIndexer)
 				r.Post("/{id}/test", s.handleTestIndexer)
+
+				// Human-solved CAPTCHA login (#481/#439): a remote-controlled
+				// browser session the Edit/Add Indexer modal drives instead
+				// of the user pasting a cookie by hand.
+				r.Post("/interactive-login/start", s.handleStartInteractiveLogin)
+				r.Get("/interactive-login/{sessionId}/ws", s.handleInteractiveLoginStream)
+				r.Post("/interactive-login/{sessionId}/finish", s.handleFinishInteractiveLogin)
+				r.Delete("/interactive-login/{sessionId}", s.handleCancelInteractiveLogin)
 			})
 		})
 	})
