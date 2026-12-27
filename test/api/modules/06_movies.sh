@@ -74,7 +74,8 @@ test_movies() {
   api_call GET "/collections"
 
   section "Movies: Library Import"
-  api_call GET "/libraryimport/scan?rootFolderId=$root_folder_id"
+  api_call GET "/libraryimport/folders"
+  api_call GET "/libraryimport/lookup?term=The%20Matrix%20(1999)"
   api_call POST "/libraryimport" '{"items":[]}'
 
   section "Movies: cleanup"
