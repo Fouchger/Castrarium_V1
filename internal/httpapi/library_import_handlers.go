@@ -102,6 +102,7 @@ type movieLookupResult struct {
 	Title      string `json:"title"`
 	Year       int    `json:"year,omitempty"`
 	Studio     string `json:"studio,omitempty"`
+	PosterPath string `json:"posterPath,omitempty"`
 	IsExisting bool   `json:"isExisting"`
 }
 
@@ -131,7 +132,7 @@ func lookupMovies(term string) ([]movieLookupResult, error) {
 			return nil, err
 		}
 		return []movieLookupResult{withStudio(movieLookupResult{
-			TmdbID: details.ID, Title: details.Title, Year: releaseYear(details.ReleaseDate),
+			TmdbID: details.ID, Title: details.Title, Year: releaseYear(details.ReleaseDate), PosterPath: details.PosterPath,
 		})}, nil
 	}
 	if q.Title == "" {
@@ -146,7 +147,7 @@ func lookupMovies(term string) ([]movieLookupResult, error) {
 	}
 	out := make([]movieLookupResult, 0, len(page.Results))
 	for _, res := range page.Results {
-		out = append(out, movieLookupResult{TmdbID: res.ID, Title: res.Title, Year: releaseYear(res.ReleaseDate)})
+		out = append(out, movieLookupResult{TmdbID: res.ID, Title: res.Title, Year: releaseYear(res.ReleaseDate), PosterPath: res.PosterPath})
 	}
 	if len(out) > 0 {
 		out[0] = withStudio(out[0])
