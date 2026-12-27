@@ -4,7 +4,14 @@ import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import { SettingsContext } from '@app/context/SettingsContext';
 import defineMessages from '@app/utils/defineMessages';
-import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/solid';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleStackIcon,
+  CloudIcon,
+  TicketIcon,
+  TvIcon,
+} from '@heroicons/react/24/solid';
 import { useContext, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
@@ -21,6 +28,12 @@ const messages = defineMessages('components.MovieCalendar', {
   digital: 'Digital',
   physical: 'Physical',
   episode: 'Episode',
+  movie: 'Movie',
+  series: 'Series',
+  downloaded: 'Downloaded',
+  downloading: 'Downloading',
+  missing: 'Missing',
+  legend: 'Legend',
 });
 
 interface CalendarEvent {
@@ -30,14 +43,35 @@ interface CalendarEvent {
   type: 'theatrical' | 'digital' | 'physical' | 'episode';
   date: string;
   hasFile: boolean;
+  status?: 'downloaded' | 'downloading' | 'missing';
 }
 
-const typeColor: Record<CalendarEvent['type'], string> = {
-  theatrical: 'border-purple-500',
-  digital: 'border-indigo-500',
-  physical: 'border-blue-500',
-  episode: 'border-teal-500',
+// The background tells movies and series apart (#510), the icon the kind of
+// release and the dot the file status (#511). Radarr's and Sonarr's own
+// calendars colour by status instead; this differs on purpose (#508).
+const mediaColor = {
+  movie: 'bg-blue-100 dark:bg-blue-900',
+  series: 'bg-purple-100 dark:bg-purple-900',
 };
+
+const typeIcon = {
+  theatrical: TicketIcon,
+  digital: CloudIcon,
+  physical: CircleStackIcon,
+  episode: TvIcon,
+};
+
+const statusColor = {
+  downloaded: 'bg-green-500',
+  downloading: 'bg-yellow-400',
+  missing: 'bg-red-500',
+};
+
+const releaseTypes = ['theatrical', 'digital', 'physical'] as const;
+const statuses = ['downloaded', 'downloading', 'missing'] as const;
+
+// How often the status lights are re-read, in milliseconds.
+const refreshInterval = 15000;
 
 // Formats a local Date as the plain YYYY-MM-DD the backend sends, without
 // going through UTC the way toISOString() does (#292).
@@ -49,7 +83,9 @@ const toDateKey = (date: Date) =>
 const MovieCalendar = () => {
   const intl = useIntl();
   const { currentSettings } = useContext(SettingsContext);
-  const { data: events } = useSWR<CalendarEvent[]>('/api/v1/calendar');
+  const { data: events } = useSWR<CalendarEvent[]>('/api/v1/calendar', {
+    refreshInterval,
+  });
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
@@ -116,7 +152,7 @@ const MovieCalendar = () => {
   return (
     <>
       <PageTitle title={title} />
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Header>{title}</Header>
         <div className="flex items-center gap-2">
           <Button
@@ -184,21 +220,74 @@ const MovieCalendar = () => {
               >
                 <div className="text-xs text-gray-600 dark:text-gray-400">{day.getDate()}</div>
                 <div className="mt-1 space-y-1">
-                  {dayEvents.map((e) => (
-                    <div
-                      key={`${e.type}-${e.movieId ?? e.episodeId}`}
-                      className={`truncate border-l-2 bg-gray-100 px-1 py-0.5 text-xs text-gray-900 dark:bg-gray-800 dark:text-gray-100 ${typeColor[e.type]}`}
-                      title={`${e.title} — ${intl.formatMessage(messages[e.type])}`}
-                    >
-                      {e.title}
-                    </div>
-                  ))}
+                  {dayEvents.map((e) => {
+                    const Icon = typeIcon[e.type];
+                    const media = e.type === 'episode' ? 'series' : 'movie';
+                    const label = [
+                      e.title,
+                      intl.formatMessage(messages[e.type]),
+                      e.status && intl.formatMessage(messages[e.status]),
+                    ]
+                      .filter(Boolean)
+                      .join(' — ');
+                    return (
+                      <div
+                        key={`${e.type}-${e.movieId ?? e.episodeId}`}
+                        className={`flex items-center gap-1 rounded px-1 py-0.5 text-xs text-gray-900 dark:text-gray-100 ${mediaColor[media]}`}
+                        title={label}
+                        data-media={media}
+                      >
+                        {e.status && (
+                          <span
+                            className={`h-2 w-2 flex-shrink-0 rounded-full ${statusColor[e.status]}`}
+                            role="img"
+                            aria-label={intl.formatMessage(messages[e.status])}
+                          />
+                        )}
+                        {/* On a phone the colour already says "series", so
+                            the title gets the room. */}
+                        <Icon
+                          className={`h-3 w-3 flex-shrink-0 ${
+                            media === 'series' ? 'hidden sm:block' : ''
+                          }`}
+                        />
+                        <span className="truncate">{e.title}</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <ul
+        aria-label={intl.formatMessage(messages.legend)}
+        className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-700 dark:text-gray-300"
+      >
+        {(['movie', 'series'] as const).map((media) => (
+          <li key={media} className="flex items-center gap-1">
+            <span className={`h-3 w-3 rounded ${mediaColor[media]}`} />
+            {intl.formatMessage(messages[media])}
+          </li>
+        ))}
+        {releaseTypes.map((type) => {
+          const Icon = typeIcon[type];
+          return (
+            <li key={type} className="flex items-center gap-1">
+              <Icon className="h-3 w-3" />
+              {intl.formatMessage(messages[type])}
+            </li>
+          );
+        })}
+        {statuses.map((status) => (
+          <li key={status} className="flex items-center gap-1">
+            <span className={`h-2 w-2 rounded-full ${statusColor[status]}`} />
+            {intl.formatMessage(messages[status])}
+          </li>
+        ))}
+      </ul>
     </>
   );
 };

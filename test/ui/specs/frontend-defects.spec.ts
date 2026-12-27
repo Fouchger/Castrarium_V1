@@ -123,3 +123,29 @@ for (const [path, button] of [['/movies', 'Add Movie'], ['/series', 'Add Series'
     expect(errors).toEqual([]);
   });
 }
+
+test('the calendar has one menu entry, media colours and status lights', async ({ page }) => {
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-15`;
+  await page.route('**/api/v1/calendar', (route) =>
+    route.fulfill({
+      json: [
+        { movieId: 1, title: 'Held film', type: 'digital', date, hasFile: true, status: 'downloaded' },
+        { movieId: 2, title: 'Lost film', type: 'theatrical', date, hasFile: false, status: 'missing' },
+        { episodeId: 3, title: 'Busy show', type: 'episode', date, hasFile: false, status: 'downloading' },
+        { episodeId: 4, title: 'Later show', type: 'episode', date, hasFile: false },
+      ],
+    })
+  );
+  await page.goto('/calendar');
+  await expect(page.locator('nav a[href="/calendar"]:visible')).toHaveCount(1);
+
+  const item = (title: string) => page.locator(`[data-media][title^="${title}"]`);
+  await expect(item('Held film')).toHaveAttribute('data-media', 'movie');
+  await expect(item('Held film').getByRole('img', { name: 'Downloaded' })).toBeVisible();
+  await expect(item('Lost film').getByRole('img', { name: 'Missing' })).toBeVisible();
+  await expect(item('Busy show')).toHaveAttribute('data-media', 'series');
+  await expect(item('Busy show').getByRole('img', { name: 'Downloading' })).toBeVisible();
+  await expect(item('Later show').getByRole('img')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Legend' })).toContainText('Downloading');
+});
