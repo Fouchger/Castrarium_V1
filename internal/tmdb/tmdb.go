@@ -1318,3 +1318,17 @@ func SearchCompany(query string, page int) (CompanySearchResponse, error) {
 	}
 	return out, nil
 }
+
+// SearchMovies searches movies only, optionally narrowed to a release year
+// (pass 0 for any year).
+func SearchMovies(query string, year int) (PageResult, error) {
+	params := url.Values{"query": {query}}
+	if year > 0 {
+		params.Set("year", itoa(year))
+	}
+	sr, err := get("/search/movie", params)
+	if err != nil {
+		return PageResult{}, err
+	}
+	return toPageResult(sr, "movie"), nil
+}

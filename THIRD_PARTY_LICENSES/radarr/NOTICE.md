@@ -15,12 +15,11 @@ Direct GPL-3.0 -> GPL-3.0, no compatibility concerns.
 
 ## Upstream reference
 
-None yet — nothing has been ported, and this project has no integration in Castrarium today. On
-the first port, record the upstream commit and release here (see the ledger README).
+Commit `720d80b20953406f8c71c3b62564606d6f52092c` (`develop`, 2026-12-25).
 
 ## What's been ported
 
-Nothing yet. When code is ported or closely translated from this project:
+When code is ported or closely translated from this project:
 
 1. Add a header comment in the affected file naming this project, the specific upstream file(s)
    it's based on, and this license.
@@ -28,4 +27,5 @@ Nothing yet. When code is ported or closely translated from this project:
 
 | Date | Castrarium file(s) | Upstream source | Notes |
 |---|---|---|---|
-| — | — | — | — |
+| 2026-12-27 | `internal/httpapi/library_import_handlers.go`, `internal/httpapi/library_import_parse.go` | `RootFolderService.cs`, `DiskScanService.cs`, `AddMovieService.cs`, `MovieImportController.cs`, `SkyHookProxy.cs` | Library Import backend (#452), translated to Go; metadata comes from TMDB directly |
+| 2026-12-27 | `web/src/components/MovieLibraryImport/` | `frontend/src/AddMovie/ImportMovie/`, `frontend/src/RootFolder/`, `importMovieActions.js` | Library Import page (#452), rewritten in TypeScript and Tailwind |

@@ -16,7 +16,7 @@ parallel rewrite effort, scoped down to what this repo actually uses.
 |---|---|---|
 | [Seerr](seerr/NOTICE.md) | MIT | This codebase's primary upstream reference — see its NOTICE for scope. |
 | [Sonarr](sonarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today |
-| [Radarr](radarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today |
+| [Radarr](radarr/NOTICE.md) | GPL-3.0 | Movies Library Import ported (#452) |
 | [Prowlarr](prowlarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today (the existing Torznab indexer feature is original, not ported) |
 | [Jackett](jackett/NOTICE.md) | GPL-2.0-or-later | Verified; upgrades into GPL-3.0 via its own "or later" clause; the actual licensed source for Cardigann-format indexer definitions, since Prowlarr's own `Indexers` repo has no LICENSE |
 | [Lidarr](lidarr/NOTICE.md) | GPL-3.0 | Verified; no integration in Castrarium today |
