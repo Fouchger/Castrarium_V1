@@ -109,6 +109,7 @@ curl -fsSL "${REPO_RAW}/docker-compose.release.yml" -o docker-compose.yml.new
 if [[ "$IMAGE_TAG" != "latest" ]]; then
   sed -i "s|ghcr.io/fouchger/castrarium:latest|ghcr.io/fouchger/castrarium:${IMAGE_TAG}|" docker-compose.yml.new
   sed -i "s|ghcr.io/fouchger/castrarium-cfsolver:latest|ghcr.io/fouchger/castrarium-cfsolver:${IMAGE_TAG}|" docker-compose.yml.new
+  sed -i "s|ghcr.io/fouchger/castrarium-grabber:latest|ghcr.io/fouchger/castrarium-grabber:${IMAGE_TAG}|" docker-compose.yml.new
 fi
 if [[ "$PORT" != "5056" ]]; then
   sed -i "s|'5056:5055'|'${PORT}:5055'|" docker-compose.yml.new
@@ -161,7 +162,7 @@ echo
 echo "  URL:      http://${IP:-<this-host>}:${PORT}"
 echo "  Files:    ${INSTALL_DIR}"
 echo "  Logs:     docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f app"
-echo "  Upgrade:  re-run this installer, or: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
+echo "  Upgrade:  re-run this installer (also adds new services), or for new images only: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
 echo
 warn "The first Plex account to sign in becomes the admin. Sign in now, before"
 warn "this port is reachable from anywhere you do not trust."

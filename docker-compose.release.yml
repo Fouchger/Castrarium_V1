@@ -159,6 +159,54 @@ services:
       timeout: 3s
       retries: 20
     restart: unless-stopped
+  # See docker-compose.yml's own copy of this service for why. Uses the
+  # published image (built by .github/workflows/docker.yml's
+  # build-grabber job) instead of `build:`.
+  grabber:
+    image: ghcr.io/fouchger/castrarium-grabber:latest
+    container_name: castrarium-grabber
+    environment:
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_USER: castrarium
+      DB_PASS: castrarium
+      DB_NAME: castrarium
+      REDIS_ADDR: redis:6379
+      PORT: '7070'
+      # Where internal/qbittorrent's WebUI client reaches qbittorrent —
+      # same reasoning as gluetun's own control port above: qbittorrent
+      # shares gluetun's network namespace, so its WebUI answers on
+      # gluetun's hostname within the compose network.
+      QBT_WEBUI_URL: http://gluetun:8080
+    ports:
+      # The Torznab-server endpoint (#388), for a Torznab client running
+      # outside this compose network to point at directly (its own
+      # cross-seed engine, #389, reaches it over the compose network and
+      # needs no published port at all). Bound to this host only by
+      # default, same as gluetun's control ports above.
+      - '${CASTRARIUM_CONTROL_BIND:-127.0.0.1}:7070:7070'
+    volumes:
+      # Read-only: grabber only ever reads qbittorrent's saved WebUI
+      # username/password (internal/downloaders.GetQbittorrentSettings,
+      # which reads .env) — it never writes app config or recreates
+      # containers the way app's internal/dockerctl does.
+      - ${CASTRARIUM_HOST_DIR:-.}:/workspace:ro
+      # Same host directory as qbittorrent/app's /data mount, so
+      # cross-seed (#389) can hardlink a matched torrent's data into the
+      # same save paths qbittorrent itself already uses.
+      - ${CASTRARIUM_HOST_DIR:-.}/data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:7070/health']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
   # gluetun and qbittorrent are started/stopped/updated from the app's
   # Settings > Downloaders pages (POST /api/v1/settings/{gluetun,qbittorrent}/{up,stop,restart,pull}),
   # not automatically: the `downloaders` profile keeps them out of a plain
