@@ -116,6 +116,18 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 		}
 		values.Set(name, rendered)
 	}
+	for name, si := range def.Login.SelectorInputs {
+		sel := doc.Find(si.Selector).First()
+		if sel.Length() == 0 {
+			return fmt.Errorf("cardigann: %s: login selectorinput %s: selector %q not found on %s", def.ID, name, si.Selector, loginPageURL)
+		}
+		if si.Attribute != "" {
+			v, _ := sel.Attr(si.Attribute)
+			values.Set(name, v)
+		} else {
+			values.Set(name, strings.TrimSpace(sel.Text()))
+		}
+	}
 
 	postReq, err := http.NewRequestWithContext(ctx, http.MethodPost, postURL.String(), strings.NewReader(values.Encode()))
 	if err != nil {

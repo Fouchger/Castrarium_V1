@@ -1,0 +1,60 @@
+# Ported from the Jackett project's own Zamunda LIFE definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# zamundalife.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). The API's
+# JSON response is a bare top-level array, not an object, hence the "$"
+# rows selector (jsonPathLookup treats it as "the parsed root itself",
+# same as Jackett's own convention -- the first use of it in this
+# catalog). Upstream's own `magnet` field is renamed to `download`, the
+# field name this engine actually reads.
+# Upstream's `details` references `.Config.sitelink`, a pseudo-setting
+# Jackett provides automatically that has no equivalent `settings:` entry
+# in its own file either -- hardcoded to the site's own base link, since
+# the API gives no per-release detail page anyway.
+id: zamundalife
+name: Zamunda LIFE
+description: "Zamunda LIFE is a Bulgarian Public Torrent Archive for Movies, TV, Music and other categories"
+language: bg-BG
+type: public
+links:
+  - https://zamunda.life/
+
+caps:
+  categorymappings:
+    - { id: "Филми", cat: Movies, desc: "Movies" }
+    - { id: "Сериали", cat: TV, desc: "TV" }
+    - { id: "Музика", cat: Audio, desc: "Music" }
+    - { id: "Игри", cat: PC/Games, desc: "Games" }
+    - { id: "Програми", cat: PC, desc: "Software" }
+    - { id: "Книги", cat: Books, desc: "Books" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/torrents?q={{ .Keywords }}&limit=50"
+      response:
+        type: json
+  rows:
+    selector: "$"
+  fields:
+    category:
+      selector: category
+    title:
+      selector: title
+    details:
+      text: "https://zamunda.life/"
+    download:
+      selector: link
+    date:
+      text: now
+    size:
+      selector: size
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

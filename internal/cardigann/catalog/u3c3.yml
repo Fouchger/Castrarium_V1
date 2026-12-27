@@ -1,0 +1,54 @@
+# Ported from the Jackett project's own U3C3 definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# u3c3.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). The site requires
+# a fixed, otherwise-unexplained "search2=eelja3lfe1a1" query parameter
+# alongside the real search term for a request to be accepted at all
+# (upstream's own definition hardcodes the exact same literal value, with
+# no explanation there either); kept verbatim since this engine can't
+# derive it. The .Config-driven date timezone offset is hardcoded to
+# upstream's own default (CST, China's torrent-listing timezone), same
+# reasoning as the other .Config-dropping ports in this catalog.
+id: u3c3
+name: U3C3
+description: "U3C3 is a Chinese Public torrent site for Movies, TV, Music, Adult and other categories"
+language: zh-CN
+type: public
+links:
+  - https://u3c3.com/
+
+caps:
+  categorymappings:
+    - { id: "401", cat: Movies, desc: "Movies" }
+    - { id: "404", cat: TV, desc: "TV" }
+    - { id: "405", cat: Audio, desc: "Music" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "/?search2=eelja3lfe1a1&search={{ .Keywords }}"
+  rows:
+    selector: 'table.torrent-list > tbody > tr:has(a[href^="/view?id="])'
+  fields:
+    title:
+      selector: 'a[href^="/view?id="]'
+    details:
+      selector: 'a[href^="/view?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="magnet:?xt="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(4)"
+    date:
+      selector: "td:nth-child(5)"
+      optional: true
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

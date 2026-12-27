@@ -1,0 +1,71 @@
+# Ported from the Jackett project's own ComiCat definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# comicat.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). This tracker has
+# no real account: its "login" is a one-time "are you human" page that
+# just sets a cookie (no username/password field exists in upstream's own
+# definition either), so this has no `settings:` and no credentials to
+# configure. Upstream's own definition has no `download` field at all --
+# only an infohash extracted from the details link -- since Prowlarr's
+# own Torznab feed can carry an infohash separately; this engine needs an
+# actual download value, so one is composed as a magnet URI from that same
+# infohash, same pattern as linuxtracker.yml. Upstream's elaborate
+# Chinese-date-format filter chain (dateparse/timeparse/fuzzytime/timeago,
+# none of which this engine's filter pipeline has) is dropped, left as
+# raw, unparsed text.
+id: comicat
+name: ComiCat
+description: "ComiCat is a CHINESE Semi-Private site for comics"
+language: zh-CN
+type: semi-private
+
+links:
+  - https://www.comicat.org/
+
+login:
+  path: addon.php?r=document/view&page=visitor-test
+  method: form
+  form: form#visitor-test-form
+  inputs:
+    visitor_test: human
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Books/Comics, desc: "Comics" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "/search.php?keyword={{ .Keywords }}"
+  rows:
+    selector: 'tr[class^="alt"]:has(a[href^="show"])'
+  fields:
+    category:
+      text: "1"
+    title:
+      selector: 'a[href^="show"]'
+    details:
+      selector: 'a[href^="show"]'
+      attribute: href
+    _infohash:
+      selector: 'a[href^="show"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "-(\\w+).html"
+    download:
+      text: "magnet:?xt=urn:btih:{{ .Result._infohash }}"
+    size:
+      selector: "td:nth-child(4)"
+    date:
+      selector: "td:nth-child(1)"
+      optional: true
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
