@@ -1,0 +1,58 @@
+# Ported from the Jackett project's own Nipponsei definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# nipponsei.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: upstream's seeders/leechers selectors switch
+# between two column layouts with a templated `{{ if .Keywords }}`
+# selector string, which our engine renders selectors literally (never as
+# a template) -- since Castrarium only ever searches by keyword, this
+# always takes upstream's "with keywords" branch, so it's hardcoded
+# directly. The date field's Jackett-specific "yyyy-MM-dd HH:mm" format
+# has no equivalent filter in this engine, so (like upstream's own
+# fallback for when the date class isn't present) it's left unparsed; the
+# site shows no real size either, so upstream's own fallback ("128 MB"
+# literal) is used outright rather than as a fallback.
+id: nipponsei
+name: Nipponsei
+description: "Nipponsei is a Private torrent tracker for Japanese ADULT ANIME"
+language: en-US
+type: public
+links:
+  - https://nipponsei.minglong.org/
+
+caps:
+  categorymappings:
+    - { id: music, cat: Audio, desc: music }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "index.php?section=Tracker&search={{ .Keywords }}"
+  rows:
+    selector: "tr.odd, tr.even"
+  fields:
+    category:
+      text: music
+    title:
+      selector: a
+      filters:
+        - name: replace
+          args: ["[Nipponsei] ", ""]
+    details:
+      text: /
+    download:
+      selector: a
+      attribute: href
+    size:
+      text: "128 MB"
+    seeders:
+      selector: "td:nth-child(2)"
+    leechers:
+      selector: "td:nth-child(3)"
+    grabs:
+      selector: "td.number"
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
