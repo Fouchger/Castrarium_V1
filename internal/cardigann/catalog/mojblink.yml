@@ -1,0 +1,85 @@
+# Ported from the Jackett project's own MojBlink definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# mojblink.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Standard form login (upstream's own definition already names its
+# form explicitly). Upstream also sends a browser User-Agent on search
+# requests, kept here since this engine already supports arbitrary
+# search headers. The `case:`-based volume-factor mapping has no
+# engine equivalent, hardcoded to upstream's own "*" default. Not
+# verified against a live account: no test account is available.
+id: mojblink
+name: MojBlink
+description: "MojBlink is a SLOVENIAN Private Torrent Tracker for GENERAL"
+language: sl-SI
+type: private
+
+links:
+  - https://www.mojblink.si/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: form
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'div.content-wrapper:has(i.ico-not_warn)'
+  test:
+    path: /
+    selector: 'a[href*="/odjava?hash_insert="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: brskanje
+  inputs:
+    search: "{{ .Keywords }}"
+    searchin: title
+    incldead: "1"
+  headers:
+    User-Agent: ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"]
+  rows:
+    selector: div.bgPreview
+  fields:
+    category:
+      selector: 'a[href^="/brskanje/"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: (\d+)
+    title:
+      selector: 'a[href^="/podrobnosti/"]'
+      attribute: title
+    details:
+      selector: 'a[href^="/podrobnosti/"]'
+      attribute: href
+    download:
+      selector: 'a[href^="/download/"]'
+      attribute: href
+    size:
+      selector: 'a[href^="/download/"]'
+    seeders:
+      selector: 'span[title="Sejalci"], span[title="Seeders"]'
+    leechers:
+      selector: 'span[title="Odjemalci"], span[title="Leechers"]'
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

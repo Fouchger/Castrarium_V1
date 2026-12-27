@@ -1,0 +1,48 @@
+# Ported from the Jackett project's own crackingpatching definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/crackingpatching.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:` block support yet),
+# category mappings trimmed to the handful Castrarium's own Torznab
+# category tree already has an equivalent for -- upstream's own per-tool
+# names (Adobe/IDM/PDF Tools/...) all collapse to the generic "PC" bucket
+# anyway. #352 batch 1.
+id: crackingpatching
+name: CrackingPatching
+description: "CrackingPatching is a Public tracker for Software and Apps"
+language: en-US
+type: public
+links:
+  - https://crackingpatching.com/
+
+caps:
+  categorymappings:
+    - { id: games, cat: PC/Games, desc: "Games" }
+    - { id: other, cat: PC, desc: "Software", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "/?s={{ .Keywords }}"
+  rows:
+    selector: article.post-entry
+  fields:
+    category:
+      text: other
+    title:
+      selector: "h2 > a"
+    details:
+      selector: "h2 > a"
+      attribute: href
+    download:
+      selector: "h2 > a"
+      attribute: href
+    date:
+      text: now
+    size:
+      text: "512 MB"
+    seeders:
+      text: 1
+    leechers:
+      text: 1

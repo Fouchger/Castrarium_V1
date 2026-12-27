@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own AnimeLayer definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# animelayer.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Category is
+# hardcoded to upstream's own default ("anime"), since this engine's
+# template rendering can't do a per-user .Config-driven category toggle
+# inline. Upstream's own elaborate Russian-month-name date-cleanup filter
+# chain is dropped (no dateparse filter in this engine either), left as
+# the site's raw, unparsed text -- same accepted cosmetic gap as other
+# ports in this catalog. Not verified against a live account: like
+# TorrentLeech (#383), this is a login-gated tracker and no test account
+# is available; the login/search mechanism itself is exercised by
+# login_test.go.
+id: animelayer
+name: AnimeLayer
+description: "AnimeLayer is a RUSSIAN Semi-Private site for Anime"
+language: ru-RU
+type: semi-private
+
+links:
+  - https://animelayer.ru/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: layer/login/
+  method: form
+  form: form#loginForm
+  inputs:
+    login: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div.error
+  test:
+    path: /
+    selector: 'a[href^="/auth/logout/"]'
+
+caps:
+  categorymappings:
+    - { id: anime, cat: TV/Anime, desc: "Anime" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrents/anime/?q={{ .Keywords }}"
+  rows:
+    selector: 'ul.torrents-list li.torrent-item:has(a[href^="/torrent/"])'
+  fields:
+    category:
+      text: anime
+    title:
+      selector: img
+      attribute: alt
+    details:
+      selector: 'a[href^="/torrent/"]'
+      attribute: href
+    download:
+      selector: 'a[href^="/torrent/"]'
+      attribute: href
+      filters:
+        - name: append
+          args: download/
+    size:
+      selector: div.info
+      filters:
+        - name: split
+          args: ["|", 2]
+    seeders:
+      selector: div.info
+      filters:
+        - name: split
+          args: ["|", 0]
+    leechers:
+      selector: div.info
+      filters:
+        - name: split
+          args: ["|", 1]
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

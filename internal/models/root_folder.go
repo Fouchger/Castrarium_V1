@@ -5,10 +5,12 @@ package models
 // Docker mount themselves. FreeSpaceBytes and Accessible are computed live
 // when listing (internal/httpapi/root_folder_handlers.go), not stored.
 //
-// MediaType is "movie", "tv" or "other" (the default for folders registered
-// before this field existed). It lets Library Import and auto-approval
-// (internal/httpapi/root_folder_default.go) know which folder to use
-// without guessing from the folder's own name.
+// MediaType is "movie", "tv", "other" (the default for folders registered
+// before this field existed) or "download". It lets Library Import and
+// auto-approval (internal/httpapi/root_folder_default.go) know which folder
+// to use without guessing from the folder's own name. "download" tags a
+// folder as qBittorrent's own download directory rather than a media
+// library, so it's excluded from auto-approval's destination picks.
 type RootFolder struct {
 	ID             int    `json:"id"`
 	Path           string `json:"path"`
@@ -21,7 +23,7 @@ type RootFolder struct {
 // media_type check-constraint values.
 func ValidRootFolderMediaType(mediaType string) bool {
 	switch mediaType {
-	case "movie", "tv", "other":
+	case "movie", "tv", "other", "download":
 		return true
 	default:
 		return false

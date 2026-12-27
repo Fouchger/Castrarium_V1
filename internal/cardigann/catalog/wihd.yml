@@ -1,0 +1,98 @@
+# Ported from the Jackett project's own WIHD definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# wihd.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login. Upstream itself has no real category id or torrent size
+# on this tracker -- both are reconstructed by Jackett from a huge
+# CSS-text `case:` table (matching phrases like "Films"/"1080p") with
+# an empty "*" default, which has no engine equivalent and would
+# degrade to the same empty value for every result anyway; both fields
+# are hardcoded here instead (category to the single catch-all mapping,
+# size omitted since it isn't real data). Upstream's own `title` field
+# stacks `.Config.vostfr`/`.Config.multilang`/`.Config.multilanguage`-
+# gated language variants, which can never be selected during this
+# engine's field-extraction pass, so the plain regex-normalized
+# `title_phase1` is used directly. The `case:`-based volume-factor
+# mapping has no engine equivalent, hardcoded to upstream's own "*"
+# default. Not verified against a live account: no test account is
+# available.
+id: wihd
+name: WIHD
+description: "WIHD (We Are HD) is a FRENCH Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: fr-FR
+type: private
+
+links:
+  - https://wihd.fr/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: 'form#login-form'
+  inputs:
+    _username: "{{ .Config.username }}"
+    _password: "{{ .Config.password }}"
+    _remember_me: "on"
+  error:
+    - selector: ':contains("\"success\":false")'
+  test:
+    path: torrents
+    selector: 'a[href*="logout"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "torrent/ajaxfiltertorrent/{{ if .Keywords }}{{ .Keywords }}{{ else }}null{{ end }}"
+  inputs:
+    exclu: "0"
+    reseed: "0"
+  rows:
+    selector: div.torrent-item
+  fields:
+    category:
+      text: "0"
+    title:
+      selector: a.torrentlink
+      attribute: title
+      filters:
+        - name: re_replace
+          args: ["(?i)(SEASON|SAISON) (\\d\\d)", "S$2"]
+        - name: re_replace
+          args: ["(?i)(SEASON|SAISON) (\\d)", "S0$2"]
+    details:
+      selector: a.torrentlink
+      attribute: href
+    download:
+      selector: div.download-item > a
+      attribute: href
+    size:
+      text: "0"
+    seeders:
+      selector: div.seeders
+      filters:
+        - name: re_replace
+          args: ["^$", "999"]
+    leechers:
+      selector: div.leechers
+      filters:
+        - name: re_replace
+          args: ["^$", "999"]
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

@@ -1,0 +1,82 @@
+# Ported from the Jackett project's own InsaneTracker definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# insanetracker.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its login form has no scrapeable page -- login.inputs are
+# POSTed straight to login.path -- using login.method: post (#352
+# batch 8). The `case:`-based volume-factor and description mappings
+# have no engine equivalent and are hardcoded to upstream's own "*"
+# default, same as every other batch. Not verified against a live
+# account: no test account is available.
+id: insanetracker
+name: InsaneTracker
+description: "InsaneTracker (iT) is a Private Torrent Tracker for 0DAY / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://newinsane.info/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    notsecure: ""
+  error:
+    - selector: div.login_error_content_text
+  test:
+    path: index.php
+    selector: 'a[href$="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: "table.torrenttable > tbody > tr:has(td.torrentmain)"
+  fields:
+    title:
+      selector: "td.torrentmain > a.torrentname"
+      attribute: title
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    details:
+      selector: "td.torrentmain > a.torrentname"
+      attribute: href
+    download:
+      selector: 'a[href*="/download.php/"]'
+      attribute: href
+    size:
+      selector: td.center.size
+    seeders:
+      selector: "td.center.data > a:first-child"
+    leechers:
+      selector: "td.center.data > a:nth-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

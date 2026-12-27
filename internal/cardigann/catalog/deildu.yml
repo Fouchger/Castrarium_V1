@@ -1,0 +1,77 @@
+# Ported from the Jackett project's own deildu.net definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# deildu.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Upstream's own
+# category-filter input is a `{{ range .Categories }}...{{ end }}`
+# template loop this engine's renderer doesn't support, so it's dropped
+# entirely (search covers every category, same as upstream's own
+# no-category-selected case); sort/order are hardcoded to upstream's own
+# defaults. The elaborate dateparse-based date filter chain is dropped,
+# left as raw, unparsed text. Not verified against a live account: like
+# TorrentLeech (#383), no test account is available.
+id: deildu
+name: deildu.net
+description: "deildu.net is an ICELANDIC Semi-Private site for Movies, TV, Music, Games, Software and Anime"
+language: is-IS
+type: semi-private
+
+links:
+  - https://deildu.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="/takelogin.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: p.error
+  test:
+    path: index.php
+    selector: 'form[action="/logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movies" }
+    - { id: "2", cat: TV, desc: "TV" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse.php?search={{ .Keywords }}&incldead=1&sort=added&type=desc"
+  rows:
+    selector: "table.br-table > tbody > tr:has(a.br-download)"
+  fields:
+    title:
+      selector: a.br-title
+    details:
+      selector: a.br-title
+      attribute: href
+    download:
+      selector: a.br-download
+      attribute: href
+    size:
+      selector: td.br-size
+    seeders:
+      selector: td.br-seed
+    leechers:
+      selector: td.br-leech
+    date:
+      selector: td.br-added
+      optional: true
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

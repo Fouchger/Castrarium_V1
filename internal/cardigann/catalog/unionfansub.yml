@@ -1,0 +1,81 @@
+# Ported from the Jackett project's own UnionFansub definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# unionfansub.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Upstream's
+# own category-filter input is a `{{ range .Categories }}...{{ end }}`
+# template loop this engine's renderer doesn't support, so it's dropped
+# (search covers every category). The `timeago` date filter isn't
+# supported either, left as raw, unparsed text. Not verified against a
+# live account: like TorrentLeech (#383), no test account is available.
+id: unionfansub
+name: UnionFansub
+description: "UnionFansub is a SPANISH Semi-Private Torrent Tracker for Anime / Manga"
+language: es-ES
+type: semi-private
+
+links:
+  - https://torrent.unionfansub.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: https://foro.unionfansub.com/member.php?action=login
+  method: form
+  form: 'form[action="member.php"]'
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    action: do_login
+    remember: "yes"
+  error:
+    - selector: 'td:contains("usuario/contraseña inválida")'
+  test:
+    path: /
+    selector: div#statusbar
+
+caps:
+  categorymappings:
+    - { id: "1", cat: TV/Anime, desc: "Anime" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse.php?search={{ .Keywords }}&incldead=1"
+  rows:
+    selector: ".tlist tr:not(:first-child)"
+  fields:
+    title:
+      selector: "td:nth-child(2) a"
+    details:
+      selector: "td:nth-child(2) a"
+      attribute: href
+    download:
+      selector: "td:nth-child(2) a"
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details.php?id=", "download.php?torrent="]
+        - name: replace
+          args: ["&hit=", "&aviso="]
+    size:
+      selector: "td:nth-last-child(5)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    date:
+      selector: "td:nth-last-child(6)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

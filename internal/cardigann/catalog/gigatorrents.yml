@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own GigaTorrents definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# gigatorrents.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), an
+# xbtitFM v2.2.09 tracker. Plain form login. Not verified against a live
+# account: no test account is available.
+id: gigatorrents
+name: GigaTorrents
+description: "GigaTorrents (GT) is a HUNGARIAN Private Torrent Tracker for GENERAL"
+language: hu-HU
+type: private
+
+links:
+  - https://gigatorrents.ws/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'div.box:has(div.title:contains("bejelentkez"))'
+  test:
+    path: index.php
+    selector: 'a[href*="logout"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrentek.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: table#torrenttable > tbody > tr
+  fields:
+    download:
+      selector: 'a[href^="/details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details.php?id=", "download.php?id="]
+    title:
+      selector: 'a[href^="/details.php?id="]'
+    details:
+      selector: 'a[href^="/details.php?id="]'
+      attribute: href
+    category:
+      selector: 'a[href^="/torrentek.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    seeders:
+      selector: "td:nth-child(8)"
+      filters:
+        - name: split
+          args: ["/", 0]
+    leechers:
+      selector: "td:nth-child(8)"
+      filters:
+        - name: split
+          args: ["/", 1]
+    size:
+      selector: "td:nth-child(6)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

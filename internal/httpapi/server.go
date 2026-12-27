@@ -106,6 +106,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/"+string(svc)+"/{action}", handleDownloaderAction(svc))
 			}
 
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/torznab", s.handleGetGrabberTorznabSettings)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/crossseed", s.handleListCrossSeedMatches)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/irc", s.handleListIrcDefinitions)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/grabber/irc", s.handleCreateIrcDefinition)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/grabber/irc/{id}", s.handleDeleteIrcDefinition)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/grabber/irc/{id}/filters", s.handleListIrcFilters)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/grabber/irc/{id}/filters", s.handleCreateIrcFilter)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/grabber/irc/{id}/filters/{filterId}", s.handleDeleteIrcFilter)
+
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/gluetun", s.handleGetGluetunSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/gluetun", s.handleSaveGluetunSettings)
 
@@ -260,6 +269,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/search", s.handleAutoSearchMovie)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
 		})
 		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
@@ -294,21 +304,38 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetSeriesMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameSeries)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/grab", s.handleGrabEpisodeRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/search", s.handleAutoSearchEpisode)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/rename", s.handleRenameEpisode)
 		})
 
 		r.Route("/indexer", func(r chi.Router) {
-			r.Use(auth.RequirePermission(models.PermissionAdmin))
-			r.Get("/", s.handleListIndexers)
-			r.Post("/", s.handleCreateIndexer)
-			r.Get("/search", s.handleSearchIndexers)
-			r.Get("/history", s.handleListIndexerHistory)
-			r.Get("/catalog", s.handleListIndexerCatalog)
-			r.Get("/{id}", s.handleGetIndexer)
-			r.Put("/{id}", s.handleUpdateIndexer)
-			r.Delete("/{id}", s.handleDeleteIndexer)
-			r.Post("/{id}/test", s.handleTestIndexer)
+			// The per-indexer Torznab/Newznab feed: what other apps and RSS
+			// readers call, so it takes ?apikey= instead of a session.
+			r.Get("/{id}/newznab", s.handleIndexerFeed)
+			r.Get("/{id}/newznab/api", s.handleIndexerFeed)
+
+			r.Group(func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleListIndexers)
+				r.Post("/", s.handleCreateIndexer)
+				r.Get("/search", s.handleSearchIndexers)
+				r.Post("/search/grab", s.handleGrabIndexerRelease)
+				r.Get("/history", s.handleListIndexerHistory)
+				r.Delete("/history", s.handleClearIndexerHistory)
+				r.Get("/stats", s.handleIndexerStats)
+				r.Get("/catalog", s.handleListIndexerCatalog)
+				r.Get("/categories", s.handleListIndexerCategories)
+				r.Post("/test", s.handleTestIndexerSettings)
+				r.Post("/testall", s.handleTestAllIndexers)
+				r.Put("/editor", s.handleBulkEditIndexers)
+				r.Delete("/editor", s.handleBulkDeleteIndexers)
+				r.Get("/{id}", s.handleGetIndexer)
+				r.Put("/{id}", s.handleUpdateIndexer)
+				r.Delete("/{id}", s.handleDeleteIndexer)
+				r.Post("/{id}/test", s.handleTestIndexer)
+			})
 		})
 	})
 

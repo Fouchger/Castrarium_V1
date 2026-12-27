@@ -1,0 +1,58 @@
+# Ported from the Jackett project's own extratorrent-st definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/extratorrent-st.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: category mappings trimmed to the handful most results fall into,
+# upstream's `timeago` relative-date filter is dropped (unsupported --
+# this engine passes the raw "8m"/"2d"-style text through as-is).
+# #352 batch 1.
+id: extratorrent-st
+name: ExtraTorrent.st
+description: "ExtraTorrent.st is a Public tracker for MOVIE / TV / GENERAL magnets"
+language: en-US
+type: public
+links:
+  - https://extratorrent.st/
+
+caps:
+  categorymappings:
+    - { id: Movies, cat: Movies, desc: "Movies", default: true }
+    - { id: TV, cat: TV, desc: "TV" }
+    - { id: Music, cat: Audio, desc: "Music" }
+    - { id: Software, cat: PC, desc: "Software" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search/?srt=added&order=desc&search={{ .Keywords }}&new=1&x=0&y=0"
+  rows:
+    selector: 'tr[class^="tl"]:has(a[href^="magnet:?xt="])'
+  fields:
+    category:
+      selector: span.c_tor
+      filters:
+        - name: replace
+          args: ["in ", ""]
+        - name: trim
+    title:
+      selector: 'a[href^="/torrent/"]:not([href$="comments"])'
+    details:
+      selector: 'a[href^="/torrent/"]'
+      attribute: href
+    download:
+      selector: 'a[href^="magnet:?xt="]'
+      attribute: href
+    date:
+      selector: "td:nth-last-of-type(5)"
+      optional: true
+    size:
+      selector: "td:nth-last-of-type(4)"
+    seeders:
+      selector: "td.sy, td.sn"
+      optional: true
+      default: "0"
+    leechers:
+      selector: "td.ly, td.ln"
+      optional: true
+      default: "0"

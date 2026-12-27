@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own Empornium definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# empornium.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a
+# Luminance tracker (same engine as cathoderaytube.yml, #352 batch 11).
+# Upstream's own login block omits `form:` entirely, relying on
+# Cardigann's documented default of matching the page's first <form> --
+# written explicitly as `form: form`. The `case:` description mapping is
+# dropped for the raw tag text. Not verified against a live account: no
+# test account is available.
+id: empornium
+name: Empornium
+description: "Empornium (EMP) is a Private Torrent Tracker for XXX"
+language: en-US
+type: private
+
+links:
+  - https://emparadise.rs/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  method: form
+  form: form
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    keeploggedin: "1"
+  error:
+    - selector: form#loginform > span.warning
+  test:
+    path: torrents.php
+    selector: "#nav_userinfo"
+
+caps:
+  categorymappings:
+    - { id: "0", cat: XXX, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    title: "{{ .Keywords }}"
+    order_by: time
+    order_way: desc
+    action: advanced
+  rows:
+    selector: 'table#torrent_table > tbody > tr[class^="torrent row"]:has(a[href*="action=download"])'
+  fields:
+    download:
+      selector: 'a[href^="/torrents.php?action=download&id="]'
+      attribute: href
+    title:
+      selector: 'a[href^="/torrents.php?id="]'
+    category:
+      selector: 'a[href*="filter_cat"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "(\\d+)]=1"
+    details:
+      selector: 'a[href^="/torrents.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0

@@ -17,9 +17,16 @@ const (
 	IndexerImplementationCardigann = "cardigann"
 )
 
-// IndexerHistoryEvent values, mirroring Prowlarr's History event types this
+// IndexerHistoryEvent values, the two of Prowlarr's History event types this
 // module records.
 const (
-	IndexerHistoryEventTest   = "indexerQuery"
-	IndexerHistoryEventSearch = "releaseGrabbed"
+	IndexerHistoryEventQuery = "indexerQuery"
+	IndexerHistoryEventGrab  = "releaseGrabbed"
+)
+
+// Where an indexer query or grab came from, shown in History's Source column.
+const (
+	IndexerSourceSearch = "Search"
+	IndexerSourceTest   = "Test"
+	IndexerSourceFeed   = "Feed"
 )

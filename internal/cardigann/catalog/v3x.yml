@@ -1,0 +1,77 @@
+# Ported from the Jackett project's own V3X definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# v3x.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). A flat JSON
+# API (not UNIT3D) hosted on a user-configurable API URL (`apiurl`,
+# itself a `.Config` setting, rendered during the request-building
+# pass where `.Config` is populated), with the API key as a query
+# parameter -- same loginViaGet-with-query-params mechanism as
+# czteam-api.yml (#352 batch 8). Upstream's own `title` field stacks
+# `.Config.vostfr`/`.Config.multilanguage`-gated language variants,
+# which can never be selected during this engine's field-extraction
+# pass (`.Config` is nil there), so the plain `title_phase1` field is
+# used directly. Not verified against a live account: no test API key
+# is available.
+id: v3x
+name: V3X
+description: "V3X is a FRENCH Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: fr-FR
+type: private
+
+links:
+  - https://v3x.club/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+  - name: apiurl
+    type: text
+    label: API URL
+    required: true
+
+login:
+  path: "https://{{ .Config.apiurl }}/indexer/search?apikey={{ .Config.apikey }}&limit=1"
+  method: get
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "https://{{ .Config.apiurl }}/indexer/search?apikey={{ .Config.apikey }}&q={{ .Keywords }}&limit=100"
+      response:
+        type: json
+  rows:
+    selector: results
+  fields:
+    category_main:
+      selector: category
+    category_sub:
+      selector: subcategory
+      optional: true
+    category:
+      text: "{{ if .Result.category_sub }}{{ .Result.category_sub }}{{ else }}{{ .Result.category_main }}{{ end }}"
+    title:
+      selector: title
+    details:
+      selector: details
+    download:
+      selector: download
+    infohash:
+      selector: infohash
+      optional: true
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

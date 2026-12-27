@@ -1,0 +1,68 @@
+# Ported from the Jackett project's own ebookbay definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/ebookbay.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:` block support yet),
+# only the first results page (upstream also tries pages 2-5 for more
+# results), category mappings trimmed to a single default bucket --
+# upstream's full book-genre tree collapses to Books/EBook either way.
+# #352 batch 1.
+id: ebookbay
+name: EBookBay
+description: "EBook Bay (EBB) is a Public Torrent Tracker for E-BOOKS"
+language: en-US
+type: public
+links:
+  - https://ebb.la/
+
+caps:
+  categorymappings:
+    - { id: EBook, cat: Books/EBook, desc: "EBook", default: true }
+    - { id: Audiobook, cat: Audio/Audiobook, desc: "Audio Books" }
+  modes:
+    search: [q]
+    book-search: [q]
+
+search:
+  paths:
+    - path: "/?s={{ .Keywords }}"
+  rows:
+    selector: "div#content > div.poststuff:has(~ div.entry a.download), div#content > div.poststuff ~ div.entry:has(a.download)"
+  fields:
+    category:
+      text: EBook
+    title:
+      selector: div.postname a
+    details:
+      selector: a.detail
+      attribute: href
+    download:
+      selector: a.detail
+      attribute: href
+    poster:
+      selector: "img[src^=\"http\"]"
+      attribute: src
+      optional: true
+    date:
+      text: now
+    size:
+      selector: "p:contains(\"File Size\")"
+      optional: true
+      default: "0"
+      filters:
+        - name: regexp
+          args: "File Size: (.+)"
+    seeders:
+      selector: "p:contains(\"Seeds\")"
+      optional: true
+      default: "0"
+      filters:
+        - name: regexp
+          args: "Seeds: (\\d+)"
+    leechers:
+      selector: "p:contains(\"Peers\")"
+      optional: true
+      default: "0"
+      filters:
+        - name: regexp
+          args: "Peers: (\\d+)"

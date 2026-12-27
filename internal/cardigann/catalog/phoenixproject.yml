@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own Phoenix Project definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# phoenixproject.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md), a Gazelle tracker. Its login form has no scrapeable page
+# -- login.inputs are POSTed straight to login.path -- using
+# login.method: post (#352 batch 8). Its own optional 2FA-code setting
+# (a plain text field the user types their current code into, sent as
+# an ordinary POST input) is already supported, since it is a config
+# setting, not a TOTP/app-generated requirement. The `case:`-based
+# volume-factor mapping has no engine equivalent, hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: phoenixproject
+name: Phoenix Project
+description: "Phoenix Project is a Private MacOS software tracker"
+language: en-US
+type: private
+
+links:
+  - https://phoenixproject.app/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: 2fa_code
+    type: text
+    label: 2FA code
+
+login:
+  path: login.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    twofa: "{{ .Config.2fa_code }}"
+    keeplogged: 1
+  error:
+    - selector: div.main div.warning-login
+  test:
+    path: torrents.php
+    selector: 'a[href^="logout.php?auth="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: PC, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    searchstr: "{{ .Keywords }}"
+    group_results: "0"
+    action: advanced
+    searchsubmit: "1"
+  rows:
+    selector: 'table.torrent_table tr.torrent:has(a[title="Download"])'
+  fields:
+    category:
+      selector: 'a[href*="filter_cat"]'
+      attribute: href
+      filters:
+        - name: regexp
+          args: "\\[(\\d+?)\\]"
+    title:
+      selector: 'a[href^="torrents.php?id="]'
+    details:
+      selector: 'a[href^="torrents.php?id="]'
+      attribute: href
+    download:
+      selector: 'span > a[href^="torrents.php?action=download&id="]'
+      attribute: href
+    size:
+      selector: td.td_size
+    seeders:
+      selector: td.td_seeders
+    leechers:
+      selector: td.td_leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

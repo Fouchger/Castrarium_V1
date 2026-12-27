@@ -139,6 +139,23 @@ func GetIndexer(ctx context.Context, pool *pgxpool.Pool, id int) (Indexer, error
 	return ix, nil
 }
 
+// GetIndexerByName returns a single indexer by its exact Name, or
+// ErrNotFound. Added for #384: a grab only carries an indexer's name (not
+// its id) through to GrabMovieRelease/GrabEpisodeRelease, but sending a
+// release to a session-gated Cardigann indexer needs the full row (its
+// stored credentials) to sign in before fetching the file.
+func GetIndexerByName(ctx context.Context, pool *pgxpool.Pool, name string) (Indexer, error) {
+	row := pool.QueryRow(ctx, `SELECT `+indexerColumns+` FROM indexers WHERE name = $1`, name)
+	ix, err := scanIndexer(row)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return Indexer{}, ErrNotFound
+		}
+		return Indexer{}, err
+	}
+	return ix, nil
+}
+
 // CreateIndexer inserts a new indexer definition.
 func CreateIndexer(ctx context.Context, pool *pgxpool.Pool, ix Indexer) (Indexer, error) {
 	row := pool.QueryRow(ctx, `

@@ -1,0 +1,87 @@
+# Ported from the Jackett project's own Coastal-Music-Crew definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# coastalcrew.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a 3xT
+# tracker. Its login page redirects away from the sign-in form unless a
+# specific cookie (one a real browser's JS would set) is already
+# present -- login.cookies (new this batch, #352 batch 11) presets it on
+# the jar first. The multi-format relative-date chain is simplified to a
+# "now" fallback, since no field reliably maps to it without the
+# dropped filters. Not verified against a live account: no test account
+# is available.
+id: coastalcrew
+name: Coastal-Music-Crew
+description: "Coastal-Music-Crew (C-M-C) is a GERMAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://coastal-crew.bounceme.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="/login.php"]'
+  cookies: ["JAVA=OK"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div#login_error
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "32", cat: Movies/HD, desc: "Movie HD" }
+    - { id: "28", cat: Movies/SD, desc: "Movie SD" }
+    - { id: "57", cat: TV/HD, desc: "Serien HD" }
+    - { id: "60", cat: TV/SD, desc: "Serien SD" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: selection.php
+  inputs:
+    search: "{{ .Keywords }}"
+    blah: "0"
+  rows:
+    selector: div.selection_wrap
+  fields:
+    title:
+      selector: a.selection_a
+      filters:
+        - name: re_replace
+          args: ["^\\[[\\w ]*\\]\\s?", ""]
+    details:
+      selector: a.selection_a
+      attribute: href
+    download:
+      selector: 'a[href^="download_ssl.php?torrent="]'
+      attribute: href
+    size:
+      selector: div.selection_unter_ad
+    seeders:
+      selector: div.selection_unter_aa
+    leechers:
+      selector: div.selection_unter_aaa
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 259200

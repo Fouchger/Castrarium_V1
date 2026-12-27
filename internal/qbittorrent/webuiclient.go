@@ -1,12 +1,15 @@
 package qbittorrent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -144,12 +147,22 @@ type Torrent struct {
 	State       string  `json:"state"`    // qbittorrent's own state string, e.g. "downloading", "uploading", "pausedUP"
 	ETA         int64   `json:"eta"`      // seconds, or a very large number if unknown
 	ContentPath string  `json:"content_path"`
+	// Ratio and SeedingTime back the share-limit engine (#390): qbittorrent's
+	// own uploaded/downloaded ratio and total seconds spent seeding. -1 for
+	// Ratio means "no data yet" (qbittorrent's own convention), matching how
+	// -2 already means "use the global default" for a limit value elsewhere
+	// in this package (see categories.go's RatioLimit).
+	Ratio       float64 `json:"ratio"`
+	SeedingTime int64   `json:"seeding_time"`
 }
 
 // AddTorrent sends a magnet link or .torrent URL to qbittorrent (the Go
 // equivalent of Radarr's own "Grab" action), tagged with category so it
 // lands in the matching save path from categories.json and so ListTorrents
 // can find it again. Must be called after a successful Login.
+//
+// qbittorrent fetches downloadURL itself, with no session of its own -- a
+// release from a login-gated indexer needs AddTorrentFile instead (#384).
 func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) error {
 	form := url.Values{"urls": {downloadURL}, "category": {category}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", strings.NewReader(form.Encode()))
@@ -167,6 +180,249 @@ func (c *Client) AddTorrent(ctx context.Context, downloadURL, category string) e
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
 		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// AddTorrentFile is AddTorrent's counterpart for a .torrent file's raw
+// bytes rather than a URL for qbittorrent to fetch itself -- the download
+// proxy's own path for a login-gated Cardigann indexer (#384): Castrarium
+// fetches the file over the tracker's authenticated session, then hands
+// qbittorrent the bytes directly instead of a URL it has no session to
+// fetch. filename only needs a plausible name/extension; qbittorrent
+// doesn't use it beyond the multipart part itself.
+func (c *Client) AddTorrentFile(ctx context.Context, filename string, data []byte, category string) error {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile("torrents", filename)
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(data); err != nil {
+		return err
+	}
+	if err := w.WriteField("category", category); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent file: %s", resp.Status, strings.TrimSpace(string(respBody)))
+	}
+	return nil
+}
+
+// AddTorrentFileAtPath is AddTorrentFile's cross-seed counterpart (#389):
+// savepath points qbittorrent at a release it already has data for on
+// disk (another tracker's torrent of the same release) instead of its
+// category's normal download path, with Automatic Torrent Management
+// turned off for this add so qbittorrent doesn't override it. When the
+// file(s) already present there match this torrent's own hash, qbittorrent
+// verifies and seeds them immediately instead of downloading — the same
+// "inject, don't re-download" behavior cross-seed itself relies on.
+func (c *Client) AddTorrentFileAtPath(ctx context.Context, filename string, data []byte, category, savepath string) error {
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile("torrents", filename)
+	if err != nil {
+		return err
+	}
+	if _, err := part.Write(data); err != nil {
+		return err
+	}
+	if err := w.WriteField("category", category); err != nil {
+		return err
+	}
+	if err := w.WriteField("savepath", savepath); err != nil {
+		return err
+	}
+	if err := w.WriteField("autoTMM", "false"); err != nil {
+		return err
+	}
+	if err := w.Close(); err != nil {
+		return err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent file at path: %s", resp.Status, strings.TrimSpace(string(respBody)))
+	}
+	return nil
+}
+
+// AddTorrentAtPath is AddTorrentFileAtPath's counterpart for a magnet link
+// or .torrent URL qbittorrent fetches itself, for cross-seeding against a
+// plain Torznab indexer (no session needed, unlike a login-gated Cardigann
+// one — see AddTorrentFileAtPath's own doc comment on why that one exists).
+func (c *Client) AddTorrentAtPath(ctx context.Context, downloadURL, category, savepath string) error {
+	form := url.Values{
+		"urls":     {downloadURL},
+		"category": {category},
+		"savepath": {savepath},
+		"autoTMM":  {"false"},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/add", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s adding torrent at path: %s", resp.Status, strings.TrimSpace(string(respBody)))
+	}
+	return nil
+}
+
+// PauseTorrent pauses one torrent -- the share-limit engine's (#390) action
+// for a tracker_rules row whose share_limit_action is "pause" once a
+// torrent crosses its ratio/seeding-time limit. qbittorrent 5 renamed this
+// action internally to "stop" (see download_monitor.go's own note on
+// pausedUP/stoppedUP), but kept /api/v2/torrents/pause as a working alias,
+// so this endpoint stays compatible with both.
+func (c *Client) PauseTorrent(ctx context.Context, hash string) error {
+	return c.torrentAction(ctx, "pause", hash)
+}
+
+// DeleteTorrent removes one torrent -- the share-limit engine's (#390)
+// action for a tracker_rules row whose share_limit_action is "remove".
+// deleteFiles also removes its data from disk; false leaves it in place
+// (e.g. when a cross-seeded copy elsewhere still needs it -- see
+// internal/grabber's own share-limit engine).
+func (c *Client) DeleteTorrent(ctx context.Context, hash string, deleteFiles bool) error {
+	form := url.Values{"hashes": {hash}, "deleteFiles": {strconv.FormatBool(deleteFiles)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/delete", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s deleting torrent: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+func (c *Client) torrentAction(ctx context.Context, action, hash string) error {
+	form := url.Values{"hashes": {hash}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/"+action, strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s on torrents/%s: %s", resp.Status, action, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// SetTorrentLocation moves a torrent's save path (POST
+// /api/v2/torrents/setLocation) -- #392's way of pointing qbittorrent at
+// the library folder a finished download (or a since-renamed file) was
+// hardlinked/copied into, instead of leaving it watching the original
+// download-folder path. qbittorrent verifies whatever it finds at the new
+// location against the torrent's own hash; when the file already present
+// there matches (as it does here -- see RenameTorrentFile's own doc
+// comment on why), it adopts it in place with no re-download.
+func (c *Client) SetTorrentLocation(ctx context.Context, hash, newPath string) error {
+	form := url.Values{"hashes": {hash}, "location": {newPath}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/setLocation", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s setting torrent location: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+// RenameTorrentFile renames one file within a torrent (POST
+// /api/v2/torrents/renameFile) -- #392's other half of keeping qbittorrent
+// pointed at the right file: oldPath/newPath are relative to the torrent's
+// *current* save path (so call this before SetTorrentLocation, while the
+// torrent is still at its original download-folder location). Safe to call
+// even though internal/mediaimport has already placed an identically
+// named copy in the library folder: this only renames qbittorrent's own
+// tracked file in its current, still-separate location (a hardlink's
+// sibling, or an independent copy -- either way, renaming one doesn't
+// touch the other) -- it doesn't touch the library copy at all. Only
+// meaningful for a single-file torrent; a season pack's multiple files
+// are left alone, matching internal/mediaimport's own single-file
+// assumption.
+func (c *Client) RenameTorrentFile(ctx context.Context, hash, oldPath, newPath string) error {
+	form := url.Values{"hash": {hash}, "oldPath": {oldPath}, "newPath": {newPath}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/renameFile", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	c.setAuth(req)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("qbittorrent WebUI returned %s renaming torrent file: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
 	return nil
 }

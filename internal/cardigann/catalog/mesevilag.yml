@@ -1,0 +1,84 @@
+# Ported from the Jackett project's own Mesevilag definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# mesevilag.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Standard form login. The `case:`-based description/volume-factor
+# mappings have no engine equivalent, hardcoded to upstream's own "*"
+# default (or dropped). Not verified against a live account: no test
+# account is available.
+id: mesevilag
+name: Mesevilag
+description: "Mesevilag (MVJ) is a HUNGARIAN Private Torrent Tracker for ANIME / TV"
+language: hu-HU
+type: private
+
+links:
+  - https://mese-vilag.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form#loginForm
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: TV, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: letoltes.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table[cellpadding="5"] > tbody > tr:has(a[onmouseover])'
+  fields:
+    category:
+      selector: 'a[href^="letoltes.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="javascript:"]'
+      attribute: title
+    details:
+      selector: span
+      attribute: id
+      filters:
+        - name: replace
+          args: ["span_bookmark_", "details.php?id="]
+    download:
+      selector: span
+      attribute: id
+      filters:
+        - name: replace
+          args: ["span_bookmark_", "download.php?id="]
+    seeders:
+      selector: "td:nth-last-child(4)"
+    leechers:
+      selector: "td:nth-last-child(3)"
+    size:
+      selector: "td:nth-last-child(5)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

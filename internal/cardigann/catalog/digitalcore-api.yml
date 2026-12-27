@@ -1,0 +1,89 @@
+# Ported from the Jackett project's own DigitalCore (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# digitalcore-api.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its own API has no `data`/`attributes` JSON:API wrapper --
+# `rows: selector: $` is this engine's root-array JSON selector (#352
+# batch 4), and `download`/`details` build their URL from `.Result._id`
+# (a plain .Result reference, not .Config, so this engine's two-pass
+# template rendering already covers it). Dropped: the `andmatch` row
+# filter (a keyword-relevance filter with no equivalent here -- every row
+# the API returns is kept), the elaborate `description`/`_tag_desc`
+# composition fields, and the `case:`-based freeleech mapping (hardcoded
+# to upstream's own "*" default). Not verified against a live account:
+# no test API key is available.
+id: digitalcore-api
+name: "DigitalCore (API)"
+description: "DigitalCore (DC) is a Private Torrent Tracker for 0DAY / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://digitalcore.club/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: api/v1/torrents
+  method: get
+  headers:
+    X-API-KEY: ["{{ .Config.apikey }}"]
+
+caps:
+  categorymappings:
+    - { id: "2", cat: Movies/SD, desc: "Movies/SD" }
+    - { id: "5", cat: Movies/HD, desc: "Movies/720p" }
+    - { id: "6", cat: Movies/HD, desc: "Movies/1080p" }
+    - { id: "4", cat: Movies/UHD, desc: "Movies/2160p" }
+    - { id: "10", cat: TV/SD, desc: "Tv/SD" }
+    - { id: "8", cat: TV/HD, desc: "Tv/720p" }
+    - { id: "9", cat: TV/HD, desc: "Tv/1080p" }
+    - { id: "18", cat: PC/0day, desc: "Apps/0DAY" }
+    - { id: "22", cat: Audio/MP3, desc: "Music/MP3" }
+    - { id: "23", cat: Audio/Lossless, desc: "Music/FLAC" }
+    - { id: "25", cat: PC/Games, desc: "Games/PC" }
+    - { id: "28", cat: Books/EBook, desc: "Ebooks" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/v1/torrents?page=search&searchText={{ .Keywords }}&limit=100"
+      response:
+        type: json
+  headers:
+    X-API-KEY: ["{{ .Config.apikey }}"]
+  rows:
+    selector: $
+  fields:
+    category:
+      selector: category
+    title:
+      selector: name
+    _id:
+      selector: id
+    details:
+      text: "/torrent/{{ .Result._id }}/"
+    download:
+      text: "/api/v1/torrents/download/{{ .Result._id }}"
+    date:
+      selector: added
+      optional: true
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
+    minimumseedtime:
+      text: 432000

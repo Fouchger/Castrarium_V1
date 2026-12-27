@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own BitTorrentFiles definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# Bittorrentfiles.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login has no form page to scrape first -- login.inputs are POSTed
+# straight to login.path -- using login.method: post (added for
+# acrossthetasman.yml, #352 batch 8). Category filtering (a
+# `{{ range .Categories }}...{{ end }}` template loop) is dropped --
+# search covers every category. `downloadvolumefactor`/
+# `uploadvolumefactor`'s per-image `case:` mappings have no equivalent
+# field type in this engine, hardcoded to upstream's own "*" defaults;
+# the two-flavour (today/yesterday vs. full date) date-cleanup chain is
+# dropped too, left as raw, unparsed text. Not verified against a live
+# account: no test account is available.
+id: bittorrentfiles
+name: BitTorrentFiles
+description: "BitTorrentFiles is a GERMAN Private Torrent Tracker for GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://bittorrentfiles.me/
+
+settings:
+  - name: user
+    type: text
+    label: Username
+    required: true
+  - name: pass
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: signin.php
+  method: post
+  inputs:
+    user: "{{ .Config.user }}"
+    pass: "{{ .Config.pass }}"
+    returnto: "%2Fbrowse.php"
+  error:
+    - selector: .error
+  test:
+    path: index.php
+    selector: 'a[href^="/logout.php?c="]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movies" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse.php?search={{ .Keywords }}&search_where=0&status=1"
+  rows:
+    selector: 'table.tableinborder > tbody > tr:has(a[href^="/download.php"])'
+  fields:
+    title:
+      selector: 'a[href^="details.php"]'
+      attribute: title
+    details:
+      selector: 'a[href^="details.php"]'
+      attribute: href
+    download:
+      selector: 'a[href^="/download.php"]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: 'a[title="Seeder"]'
+      optional: true
+      default: "0"
+    leechers:
+      selector: 'a[title="Leecher"]'
+      optional: true
+      default: "0"
+    date:
+      selector: "td:nth-child(10)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 216000

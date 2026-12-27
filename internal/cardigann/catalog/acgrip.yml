@@ -1,0 +1,47 @@
+# Ported from the Jackett project's own acgrip definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/acgrip.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:` block support yet),
+# categorymappings expanded from upstream's shorthand `categories: {1: TV}`.
+# #352 batch 1.
+id: acgrip
+name: ACG.RIP
+description: "ACG.RIP is a CHINESE Public torrent tracker for the latest anime and Japanese related torrents"
+language: zh-CN
+type: public
+links:
+  - https://acg.rip/
+
+caps:
+  categorymappings:
+    - { id: "1", cat: TV/Anime, desc: "TV", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "?term={{ .Keywords }}"
+  rows:
+    selector: tbody tr
+  fields:
+    category:
+      text: "1"
+    title:
+      selector: td.title > span.title a
+    details:
+      selector: td.title > span.title a
+      attribute: href
+    download:
+      selector: td.action a
+      attribute: href
+    size:
+      selector: td.size
+    date:
+      selector: td.date time
+      attribute: datetime
+      optional: true
+    seeders:
+      text: 1
+    leechers:
+      text: 1

@@ -2,9 +2,11 @@ package cardigann
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strconv"
 	"strings"
@@ -69,6 +71,35 @@ func BuildSearchURL(def *Definition, q Query) (string, error) {
 	return base.ResolveReference(rel).String(), nil
 }
 
+// SearchWithLogin is Search's counterpart for a private tracker (a
+// definition with a `login:` block): it signs in first using config (the
+// stored credentials, keyed by each of the definition's `settings` entries
+// -- typically "username"/"password"), then performs the same
+// fetch-and-parse Search does over the now-authenticated client.
+//
+// v1 logs in fresh on every call rather than caching and reusing a session
+// -- simpler and more robust than guessing a session's remaining lifetime,
+// at the cost of one extra request per search. See #383.
+func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[string]string, client *http.Client) ([]Result, error) {
+	if client == nil {
+		var err error
+		client, err = NewSessionClient()
+		if err != nil {
+			return nil, err
+		}
+	} else if client.Jar == nil {
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: new cookie jar: %w", err)
+		}
+		client.Jar = jar
+	}
+	if err := Login(ctx, def, client, config); err != nil {
+		return nil, err
+	}
+	return Search(ctx, def, q, client)
+}
+
 // Search renders the definition's first search path, fetches it over
 // plain HTTP, and parses the response into Results. Sites that block
 // plain HTTP clients (most public torrent trackers sit behind Cloudflare)
@@ -102,7 +133,20 @@ func Search(ctx context.Context, def *Definition, q Query, client *http.Client) 
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: read response: %w", def.ID, err)
 	}
+	if responseType(def) == "json" {
+		return ParseJSONResults(def, body)
+	}
 	return ParseResults(def, string(body))
+}
+
+// responseType is the first search path's declared response format,
+// defaulting to "html" (goquery/CSS selectors) when unset -- the only
+// format every definition before #383 used.
+func responseType(def *Definition) string {
+	if len(def.Search.Paths) == 0 || def.Search.Paths[0].Response == nil || def.Search.Paths[0].Response.Type == "" {
+		return "html"
+	}
+	return def.Search.Paths[0].Response.Type
 }
 
 // SearchViaCfsolver is Search's counterpart for a site that blocks a plain
@@ -152,6 +196,145 @@ func ParseResults(def *Definition, html string) ([]Result, error) {
 	return results, nil
 }
 
+// ParseJSONResults parses an already-fetched JSON response body into
+// Results. def.Search.Rows.Selector is a dot-path to the array of result
+// objects within the top-level JSON value (e.g. "torrentList", or
+// "data.results" for a nested one); each field's selector is then a
+// dot-path to a key within one of those objects (TorrentLeech's own
+// response is flat, so none of its fields need more than one segment, but
+// nesting is supported for whatever the next JSON-based site needs). This
+// is deliberately simpler than a real JSONPath implementation -- no
+// wildcards, filters, or array indexing beyond "the whole array" -- which
+// is all v1's one JSON-based definition (TorrentLeech, #383) needs.
+func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
+	var root any
+	if err := json.Unmarshal(body, &root); err != nil {
+		return nil, fmt.Errorf("cardigann: %s: parse JSON response: %w", def.ID, err)
+	}
+	rowsValue, err := jsonPathLookup(root, def.Search.Rows.Selector)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: rows selector %q: %w", def.ID, def.Search.Rows.Selector, err)
+	}
+	rows, ok := rowsValue.([]any)
+	if !ok {
+		return nil, fmt.Errorf("cardigann: %s: rows selector %q did not select an array", def.ID, def.Search.Rows.Selector)
+	}
+
+	results := make([]Result, 0, len(rows))
+	for i, row := range rows {
+		obj, ok := row.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("cardigann: %s: row %d: not a JSON object", def.ID, i)
+		}
+		if def.Search.Rows.Attribute != "" {
+			inner, ok := obj[def.Search.Rows.Attribute].(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("cardigann: %s: row %d: rows.attribute %q is not an object", def.ID, i, def.Search.Rows.Attribute)
+			}
+			obj = inner
+		}
+		values, err := extractJSONRow(obj, def.Search.Fields)
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: row %d: %w", def.ID, i, err)
+		}
+		results = append(results, resultFromValues(values))
+	}
+	return results, nil
+}
+
+// extractJSONRow is extractRow's JSON-response counterpart: selector
+// fields look up a dot-path key in the row object instead of running a CSS
+// selector, text (template) fields work exactly as they do for HTML.
+func extractJSONRow(row map[string]any, fields map[string]Field) (map[string]string, error) {
+	values := make(map[string]string, len(fields))
+
+	for name, field := range fields {
+		if field.Text != "" {
+			continue
+		}
+		raw, found, err := jsonFieldValue(row, field.Selector)
+		if err != nil {
+			return nil, fmt.Errorf("field %s: %w", name, err)
+		}
+		if !found {
+			if !field.Optional {
+				return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+			}
+			raw = field.Default
+		}
+		val, err := applyFilters(raw, field.Filters)
+		if err != nil {
+			return nil, fmt.Errorf("field %s: %w", name, err)
+		}
+		values[name] = val
+	}
+
+	for name, field := range fields {
+		if field.Text == "" {
+			continue
+		}
+		raw, err := renderTemplate(field.Text, templateContext{Result: values})
+		if err != nil {
+			return nil, fmt.Errorf("field %s: %w", name, err)
+		}
+		val, err := applyFilters(raw, field.Filters)
+		if err != nil {
+			return nil, fmt.Errorf("field %s: %w", name, err)
+		}
+		values[name] = val
+	}
+
+	return values, nil
+}
+
+// jsonFieldValue looks up selector (a dot-path) within row and stringifies
+// whatever it finds (a JSON string is used as-is; a number or bool is
+// formatted; null or a missing key reports not-found).
+func jsonFieldValue(row map[string]any, selector string) (value string, found bool, err error) {
+	v, err := jsonPathLookup(row, selector)
+	if err != nil {
+		return "", false, nil
+	}
+	if v == nil {
+		return "", false, nil
+	}
+	switch t := v.(type) {
+	case string:
+		return t, true, nil
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64), true, nil
+	case bool:
+		return strconv.FormatBool(t), true, nil
+	default:
+		b, err := json.Marshal(t)
+		if err != nil {
+			return "", false, err
+		}
+		return string(b), true, nil
+	}
+}
+
+// jsonPathLookup walks a dot-separated path of object keys from root,
+// erroring only on a structural mismatch (a path segment indexing into
+// something other than a JSON object) -- a simply-missing key is left to
+// the caller to treat as "not found" rather than an error. "$" (Jackett's
+// own convention, e.g. zamundalife.yml) means the root value itself, for
+// an API whose response body is a bare array rather than an object.
+func jsonPathLookup(root any, path string) (any, error) {
+	cur := root
+	if path == "" || path == "$" {
+		return cur, nil
+	}
+	for _, segment := range strings.Split(path, ".") {
+		obj, ok := cur.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("%q is not an object", segment)
+		}
+		cur = obj[segment]
+	}
+	return cur, nil
+}
+
 // extractRow resolves every field for one row. Selector/attribute fields
 // are resolved first; text (template) fields are resolved second so they
 // can reference the first pass's values via .Result.<name> -- Cardigann's
@@ -165,8 +348,11 @@ func extractRow(row *goquery.Selection, fields map[string]Field) (map[string]str
 			continue
 		}
 		raw, found := extractSelectorField(row, field)
-		if !found && !field.Optional {
-			return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+		if !found {
+			if !field.Optional {
+				return nil, fmt.Errorf("field %s: no match for selector %q", name, field.Selector)
+			}
+			raw = field.Default
 		}
 		val, err := applyFilters(raw, field.Filters)
 		if err != nil {

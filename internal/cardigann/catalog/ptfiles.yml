@@ -1,0 +1,95 @@
+# Ported from the Jackett project's own PTFiles definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# ptfiles.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login with a hidden CSRF `hash` field pulled from the login page
+# via login.selectorinputs (#352 batch 8's mechanism). The `case:`-based
+# volume-factor mappings have no engine equivalent and are dropped /
+# hardcoded to upstream's own "*" default. Not verified against a live
+# account: no test account is available.
+id: ptfiles
+name: PTFiles
+description: "PTFiles (PTF) is a Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://ptfiles.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: loginproc/
+  method: form
+  form: form#login
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    force_ssl: on
+    ssl: ""
+  selectorinputs:
+    hash:
+      selector: 'input[name="hash"]'
+      attribute: value
+  error:
+    - selector: "p.error:contains(strong)"
+  test:
+    path: index.php
+    selector: 'a[href*="&logout_hash="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "0"
+    title: "0"
+  rows:
+    selector: 'table#tortable > tbody > tr.rowhead:has(a[href^="dl.php/"]), table#tablethree > tbody > tr.rowhead:has(a[href^="dl.php/"])'
+  fields:
+    download:
+      selector: 'a[href^="dl.php/"]'
+      attribute: href
+    title:
+      selector: a.torrentlink
+      attribute: title
+    category:
+      selector: 'td[onclick*="browse.php?cat="]'
+      attribute: onclick
+      filters:
+        - name: querystring
+          args: cat
+        - name: trim
+          args: "'"
+    details:
+      selector: a.torrentlink
+      attribute: href
+    imdbid:
+      selector: 'a[href*="imdb.com/title/tt"]'
+      attribute: href
+      optional: true
+    size:
+      selector: "td:nth-last-child(3)"
+      remove: span
+    seeders:
+      selector: "td:nth-last-child(2) > span > b:nth-child(1)"
+    leechers:
+      selector: "td:nth-last-child(2) > span > b:nth-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

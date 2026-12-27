@@ -1,0 +1,49 @@
+# Ported from the Jackett project's own byrutor definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/byrutor.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:` block support yet),
+# upstream's "browse: game" fallback when Keywords is empty is dropped.
+# #352 batch 1.
+id: byrutor
+name: Byrutor
+description: "Byrutor is a RUSSIAN Public Torrent Tracker for GAMES"
+language: ru-RU
+type: public
+links:
+  - https://byrutgame.org/
+
+caps:
+  categorymappings:
+    - { id: games, cat: PC/Games, desc: "Games", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "engine/ajax/controller.php?mod=game_search&action=suggest&q={{ .Keywords }}"
+      response:
+        type: json
+  rows:
+    selector: items
+  fields:
+    category:
+      text: games
+    year:
+      selector: year
+    title_raw:
+      selector: title
+    title:
+      text: "{{ .Result.title_raw }} [{{ .Result.year }}]"
+    details:
+      selector: url
+    download:
+      selector: url
+    size:
+      text: 25GB
+    date:
+      text: now
+    seeders:
+      text: 1
+    leechers:
+      text: 1

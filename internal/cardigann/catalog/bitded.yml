@@ -1,0 +1,88 @@
+# Ported from the Jackett project's own DedBit definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bitded.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login form
+# has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). The
+# `downloadvolumefactor` `case:` mapping has no equivalent field type
+# here, hardcoded to upstream's own "*" default. Not verified against a
+# live account: no test account is available.
+id: bitded
+name: DedBit
+description: "DedBit (BiTdeD) is a Private Torrent Tracker for GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://www.dedbit.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    x: axion
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.embedded:contains("Login failed")'
+  test:
+    path: browse.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    incldead: "1"
+    search: "{{ .Keywords }}"
+  rows:
+    selector: 'table.ttable tbody tr:has(a[href^="download.php"]):not(tr.sticky)'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php"]'
+      attribute: href
+      filters:
+        - name: re_replace
+          args: ["&rand=\\d+", ""]
+    size:
+      selector: "td:nth-last-child(6)"
+    seeders:
+      selector: "td:nth-last-child(5)"
+    leechers:
+      selector: "td:nth-last-child(4)"
+    date:
+      selector: "td:nth-last-child(7)"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0

@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own SeedFile definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# seedfile.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login form has no scrapeable page -- login.inputs are POSTed straight
+# to login.path -- using login.method: post (#352 batch 8). The
+# `case:`-based description/volume-factor mappings have no engine
+# equivalent and are dropped / hardcoded to upstream's own "*" default.
+# Not verified against a live account: no test account is available.
+id: seedfile
+name: SeedFile
+description: "SeedFile (SF) is a ROMANIAN Private Torrent Tracker for 0DAY / GENERAL"
+language: ro-RO
+type: private
+
+links:
+  - https://seedfile.io/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div.recover-error2
+  test:
+    path: home
+    selector: 'a[href^="/logout.php?id="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: div.tt-row
+  fields:
+    category:
+      selector: 'a[href^="/torrents.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="/torrent/"]'
+      attribute: title
+    details:
+      selector: 'a[href^="/torrent/"]'
+      attribute: href
+    download:
+      selector: 'a[href^="/download/"]'
+      attribute: href
+    size:
+      selector: div.tt-size
+    seeders:
+      selector: div.tt-seed
+    leechers:
+      selector: div.tt-leech
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

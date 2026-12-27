@@ -146,7 +146,7 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if isNotFound(err) {
-		if byEmail, emailErr := db.GetUserByEmail(ctx, s.DB, account.Email); emailErr == nil {
+		if byEmail, emailErr := db.GetUserByEmail(ctx, s.DB, account.Email); emailErr == nil && canLinkByEmail(byEmail) {
 			user = byEmail
 		}
 	}
@@ -213,6 +213,13 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "Access denied.")
 			return
 		} else {
+			if taken, err := s.emailInUse(ctx, account.Email); err != nil {
+				writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
+				return
+			} else if taken {
+				writeError(w, http.StatusConflict, emailTakenMessage)
+				return
+			}
 			created, err := db.CreateUser(ctx, s.DB, models.User{
 				Email:        strings.ToLower(account.Email),
 				PlexUsername: account.Username,

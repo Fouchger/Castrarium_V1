@@ -1,0 +1,83 @@
+# Ported from the Jackett project's own Anthelion (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# anthelion-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Uses
+# this engine's API-key login (added for aither-api.yml, #352 batch 8),
+# with the header under the key name this tracker's own API expects
+# (X-API-KEY rather than Authorization). Its JSON response is a flat
+# Torznab-like shape (no rows.attribute unwrap needed, unlike the UNIT3D
+# trackers); `rows.count` (a result-count hint, not needed for parsing) is
+# dropped, as is the unsupported dateparse-based date filter, left as raw,
+# unparsed text. Not verified against a live account: no test API key is
+# available.
+id: anthelion-api
+name: "Anthelion (API)"
+description: "Anthelion is a Private Torrent Tracker for MOVIES"
+language: en-US
+type: private
+
+links:
+  - https://anthelion.me/
+
+settings:
+  - name: apikey
+    type: text
+    label: API Key
+    required: true
+
+login:
+  path: api.php
+  method: get
+  headers:
+    X-API-KEY: ["{{ .Config.apikey }}"]
+  error:
+    - selector: ':root:contains("Unrecognized key")'
+    - selector: ':root:contains("No API_KEY provided")'
+
+caps:
+  categorymappings:
+    - { id: "2000", cat: Movies, desc: "Movies" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api.php?t=search&o=json&q={{ .Keywords }}&limit=100&offset=0"
+      response:
+        type: json
+  headers:
+    X-API-KEY: ["{{ .Config.apikey }}"]
+  rows:
+    selector: item
+  fields:
+    category:
+      selector: category
+      optional: true
+    title:
+      selector: releaseName
+    details:
+      selector: guid
+    download:
+      selector: link
+    infohash:
+      selector: infohash
+      optional: true
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: pubDate
+      optional: true
+    downloadvolumefactor:
+      selector: downloadvolumefactor
+      optional: true
+      default: "1"
+    uploadvolumefactor:
+      selector: uploadvolumefactor
+      optional: true
+      default: "1"
+    minimumseedtime:
+      text: 259200

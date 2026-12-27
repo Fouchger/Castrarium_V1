@@ -1,0 +1,100 @@
+# Ported from the Jackett project's own SewerPT definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# sewerpt.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login with an optional two-step/2FA-code setting: a plain text
+# field the user types their current code into, sent as an ordinary
+# form input -- already supported, since it's a config setting, not a
+# TOTP/app-generated requirement (same pattern as phoenixproject.yml,
+# #352 batch 21). Not verified against a live account: no test account
+# is available.
+id: sewerpt
+name: SewerPT
+description: "SewerPT (下水道) is a CHINESE Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: zh-CN
+type: private
+
+links:
+  - https://sewerpt.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: 2facode
+    type: text
+    label: 2FA code
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    secret: ""
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    two_step_code: "{{ .Config.2facode }}"
+    ssl: yes
+    trackerssl: yes
+  error:
+    - selector: 'td.embedded:has(h2:contains("失败"))'
+    - selector: 'td.embedded:has(:contains("两步验证"))'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: torrents.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "0"
+    search_mode: "0"
+    notnewword: "1"
+  rows:
+    selector: 'table.torrents > tbody > tr:has(a[href^="details.php?id="])'
+  fields:
+    category:
+      selector: 'a[href^="?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[title][href^="details.php?id="]'
+      attribute: title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    imdbid:
+      selector: 'a[href*="imdb.com/title/tt"]'
+      attribute: href
+      optional: true
+    size:
+      selector: "td.rowfollow:nth-child(5)"
+      optional: true
+      default: 512MB
+    seeders:
+      selector: "td.rowfollow:nth-child(6)"
+    leechers:
+      selector: "td.rowfollow:nth-child(7)"
+      optional: true
+      default: "0"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

@@ -1,0 +1,107 @@
+# Ported from the Jackett project's own BiTTuRK definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# bitturk.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a TSUE 2.2
+# tracker. Its login form has no real `action`: credentials are POSTed
+# via AJAX to a different URL, named with login.submitpath (new this
+# batch, #352 batch 10); its CSRF token is scraped out of a <script>
+# tag's text with a regexp filter on the selectorinput (also new this
+# batch). The rows selector's `{{ if .Config.freeleech }}` conditional is
+# dropped -- search covers every torrent -- as is keywordsfilters and
+# each `case:`-based volume-factor mapping (hardcoded to upstream's own
+# "*" defaults); the elaborate date-parsing chain is simplified to the
+# unix-timestamp attribute alone, with a "now" fallback for the rest.
+# Not verified against a live account: no test account is available.
+id: bitturk
+name: BiTTuRK
+description: "BiTTuRK is a TURKISH Private Torrent Tracker for HD MOVIES / TV / GENERAL"
+language: tr-TR
+type: private
+
+links:
+  - https://bitturk.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "?p=home&pid=1"
+  method: form
+  form: form#loginbox_form
+  submitpath: ajax/login.php
+  inputs:
+    action: login
+    loginbox_membername: "{{ .Config.username }}"
+    loginbox_password: "{{ .Config.password }}"
+    loginbox_remember: 1
+  selectorinputs:
+    securitytoken:
+      selector: 'script:contains("stKey: ")'
+      filters:
+        - name: regexp
+          args: 'stKey: "(.+?)",'
+  error:
+    - selector: ':contains("-ERROR-")'
+  test:
+    path: "?p=home&pid=1"
+    selector: 'a[href*="/?p=logout&"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Filmler" }
+    - { id: "48", cat: TV, desc: "Televizyon" }
+    - { id: "7", cat: Audio, desc: "Müzik" }
+    - { id: "2", cat: Console, desc: "Oyun / Program" }
+    - { id: "44", cat: Books, desc: "E-Book / Eğitim" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: /
+  inputs:
+    p: torrents
+    pid: "32"
+    keywords: "{{ .Keywords }}"
+    search_type: name
+  rows:
+    selector: "table#torrents_table_classic tr:has(td.torrent_name)"
+  fields:
+    title:
+      selector: 'a[href*="?p=torrents&pid=10&action=details"]'
+    category:
+      selector: div.category_image > a
+      attribute: href
+      filters:
+        - name: querystring
+          args: cid
+    details:
+      selector: 'a[href*="?p=torrents&pid=10&action=details"]'
+      attribute: href
+    download:
+      selector: 'a[href*="?p=torrents&pid=10&action=download"]'
+      attribute: href
+    date:
+      selector: "abbr[data-time]"
+      attribute: data-time
+      optional: true
+      default: now
+    size:
+      selector: 'a[rel="torrent_size"]'
+    seeders:
+      selector: 'a[rel="torrent_seeders"]'
+    leechers:
+      selector: 'a[rel="torrent_leechers"]'
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 259200

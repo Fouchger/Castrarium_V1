@@ -1,0 +1,85 @@
+# Ported from the Jackett project's own AnimeTorrents.ro definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# animetorrentsro.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login form embeds a per-request hidden "csrf_token" that must be echoed
+# back on the POST, using login.selectorinputs (added for booktracker.yml,
+# #357). Upstream's own title field runs a regex to reorder a leading
+# tag, dropped as purely cosmetic; the category setting (the site doesn't
+# support multi-category filtering, Prowlarr's own comment notes) and the
+# dateparse-based date filter are dropped too; `downloadvolumefactor`'s
+# freeleech `case:` mapping has no equivalent field type here, hardcoded
+# to upstream's own "*" (not free) default. Not verified against a live
+# account: no test account is available.
+id: animetorrentsro
+name: AnimeTorrents.ro
+description: "AnimeTorrents.ro is a ROMANIAN Private Torrent Tracker for ANIME"
+language: ro-RO
+type: private
+
+links:
+  - https://animetorrents.ro/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    referer: /
+  selectorinputs:
+    csrf_token:
+      selector: 'input[name="csrf_token"]'
+      attribute: value
+  error:
+    - selector: 'table.main:contains("esuat")'
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+caps:
+  categorymappings:
+    - { id: "1", cat: TV/Anime, desc: "Anime" }
+    - { id: "2", cat: Books/Comics, desc: "Manga" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "browse.php?search={{ .Keywords }}&incldead=1&blah=0&cat=0"
+  rows:
+    selector: 'div > div > table > tbody > tr:has(a[href^="download.php/"])'
+  fields:
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php/"]'
+      attribute: href
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumratio:
+      text: 1.0
+    minimumseedtime:
+      text: 172800

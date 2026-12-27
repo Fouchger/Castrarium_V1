@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own Fano.in definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# fanoin.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). Both `case:`
+# volume-factor mappings have no equivalent field type here, hardcoded
+# to upstream's own "*" default; the relative-date text replacements are
+# dropped, left as raw, unparsed text. Not verified against a live
+# account: no test account is available.
+id: fanoin
+name: Fano.in
+description: "Fano.in is a LATVIAN Private Torrent Tracker for GENERAL"
+language: lv-LV
+type: private
+
+links:
+  - https://www.fano.in/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.embedded:has(h2:contains("failed"))'
+  test:
+    path: browse_old.php
+    selector: 'a[href="/logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse_old.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: tr.browse_actions
+  fields:
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    category:
+      selector: 'a[href^="browse_old.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    download:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details.php", "download.php"]
+    size:
+      selector: "td:nth-child(5)"
+    seeders:
+      selector: "td:nth-child(7)"
+    leechers:
+      selector: "td:nth-child(8)"
+    date:
+      selector: "td:nth-child(2) > small:nth-last-child(2), td:nth-child(2) > small"
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

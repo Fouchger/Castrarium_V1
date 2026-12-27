@@ -1,0 +1,89 @@
+# Ported from the Jackett project's own House of Devil definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# houseofdevil.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its login form has no scrapeable page -- login.inputs are
+# POSTed straight to login.path -- using login.method: post (#352
+# batch 8). Upstream's own rows selector has a templated
+# freeleech-only-rows conditional ({{ if .Config.onlyupload }}...{{ end
+# }}); RowsBlock.Selector is a literal string, not rendered, so the port
+# uses the "else" branch (all rows). The `case:`-based download-volume
+# mapping has no engine equivalent, hardcoded to the upstream "*"
+# default. Not verified against a live account: no test account is
+# available.
+id: houseofdevil
+name: House of Devil
+description: "House of Devil (HOD) is a GERMAN Private Torrent Tracker for GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://h-o-d.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: pin
+    type: text
+    label: PIN
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    pin: "{{ .Config.pin }}"
+  error:
+    - selector: '.tablea:contains("Fehler")'
+  test:
+    path: /
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    showsearch: "1"
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table.tableinborder[cellspacing="1"][cellpadding="0"]:not(:has(a[href="index.php"])) > tbody > tr:has(a[href^="download.php"])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php"]'
+    details:
+      selector: 'a[href^="details.php"]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php"]'
+      attribute: href
+    size:
+      selector: "td.tablea table tbody tr:nth-child(2) td:nth-child(1) b:nth-child(1)"
+    seeders:
+      selector: "td.tablea table tbody tr:nth-child(2) td:nth-child(2) b:nth-child(1)"
+    leechers:
+      selector: "td.tablea table tbody tr:nth-child(2) td:nth-child(2) > b:nth-of-type(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

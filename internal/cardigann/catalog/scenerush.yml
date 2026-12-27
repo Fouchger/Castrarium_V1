@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own SceneRush definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# scenerush.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login form has no scrapeable page -- login.inputs are POSTed straight
+# to login.path -- using login.method: post (#352 batch 8). Upstream's
+# own `category` field uses a CSS-selector-keyed `case:` mapping (no
+# engine equivalent) with no "*" default; hardcoded to Movies, the
+# tracker's most common category, same approach as karagarga.yml (#352
+# batch 17). Its `title` field's `append` filter has a templated arg
+# referencing another extracted field, unsupported (the same gap as
+# indietorrents.yml, #352 batch 17), so that decoration is dropped. Not
+# verified against a live account: no test account is available.
+id: scenerush
+name: SceneRush
+description: "SceneRush is a PORTUGUESE Private Torrent Tracker for 0DAY / GENERAL"
+language: pt-PT
+type: private
+
+links:
+  - https://www.scene-rush.pt/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'h2:contains("Falhou")'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+    blah: "0"
+  rows:
+    selector: "table[cellpadding='5'][width='96%'] > tbody > tr:has(a[href*=\"details.php?id=\"])"
+  fields:
+    category:
+      text: "0"
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(8)"
+    seeders:
+      selector: "td:nth-child(11)"
+    leechers:
+      selector: "td:nth-child(12)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

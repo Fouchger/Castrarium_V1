@@ -1,0 +1,75 @@
+# Ported from the Jackett project's own ABNormal (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# abnormal-api.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Same
+# API-key login as aither-api.yml (#352 batch 8); upstream's own API host
+# is a user-configurable `.Config.apiurl` setting, hardcoded here to its
+# default value since a search path template can't read `.Config` (only
+# login/search headers and field `text:` templates can). `downloadvolume
+# factor`'s freeleech `case:` mapping, and the multi-stage title-language
+# substitution chain, are both dropped; the dateparse-based date filter
+# is dropped too, left as raw, unparsed text. Not verified against a live
+# account: no test API key is available.
+id: abnormal-api
+name: "Abnormal (API)"
+description: "ABNormal is a FRENCH Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: fr-FR
+type: private
+
+links:
+  - https://abn.lol/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: "https://api.abn.lol/api/Release/Search?name=test&resultByPage=1"
+  method: get
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  error:
+    - selector: ':root:contains("Unauthorized")'
+
+caps:
+  categorymappings:
+    - { id: "2", cat: Movies, desc: "Movies" }
+    - { id: "1", cat: TV, desc: "Series" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "https://api.abn.lol/api/Release/Search?name={{ .Keywords }}&resultByPage=100"
+      response:
+        type: json
+  headers:
+    Authorization: ["Bearer {{ .Config.apikey }}"]
+  rows:
+    selector: $
+  fields:
+    category:
+      selector: categoryId
+    title:
+      selector: name
+    _id:
+      selector: id
+    details:
+      text: "https://abn.lol/Torrent/Details?ReleaseId={{ .Result._id }}"
+    download:
+      selector: downloadUrl
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: created
+      optional: true
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

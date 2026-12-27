@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own TorrentLeech definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# torrentleech.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope (#383): username/password login only -- an
+# account with 2FA enabled gets a clear login error rather than silently
+# failing, since alt2fatoken support isn't implemented; a single
+# keyword-search path with a fixed sort/order (no .Config-driven
+# freeleech/exclude-scene/sort/order toggles, no category-based path
+# selection, no IMDb-id search); and only the category mappings this
+# project's UI can already show.
+id: torrentleech
+name: TorrentLeech
+description: "TorrentLeech (TL) is a Private Torrent Tracker for 0DAY / GENERAL"
+language: en-US
+type: private
+links:
+  - https://www.torrentleech.org/
+
+caps:
+  categorymappings:
+    - { id: 8, cat: Movies/SD, desc: "Movies Cam" }
+    - { id: 9, cat: Movies/SD, desc: "Movies TS/TC" }
+    - { id: 11, cat: Movies/SD, desc: "Movies DVDRip/DVDScreener" }
+    - { id: 37, cat: Movies/WEB-DL, desc: "Movies WEBRip" }
+    - { id: 43, cat: Movies/HD, desc: "Movies HDRip" }
+    - { id: 14, cat: Movies/HD, desc: "Movies BlurayRip" }
+    - { id: 12, cat: Movies/DVD, desc: "Movies DVD-R" }
+    - { id: 13, cat: Movies/BluRay, desc: "Movies Bluray" }
+    - { id: 47, cat: Movies/UHD, desc: "Movies 4K" }
+    - { id: 26, cat: TV/SD, desc: "TV Episodes" }
+    - { id: 32, cat: TV/HD, desc: "TV Episodes HD" }
+    - { id: 27, cat: TV, desc: "TV Boxsets" }
+    - { id: 17, cat: PC/Games, desc: "Games PC" }
+    - { id: 23, cat: PC/ISO, desc: "PC ISO" }
+    - { id: 33, cat: PC/0day, desc: "PC 0-day" }
+    - { id: 31, cat: Audio, desc: "Audio" }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: user/account/login/
+  method: form
+  form: form[name="login-form"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: p.text-danger
+    - selector: .login-container h2:contains("One Time Password")
+  test:
+    path: /
+    selector: a[href="/user/account/logout"]
+
+search:
+  paths:
+    - path: "torrents/browse/list/exact/1/query/{{ .Keywords }}/orderby/added/order/desc"
+      response:
+        type: json
+  rows:
+    selector: torrentList
+  fields:
+    title:
+      selector: name
+    _id:
+      selector: fid
+    _filename:
+      selector: filename
+    details:
+      text: "/torrent/{{ .Result._id }}"
+    download:
+      text: "/download/{{ .Result._id }}/{{ .Result._filename }}"
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    date:
+      selector: addedTimestamp

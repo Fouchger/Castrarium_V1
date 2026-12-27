@@ -1,0 +1,101 @@
+# Ported from the Jackett project's own The Falling Angels definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# thefallingangels.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Standard form login with the `LoginBlock.Cookies`
+# mechanism (`JAVA=OK`, avoiding a jscheck redirect) and a `pin` config
+# field, same as several Gazelle-family trackers earlier in #352.
+# `rows.selector` embeds a raw Go-template conditional on
+# `.Config.freeleech`, not rendered by this engine -- stripped to its
+# else branch (same simplification as houseofdevil.yml/newretro.yml,
+# #352 batches 16 and 20). `download`'s optional-attribute field with a
+# `default:` falling back to `download_default` is supported directly
+# (Field.Default, #352 batch 8). Upstream has no numeric `category`
+# field at all (only a descriptive `categorydesc` built from two CSS
+# image/text selectors), so `category` is hardcoded to this
+# definition's single catch-all mapping. The `case:`-based
+# volume-factor mapping has no engine equivalent, hardcoded to
+# upstream's own "*" default. Not verified against a live account: no
+# test account is available.
+id: thefallingangels
+name: The Falling Angels
+description: "The Falling Angels (TFA) is a GERMAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://tfa.tf/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: pin
+    type: password
+    label: Security Pin
+    required: false
+
+login:
+  path: login.php
+  method: form
+  form: 'form[method="post"]'
+  cookies: ["JAVA=OK"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    pin: "{{ .Config.pin }}"
+  error:
+    - selector: div#login_error
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: selection.php
+  inputs:
+    search: "{{ .Keywords }}"
+    blah: "0"
+  rows:
+    selector: div.selection_wrap
+  fields:
+    category:
+      text: "0"
+    title:
+      selector: a.selection_a
+      filters:
+        - name: re_replace
+          args: ["^\\[[\\w ]*\\]\\s?", ""]
+    details:
+      selector: a.selection_a
+      attribute: href
+    download_default:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+      optional: true
+    download:
+      selector: 'a[href^="download_ssl.php?torrent="]'
+      attribute: href
+      optional: true
+      default: "{{ .Result.download_default }}"
+    size:
+      selector: div.selection_unter_ad
+    seeders:
+      selector: div.selection_unter_aa
+    leechers:
+      selector: div.selection_unter_aaa
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

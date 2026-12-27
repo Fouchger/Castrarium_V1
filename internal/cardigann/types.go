@@ -3,9 +3,13 @@
 // can search a real torrent/usenet indexer by loading a definition file
 // instead of hand-writing a scraper for each site.
 //
-// v1 scope is deliberately narrow: public trackers only (no login/session
-// flow), HTML responses only (no JSON/XML), and a subset of Jackett's
-// filter pipeline. See issue #193 for the phased plan.
+// v1 scope was public trackers only (no login/session flow), HTML
+// responses only (no JSON/XML), and a subset of Jackett's filter pipeline.
+// #383 added a login block (form POST + cookie session, for a private
+// tracker's username/password) and a JSON response mode, both still
+// narrower than Jackett's own: no XML/Torznab response type, no 2FA/CAPTCHA
+// handling, and a JSON field selector is a flat/dot-path key lookup rather
+// than a full JSONPath. See issue #193 for the original phased plan.
 package cardigann
 
 import "fmt"
@@ -19,7 +23,91 @@ type Definition struct {
 	Type        string      `yaml:"type"`
 	Links       []string    `yaml:"links"`
 	Caps        Caps        `yaml:"caps"`
-	Search      SearchBlock `yaml:"search"`
+	Login       *LoginBlock `yaml:"login,omitempty"`
+	// Settings lists this definition's user-configurable values, referenced
+	// as .Config.<name> in Login/search templates -- a private tracker's
+	// username/password above all. Only what handleCreateIndexer's
+	// validation needs is tracked (#383); Required is our own addition,
+	// since (unlike Field's `optional: true`) Jackett/Prowlarr's own
+	// `settings` schema has no equivalent flag for us to port.
+	Settings []SettingField `yaml:"settings,omitempty"`
+	Search   SearchBlock    `yaml:"search"`
+}
+
+// SettingField is one entry in a definition's `settings:` block.
+type SettingField struct {
+	Name     string `yaml:"name" json:"name"`
+	Type     string `yaml:"type" json:"type"`
+	Label    string `yaml:"label" json:"label"`
+	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
+}
+
+// LoginBlock describes a private tracker's sign-in flow: a form POST whose
+// inputs are rendered from the user's stored credentials (.Config.<name>),
+// followed by a check that the resulting session is actually authenticated.
+// A definition with no Form (an API-key tracker, typically UNIT3D-based --
+// see aither-api.yml, #352 batch 8) instead does a plain GET at Path, with
+// Headers (an API key, usually) attached -- there's no credentials POST and
+// no session cookie, just a header sent on every request. Jackett's
+// `cookie` login method and any 2FA/CAPTCHA step are still out of scope.
+type LoginBlock struct {
+	Path   string            `yaml:"path"`
+	Method string            `yaml:"method"`
+	Form   string            `yaml:"form"`
+	Inputs map[string]string `yaml:"inputs"`
+	// SubmitPath, if set, is where the credentials POST actually goes
+	// instead of the form's own `action` attribute (or the login page
+	// itself) -- an AJAX-submitted login form (bitturk.yml, #352 batch 10)
+	// that has no real `action` for a plain POST to follow.
+	SubmitPath string `yaml:"submitpath,omitempty"`
+	// SelectorInputs are additional form fields whose value is scraped off
+	// the login page itself (a CSRF-style hidden token, typically) rather
+	// than rendered from config -- see booktracker.yml for the first use.
+	SelectorInputs map[string]LoginSelectorInput `yaml:"selectorinputs,omitempty"`
+	// Headers are rendered against config and attached to every request made
+	// over the session's client from then on (both the login GET itself and
+	// every later search/download request) -- an API-key tracker's
+	// Authorization header, typically. Only the first value of each entry is
+	// used; Cardigann's own YAML always writes a one-element list here.
+	Headers map[string][]string `yaml:"headers,omitempty"`
+	// Cookies are literal "name=value" pairs set on the session's cookie jar
+	// before the login page is even fetched -- a tracker's own pre-flight
+	// anti-bot check (coastalcrew.yml's "JAVA=OK", #352 batch 11) that a real
+	// browser's JS would set, and that would otherwise redirect the login
+	// GET away from the form entirely.
+	Cookies []string     `yaml:"cookies,omitempty"`
+	Error   []LoginError `yaml:"error,omitempty"`
+	Test    *LoginTest   `yaml:"test,omitempty"`
+}
+
+// LoginSelectorInput names one value to read off the login page's own HTML
+// -- Attribute's value if set, else the matched element's text -- and send
+// back as that form field when the login is POSTed.
+type LoginSelectorInput struct {
+	Selector  string `yaml:"selector"`
+	Attribute string `yaml:"attribute,omitempty"`
+	// Filters post-processes the scraped value the same way a search Field's
+	// Filters do -- e.g. regexp-extracting a token out of a <script>
+	// element's text (bitturk.yml, #352 batch 10).
+	Filters []Filter `yaml:"filters,omitempty"`
+}
+
+// LoginError is one check run against the login response: if Selector
+// matches, the login failed. Message is the error surfaced to the user; if
+// empty, the matched element's own text is used instead.
+type LoginError struct {
+	Selector string `yaml:"selector"`
+	Message  struct {
+		Text string `yaml:"text"`
+	} `yaml:"message,omitempty"`
+}
+
+// LoginTest confirms a session is actually signed in by fetching Path and
+// checking Selector matches -- used after login, and would be used to
+// validate a reused session once this package caches one (see #383).
+type LoginTest struct {
+	Path     string `yaml:"path"`
+	Selector string `yaml:"selector"`
 }
 
 // Caps describes what the indexer supports: its category mappings and
@@ -41,9 +129,14 @@ type CategoryMapping struct {
 // SearchBlock describes how to build a search request and parse its
 // response into results.
 type SearchBlock struct {
-	Paths  []SearchPath     `yaml:"paths"`
-	Rows   RowsBlock        `yaml:"rows"`
-	Fields map[string]Field `yaml:"fields"`
+	Paths []SearchPath `yaml:"paths"`
+	// Headers are rendered against config and attached to every request made
+	// over the session's client, same as LoginBlock.Headers (some
+	// definitions declare the API key header here instead of, or as well
+	// as, under login -- both are honored).
+	Headers map[string][]string `yaml:"headers,omitempty"`
+	Rows    RowsBlock           `yaml:"rows"`
+	Fields  map[string]Field    `yaml:"fields"`
 }
 
 // SearchPath is one candidate request path, as a Go template rendered
@@ -51,14 +144,28 @@ type SearchBlock struct {
 // first path; Cardigann's own per-path `categories` selection (choosing
 // a path by requested category) is a later phase.
 type SearchPath struct {
-	Path       string   `yaml:"path"`
-	Categories []string `yaml:"categories,omitempty"`
+	Path       string        `yaml:"path"`
+	Categories []string      `yaml:"categories,omitempty"`
+	Response   *ResponseBlock `yaml:"response,omitempty"`
+}
+
+// ResponseBlock names the response body's format. An empty/missing block
+// means "html" (goquery/CSS selectors), matching every definition before
+// #383. "json" switches row/field selectors to the dot-path JSON key
+// lookup ParseJSONResults implements -- see that function's doc comment.
+type ResponseBlock struct {
+	Type string `yaml:"type"`
 }
 
 // RowsBlock selects the repeated element each result comes from (e.g. one
 // <tr> per torrent row).
 type RowsBlock struct {
 	Selector string `yaml:"selector"`
+	// Attribute, JSON responses only, unwraps each matched row to one of its
+	// own keys before field selectors run against it -- a JSON:API-style
+	// `{type, id, attributes: {...}}` row (UNIT3D's "-api" definitions, e.g.
+	// aither-api.yml, #352 batch 8) sets this to "attributes".
+	Attribute string `yaml:"attribute,omitempty"`
 }
 
 // Field extracts one named value from a result row: either a CSS selector
@@ -71,7 +178,10 @@ type Field struct {
 	Attribute string   `yaml:"attribute,omitempty"`
 	Text      string   `yaml:"text,omitempty"`
 	Optional  bool     `yaml:"optional,omitempty"`
-	Filters   []Filter `yaml:"filters,omitempty"`
+	// Default is used, before Filters run, in place of a missing Optional
+	// field's selector match -- Jackett's own `default:` key.
+	Default string   `yaml:"default,omitempty"`
+	Filters []Filter `yaml:"filters,omitempty"`
 }
 
 // Filter is one step in a field's post-processing pipeline, e.g.

@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own PolishTracker (API) definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# polishtracker-api.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its own API lives on a separate host (api.pte.nu) from
+# the site itself, with absolute URLs for both login.path and
+# search.paths[].path -- supported transparently, since an absolute URL
+# is used as-is instead of being resolved against the site's own base.
+# A flat `torrents` JSON array, not UNIT3D's `data`/`attributes`
+# wrapper (same shape as flood.yml, #352 batch 14); `rows.count` (an
+# informational result-count hint) is dropped, same as every other
+# batch. Upstream's own `title` field stacks a `.Config`-gated
+# multi-language variant that can never be selected by this engine, so
+# the plain release-title field is used directly. Not verified against
+# a live account: no test API key is available.
+id: polishtracker-api
+name: "PolishTracker (API)"
+description: "PolishTracker is a POLISH Private Torrent Tracker for 0DAY / MOVIES / GENERAL"
+language: pl-PL
+type: private
+
+links:
+  - https://pte.nu/
+
+settings:
+  - name: apikey
+    type: text
+    label: APIKey
+    required: true
+
+login:
+  path: "https://api.pte.nu/api/v3/users/me"
+  method: get
+  headers:
+    API-Key: ["{{ .Config.apikey }}"]
+  error:
+    - selector: ':root:not(:contains("details"))'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "https://api.pte.nu/api/v3/torrents"
+      response:
+        type: json
+  headers:
+    API-Key: ["{{ .Config.apikey }}"]
+  inputs:
+    search: "{{ .Keywords }}"
+    page_size: "100"
+  rows:
+    selector: torrents
+  fields:
+    _id:
+      selector: id
+    category:
+      selector: category
+    title:
+      selector: name
+    details:
+      text: "https://pte.nu/torrents/{{ .Result._id }}"
+    download:
+      text: "https://api.pte.nu/api/v3/torrents/{{ .Result._id }}/download"
+    imdbid:
+      selector: imdb_id
+      optional: true
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    size:
+      selector: size
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

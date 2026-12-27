@@ -1,0 +1,94 @@
+# Ported from the Jackett project's own Tornado definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# tornado.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Standard
+# form login using `LoginBlock.SubmitPath` (the login page isn't
+# itself the POST target) plus `login.selectorinputs` to pull a CSRF
+# security token off the login page (#352 batch 8's mechanisms).
+# `rows.selector` embeds a raw Go-template conditional on
+# `.Config.freeleech`, not rendered by this engine -- stripped to its
+# else branch (same simplification as houseofdevil.yml/newretro.yml,
+# #352 batches 16 and 20). Not verified against a live account: no
+# test account is available.
+id: tornado
+name: Tornado
+description: "Tornado is a SLOVENIAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: sl-SI
+type: private
+
+links:
+  - https://www.tornado.si/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "?p=home&pid=1"
+  method: form
+  form: form#sls_form
+  submitpath: ajax/login.php
+  inputs:
+    action: login
+    loginbox_membername: "{{ .Config.username }}"
+    loginbox_password: "{{ .Config.password }}"
+    loginbox_remember: "1"
+  selectorinputs:
+    securitytoken:
+      selector: 'script:contains("stKey: ")'
+      filters:
+        - name: regexp
+          args: 'stKey: "(.+?)",'
+  error:
+    - selector: div.error
+  test:
+    path: "?p=home&pid=1"
+    selector: div#member_info_bar
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: /
+  inputs:
+    p: torrents
+    pid: "32"
+    keywords: "{{ .Keywords }}"
+    search_type: name
+  rows:
+    selector: 'div.torrent-box[id^="torrent_"]'
+  fields:
+    category:
+      selector: 'a[href*="?p=torrents&pid=10&cid="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cid
+    title:
+      selector: 'a[href*="?p=torrents&pid=10&action=details&tid="]'
+    details:
+      selector: 'a[href*="?p=torrents&pid=10&action=details&tid="]'
+      attribute: href
+    download:
+      selector: 'a[href*="?p=torrents&pid=10&action=download&tid="]'
+      attribute: href
+    size:
+      selector: 'a[rel="torrent_size"]'
+    seeders:
+      selector: 'a[rel="torrent_seeders"]'
+    leechers:
+      selector: 'a[rel="torrent_leechers"]'
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

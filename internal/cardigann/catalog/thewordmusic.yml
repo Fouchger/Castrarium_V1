@@ -1,0 +1,93 @@
+# Ported from the Jackett project's own The Word Music definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# thewordmusic.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md).
+# Standard form login with the `LoginBlock.Cookies` mechanism
+# (`JAVA=OK`, avoiding a jscheck redirect) and a `secure_pin` config
+# field; upstream's own login block omits `form:` entirely, written
+# explicitly as `form: form`. `rows.selector` embeds a raw Go-template
+# conditional on `.Config.onlyupload`, not rendered by this engine --
+# stripped to its else branch (same simplification as
+# houseofdevil.yml/newretro.yml, #352 batches 16 and 20). The
+# `case:`-based volume-factor mapping has no engine equivalent,
+# hardcoded to upstream's own "*" default. Not verified against a live
+# account: no test account is available.
+id: thewordmusic
+name: The Word Music
+description: "The Word Music is a Private GERMAN tracker for MUSIC / MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://thewordmusic.org/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: pin
+    type: password
+    label: Security Pin
+    required: false
+
+login:
+  path: login.php
+  method: form
+  form: form
+  cookies: ["JAVA=OK"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    secure_pin: "{{ .Config.pin }}"
+    returnto: /
+  error:
+    - selector: 'table.tableinborder:contains("Anmeldung Gescheitert!") > tbody > tr > td.tablea'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Audio, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    showsearch: "1"
+    incldead: "1"
+  rows:
+    selector: 'table.tableinborder[border="0"][cellspacing="1"][cellpadding="0"][style="width:100%"] > tbody > tr:has(a[href^="download.php?torrent="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]:has(b)'
+    details:
+      selector: 'a[href^="details.php?id="]:has(b)'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    size:
+      selector: "td.content_wrap > table > tbody > tr:nth-child(2) > td:nth-child(1) > b:nth-child(1)"
+    seeders:
+      selector: "td.content_wrap > table > tbody > tr:nth-child(2) > td:nth-child(2) > b:nth-child(1)"
+    leechers:
+      selector: "td.content_wrap > table > tbody > tr:nth-child(2) > td:nth-child(2) > b:nth-child(3)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

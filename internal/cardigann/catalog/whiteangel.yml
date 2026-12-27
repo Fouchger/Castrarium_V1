@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own WhiteAngel definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# whiteangel.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Plain `login.method: post`. Upstream's own sort/order/
+# freeleech-only search preferences are `.Config` settings with no
+# functional purpose beyond cosmetic result ordering, dropped in favor
+# of plain defaults (same simplification as other batches' optional
+# sort/type settings). The `case:`-based volume-factor mappings have no
+# engine equivalent, hardcoded to upstream's own "*" default. Not
+# verified against a live account: no test account is available.
+id: whiteangel
+name: WhiteAngel
+description: "WhiteAngel is a Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://whiteangel.city/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.embedded:has(h2:contains("failed"))'
+  test:
+    path: index.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table[cellpadding="5"] tbody tr:has(a[href^="download.php?torrent="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]'
+      attribute: title
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    description:
+      selector: tr
+      attribute: data-tt-desc
+      optional: true
+    size:
+      selector: "td:nth-last-child(4)"
+    seeders:
+      selector: "td:nth-last-child(2)"
+    leechers:
+      selector: "td:last-child"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

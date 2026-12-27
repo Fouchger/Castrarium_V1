@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own Linkomanija definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# linkomanija.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its
+# login form has no scrapeable page -- login.inputs are POSTed straight
+# to login.path -- using login.method: post (#352 batch 8). The
+# `case:`-based volume-factor mapping has no engine equivalent,
+# hardcoded to upstream's own "*" default; the genre/description
+# fields are dropped as cosmetic. Not verified against a live account:
+# no test account is available.
+id: linkomanija
+name: Linkomanija
+description: "Linkomanija (LinkoM) is a LITHUANIAN Private Torrent Tracker for GENERAL"
+language: lt-LT
+type: private
+
+links:
+  - https://www.linkomanija.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div.klaida
+  test:
+    path: browse.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incldead: "1"
+  rows:
+    selector: 'table> tbody > tr:has(a[href^="details?"])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details?"]'
+    details:
+      selector: 'a[href^="details?"]'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

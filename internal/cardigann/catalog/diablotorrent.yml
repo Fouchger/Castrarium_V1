@@ -1,0 +1,91 @@
+# Ported from the Jackett project's own DiabloTorrent definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# diablotorrent.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Its login form AJAX-submits to a URL that isn't the page's
+# own form action, using login.submitpath (#352 batch 10). Upstream's
+# own two search paths (each routed to a different category subset) are
+# collapsed into one, since this engine has no per-path category
+# routing; the `case:` description mapping is dropped for the raw text.
+# Not verified against a live account: no test account is available.
+id: diablotorrent
+name: DiabloTorrent
+description: "DiabloTorrent is a HUNGARIAN Private Torrent Tracker for GENERAL"
+language: hu-HU
+type: private
+
+links:
+  - https://diablotorrent.net/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login
+  submitpath: login/run
+  method: form
+  form: form
+  inputs:
+    referer: ""
+    nev: "{{ .Config.username }}"
+    jelszo: "{{ .Config.password }}"
+    fsv: "0"
+    login: "1"
+    belepes: "1"
+    rhash: "123"
+  error:
+    - selector: ':root:contains("{"hiba":true,")'
+  test:
+    path: browse
+    selector: 'a[href*="logout"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse
+  inputs:
+    search: "{{ .Keywords }}"
+  rows:
+    selector: "div.torrent_row, div.torrent_details"
+  fields:
+    category:
+      selector: div.box_category > img
+      attribute: onclick
+      filters:
+        - name: regexp
+          args: "category\\((\\d+),\\d+\\);"
+    title:
+      selector: a.box_name_a > span
+    details:
+      selector: a.box_name_a
+      attribute: href
+    download:
+      selector: div.box_download > a
+      attribute: href
+    seeders:
+      selector: div.box_seeders
+    leechers:
+      selector: div.box_leechers
+    date:
+      selector: div.box_uploaded
+      optional: true
+    size:
+      selector: div.box_size
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 172800

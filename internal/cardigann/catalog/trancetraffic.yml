@@ -1,0 +1,77 @@
+# Ported from the Jackett project's own TranceTraffic definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# trancetraffic.yml, GPL-2.0-or-later, upgraded to Castrarium's
+# GPL-3.0 per that clause -- see THIRD_PARTY_LICENSES/jackett/
+# NOTICE.md). Plain `login.method: post`. Upstream has no numeric
+# `category` field at all (only hardcoded to `1`), ported as-is. The
+# `case:`-based volume-factor mapping has no engine equivalent,
+# hardcoded to upstream's own "*" default. Not verified against a live
+# account: no test account is available.
+id: trancetraffic
+name: TranceTraffic
+description: "TranceTraffic is a Private Torrent Tracker for MUSIC"
+language: en-US
+type: private
+
+links:
+  - https://www.trancetraffic.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: 'td.embedded:has(h2:contains("failed"))'
+  test:
+    path: index.php
+    selector: 'a[href*="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Audio, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+  rows:
+    selector: 'table.mainouter table > tbody > tr:has(a[href^="details.php?id="])'
+  fields:
+    category:
+      text: "0"
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["&hit=1", ""]
+    download:
+      selector: 'a[href^="download.php/"]'
+      attribute: href
+    size:
+      selector: "td:nth-child(7)"
+    seeders:
+      selector: "td:nth-child(9)"
+    leechers:
+      selector: "td:nth-child(10)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

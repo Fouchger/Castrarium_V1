@@ -1,9 +1,16 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
+	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 )
 
@@ -37,6 +44,86 @@ func TestTorrentStillActiveNoMatch(t *testing.T) {
 func TestTorrentStillActiveEmptyQueue(t *testing.T) {
 	if torrentStillActive(nil, "abc123", "Some.Release.Title") {
 		t.Error("expected an empty queue to report not active")
+	}
+}
+
+// fakeQbittorrent records whether it was sent a URL (the plain
+// AddTorrent-by-URL path) or a file (AddTorrentFile), for
+// sendReleaseToQbittorrentForIndexer's fallback tests below.
+func fakeQbittorrent(t *testing.T) (*httptest.Server, *bool, *bool) {
+	t.Helper()
+	gotURL := false
+	gotFile := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ct := r.Header.Get("Content-Type"); strings.HasPrefix(ct, "multipart/form-data") {
+			gotFile = true
+		} else {
+			_ = r.ParseForm()
+			if r.FormValue("urls") != "" {
+				gotURL = true
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	return server, &gotURL, &gotFile
+}
+
+func TestSendReleaseToQbittorrentForIndexerNonCardigannFallsBackToURL(t *testing.T) {
+	server, gotURL, gotFile := fakeQbittorrent(t)
+	defer server.Close()
+	client := qbittorrent.NewClient(server.URL)
+
+	ix := db.Indexer{Implementation: models.IndexerImplementationTorznab}
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, "https://example.invalid/some.torrent", "radarr-download"); err != nil {
+		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
+	}
+	if !*gotURL || *gotFile {
+		t.Errorf("expected AddTorrent-by-URL, got gotURL=%v gotFile=%v", *gotURL, *gotFile)
+	}
+}
+
+func TestSendReleaseToQbittorrentForIndexerUnknownCatalogFallsBackToURL(t *testing.T) {
+	server, gotURL, gotFile := fakeQbittorrent(t)
+	defer server.Close()
+	client := qbittorrent.NewClient(server.URL)
+
+	settings, _ := json.Marshal(cardigannSettings{CatalogID: "not-a-real-catalog-id"})
+	ix := db.Indexer{Implementation: models.IndexerImplementationCardigann, Settings: settings}
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, "https://example.invalid/some.torrent", "radarr-download"); err != nil {
+		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
+	}
+	if !*gotURL || *gotFile {
+		t.Errorf("expected AddTorrent-by-URL, got gotURL=%v gotFile=%v", *gotURL, *gotFile)
+	}
+}
+
+func TestSendReleaseToQbittorrentForIndexerLoginlessCardigannFallsBackToURL(t *testing.T) {
+	server, gotURL, gotFile := fakeQbittorrent(t)
+	defer server.Close()
+	client := qbittorrent.NewClient(server.URL)
+
+	// 1337x has no login block, so this should behave exactly like a
+	// plain Torznab indexer: hand qbittorrent the URL to fetch itself.
+	settings, _ := json.Marshal(cardigannSettings{CatalogID: "1337x"})
+	ix := db.Indexer{Implementation: models.IndexerImplementationCardigann, Settings: settings}
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, "https://1337x.to/torrent/123/x/", "radarr-download"); err != nil {
+		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
+	}
+	if !*gotURL || *gotFile {
+		t.Errorf("expected AddTorrent-by-URL, got gotURL=%v gotFile=%v", *gotURL, *gotFile)
+	}
+}
+
+func TestFilenameFromURL(t *testing.T) {
+	cases := map[string]string{
+		"https://www.torrentleech.org/download/123/some.movie.torrent": "some.movie.torrent",
+		"https://example.invalid/":                                     "release.torrent",
+		"not a url at all \x7f":                                        "release.torrent",
+	}
+	for in, want := range cases {
+		if got := filenameFromURL(in); got != want {
+			t.Errorf("filenameFromURL(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

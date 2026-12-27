@@ -1,0 +1,93 @@
+# Ported from the Jackett project's own The New Retro definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# newretro.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# page redirects away from the sign-in form unless a specific cookie
+# (one a real browser's JS would set) is already present -- same
+# mechanism as coastalcrew.yml/goldengate.yml (#352 batches 11 and 14),
+# login.cookies. Upstream's own login block omits `form:` entirely,
+# written explicitly as `form: form`. Upstream's own rows selector has a
+# templated freeleech-only-rows conditional; since RowsBlock.Selector is
+# a literal string, not rendered, the port uses the "else" branch (all
+# rows). The `case:`-based volume-factor mapping has no engine
+# equivalent, hardcoded to upstream's own "*" default. Not verified
+# against a live account: no test account is available.
+id: newretro
+name: The New Retro
+description: "The New Retro is a GERMAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: de-DE
+type: private
+
+links:
+  - https://new-retro.eu/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+  - name: pin
+    type: text
+    label: Secure PIN
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: form
+  cookies: ["JAVA=OK"]
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    secure_pin: "{{ .Config.pin }}"
+    returnto: /
+  error:
+    - selector: 'table.tableinborder:contains("Anmeldung Gescheitert!") > tbody > tr > td.tablea'
+  test:
+    path: index.php
+    selector: 'a[href="logout.php"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    showsearch: "1"
+    incldead: "1"
+  rows:
+    selector: 'table.tableinborder[border="0"][cellspacing="1"][cellpadding="0"][style="width:100%"] > tbody > tr:has(a[href^="download.php?torrent="])'
+  fields:
+    category:
+      selector: 'a[href^="browse.php?cat="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cat
+    title:
+      selector: 'a[href^="details.php?id="]:has(b)'
+    details:
+      selector: 'a[href^="details.php?id="]:has(b)'
+      attribute: href
+    download:
+      selector: 'a[href^="download.php?torrent="]'
+      attribute: href
+    size:
+      selector: "td.content_wrap > table > tbody > tr:nth-child(2) > td:nth-child(1) > b:nth-child(1)"
+    seeders:
+      selector: "td.content_wrap > table > tbody > tr:nth-child(2) > td:nth-child(2) > b:nth-child(1)"
+    leechers:
+      selector: "td.content_wrap > table > tbody > tr:nth-child(2) > td:nth-child(2) > b:nth-child(3)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

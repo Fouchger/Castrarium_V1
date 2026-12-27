@@ -1,0 +1,98 @@
+# Ported from the Jackett project's own BTNEXT definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# btnext.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), a TSUE 2.2
+# tracker -- see bitturk.yml (this batch) for the same engine, the same
+# login.submitpath/selectorinput-filters mechanism it relies on, and the
+# same simplifications applied here. Not verified against a live
+# account: no test account is available.
+id: btnext
+name: BTNEXT
+description: "BTNEXT is a Private Torrent Tracker for TV / MOVIES / GENERAL"
+language: en-US
+type: private
+
+links:
+  - https://tracker.btnext.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: "?p=home&pid=1"
+  method: form
+  form: form#loginbox_form
+  submitpath: /ajax/login.php
+  inputs:
+    action: login
+    loginbox_membername: "{{ .Config.username }}"
+    loginbox_password: "{{ .Config.password }}"
+    loginbox_remember: 1
+  selectorinputs:
+    securitytoken:
+      selector: 'script:contains("stKey: ")'
+      filters:
+        - name: regexp
+          args: 'stKey: "(.+?)",'
+  error:
+    - selector: ':contains("-ERROR-")'
+  test:
+    path: "?p=home&pid=1"
+    selector: 'a[href*="/?p=logout&"]'
+
+caps:
+  categorymappings:
+    - { id: "1", cat: Movies, desc: "Movies" }
+    - { id: "2", cat: TV, desc: "TV" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: /
+  inputs:
+    p: torrents
+    pid: "32"
+    keywords: "{{ .Keywords }}"
+    search_type: name
+  rows:
+    selector: "table#torrents_table_classic tr:has(td.torrent_name)"
+  fields:
+    title:
+      selector: 'a[href*="?p=torrents&pid=10&action=details"]'
+    category:
+      selector: div.category_image > a
+      attribute: href
+      filters:
+        - name: querystring
+          args: cid
+    details:
+      selector: 'a[href*="?p=torrents&pid=10&action=details"]'
+      attribute: href
+    download:
+      selector: 'a[href*="?p=torrents&pid=10&action=download"]'
+      attribute: href
+    date:
+      selector: "abbr[data-time]"
+      attribute: data-time
+      optional: true
+      default: now
+    size:
+      selector: 'a[rel="torrent_size"]'
+    seeders:
+      selector: 'a[rel="torrent_seeders"]'
+    leechers:
+      selector: 'a[rel="torrent_leechers"]'
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
+    minimumseedtime:
+      text: 259200
