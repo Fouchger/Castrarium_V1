@@ -564,7 +564,7 @@ func (s *Server) handlePreviewMovieRename(w http.ResponseWriter, r *http.Request
 		if existing == "" {
 			continue
 		}
-		renamed := mediaimport.MovieRenamePath(existing, movieDir(movie), movie.Title, movie.Year)
+		renamed := mediaimport.MovieRenamePath(existing, movieDir(movie), movie.Title, movie.Year, movie.Version)
 		if renamed != existing {
 			out = append(out, movieRename{movie.ID, existing, renamed})
 		}

@@ -103,7 +103,7 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		if folder == "" {
 			folder = mediaimport.MovieFolder(movie.RootFolder, movie.Title, movie.Year)
 		}
-		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, movie.Title, movie.Year)
+		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, movie.Title, movie.Year, movie.Version)
 		if err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
 			continue // left in radarr-download, retried next run

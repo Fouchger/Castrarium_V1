@@ -35,24 +35,60 @@ test.describe('east of UTC', () => {
 });
 
 test('removing a library movie asks first', async ({ page }) => {
-  let deletes = 0;
+  const deletes: unknown[] = [];
+  const movie = {
+    id: 7,
+    tmdbId: 1,
+    title: 'Keep Me',
+    year: 2000,
+    monitored: true,
+    hasFile: false,
+    qualityProfileId: 1,
+    qualityProfile: 'Any',
+    rootFolder: '/data/movies',
+    path: '/data/movies/Keep Me (2000)',
+    status: 'released',
+    minimumAvailability: 'released',
+    genres: [],
+    keywords: [],
+    tags: [],
+    sizeOnDisk: 0,
+  };
   await page.route('**/api/v1/movies', (route) =>
-    route.fulfill({
-      json: [{ id: 7, tmdbId: 1, title: 'Keep Me', year: 2000, monitored: true, hasFile: false, qualityProfileId: 1 }],
-    })
+    route.fulfill({ json: [movie] })
   );
-  await page.route('**/api/v1/movies/7', (route) => {
-    deletes++;
+  await page.route('**/api/v1/movies/editor', (route) => {
+    deletes.push(route.request().postDataJSON());
     return route.fulfill({ status: 204 });
   });
   await page.goto('/movies');
-  await page.getByText('Keep Me (2000)').hover();
-  await page.getByTitle('Remove').click();
-  await expect(page.getByTestId('modal-title').first()).toHaveText('Remove Movie');
-  await expect(page.getByText('Keep Me', { exact: true })).toBeVisible();
-  expect(deletes).toBe(0);
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  expect(deletes).toBe(0);
+
+  // Radarr's flow: delete is reached from Edit, and then asks.
+  const askToDelete = async () => {
+    await page.getByRole('img', { name: 'Keep Me' }).hover();
+    await page.getByTitle('Edit Movie').click();
+    await expect(page.getByTestId('modal-title')).toHaveText('Edit - Keep Me');
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByTestId('modal-title')).toHaveText(
+      'Delete - Keep Me'
+    );
+  };
+
+  await askToDelete();
+  await expect(page.getByText(movie.path, { exact: true })).toBeVisible();
+  expect(deletes).toHaveLength(0);
+  await page.getByTestId('modal-cancel-button').click();
+  await expect(page.getByTestId('modal-title')).toHaveCount(0);
+  expect(deletes).toHaveLength(0);
+
+  // Confirming removes that one movie and leaves its files.
+  await askToDelete();
+  await page.getByTestId('modal-ok-button').click();
+  await expect
+    .poll(() => deletes)
+    .toEqual([
+      { movieIds: [7], deleteFiles: false, addImportExclusion: false },
+    ]);
 });
 
 test('a saved light theme is applied before the app loads', async ({ page }) => {

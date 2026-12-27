@@ -29,6 +29,7 @@ import {
   formatRuntime,
   moviePath,
   rating,
+  versionTitle,
 } from './utils';
 
 export interface ViewProps {
@@ -174,17 +175,17 @@ const Actions = ({
 
 const Poster = ({ movie, props }: { movie: Movie; props: ViewProps }) => (
   <div className="group relative aspect-[2/3] overflow-hidden bg-gray-800">
-    <Link href={moviePath(movie)} title={movie.title}>
+    <Link href={moviePath(movie)} title={versionTitle(movie)}>
       <CachedImage
         type="tmdb"
         src={posterUrl(movie.posterPath)}
-        alt={movie.title}
+        alt={versionTitle(movie)}
         fill
         style={{ objectFit: 'cover' }}
       />
       {!movie.posterPath && (
         <span className="absolute inset-x-0 bottom-2 px-2 text-center text-sm text-white">
-          {movie.title}
+          {versionTitle(movie)}
         </span>
       )}
     </Link>
@@ -193,7 +194,7 @@ const Poster = ({ movie, props }: { movie: Movie; props: ViewProps }) => (
         <input
           type="checkbox"
           className="h-6 w-6"
-          aria-label={movie.title}
+          aria-label={versionTitle(movie)}
           checked={props.selected.has(movie.id)}
           onClick={(e) => props.onSelect(movie.id, e.shiftKey)}
           onChange={() => undefined}
@@ -281,8 +282,8 @@ export const Posters = (props: ViewProps) => {
           <Poster movie={m} props={props} />
           <ProgressBar movie={m} detailed={view.detailedProgressBar} />
           {view.showTitle && (
-            <div className="truncate font-semibold" title={m.title}>
-              {m.title}
+            <div className="truncate font-semibold" title={versionTitle(m)}>
+              {versionTitle(m)}
             </div>
           )}
           {view.showMonitored && (
@@ -355,7 +356,7 @@ export const Overview = (props: ViewProps) => {
                   href={moviePath(m)}
                   className="truncate text-lg font-semibold hover:text-indigo-400"
                 >
-                  {m.title}
+                  {versionTitle(m)}
                 </Link>
                 {props.canManage && (
                   <div className="flex shrink-0">
@@ -423,7 +424,7 @@ export const Table = (props: ViewProps) => {
       case 'sortTitle':
         return (
           <Link href={moviePath(m)} className="hover:text-indigo-400">
-            {m.title}
+            {versionTitle(m)}
           </Link>
         );
       case 'originalTitle':
@@ -530,7 +531,7 @@ export const Table = (props: ViewProps) => {
                 <td className="p-2">
                   <input
                     type="checkbox"
-                    aria-label={m.title}
+                    aria-label={versionTitle(m)}
                     checked={props.selected.has(m.id)}
                     onClick={(e) => props.onSelect(m.id, e.shiftKey)}
                     onChange={() => undefined}
