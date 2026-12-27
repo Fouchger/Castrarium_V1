@@ -3,7 +3,9 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"time"
 
+	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
@@ -30,6 +32,7 @@ type CalendarEvent struct {
 	Type      string `json:"type"` // 'theatrical' | 'digital' | 'physical' | 'episode'
 	Date      string `json:"date"`
 	HasFile   bool   `json:"hasFile"`
+	Status    string `json:"status,omitempty"` // 'downloaded' | 'downloading' | 'missing'
 }
 
 // handleGetCalendar implements GET /api/v1/calendar: every monitored
@@ -47,6 +50,10 @@ func (s *Server) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	now := time.Now()
+	today := now.Format("2006-01-02")
+	active := s.activeDownloads(r.Context())
+
 	events := []CalendarEvent{}
 	for _, m := range movies {
 		if !m.Monitored {
@@ -56,14 +63,22 @@ func (s *Server) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		if details.TheatricalDate != "" {
-			events = append(events, CalendarEvent{MovieID: m.ID, Title: m.Title, Type: "theatrical", Date: dateOnly(details.TheatricalDate), HasFile: m.HasFile})
-		}
-		if details.DigitalDate != "" {
-			events = append(events, CalendarEvent{MovieID: m.ID, Title: m.Title, Type: "digital", Date: dateOnly(details.DigitalDate), HasFile: m.HasFile})
-		}
-		if details.PhysicalDate != "" {
-			events = append(events, CalendarEvent{MovieID: m.ID, Title: m.Title, Type: "physical", Date: dateOnly(details.PhysicalDate), HasFile: m.HasFile})
+		// As in Radarr, a movie is only missing once it has reached its
+		// minimum availability.
+		available := autosearch.IsAvailable(m.MinimumAvailability, details.TheatricalDate, details.DigitalDate, details.PhysicalDate, now)
+		for _, release := range []struct{ kind, date string }{
+			{"theatrical", details.TheatricalDate},
+			{"digital", details.DigitalDate},
+			{"physical", details.PhysicalDate},
+		} {
+			if release.date == "" {
+				continue
+			}
+			date := dateOnly(release.date)
+			events = append(events, CalendarEvent{
+				MovieID: m.ID, Title: m.Title, Type: release.kind, Date: date, HasFile: m.HasFile,
+				Status: calendarStatus(m.HasFile, active.movies[m.ID], available && date <= today),
+			})
 		}
 	}
 
@@ -77,7 +92,10 @@ func (s *Server) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
 		if e.Title != "" {
 			title = fmt.Sprintf("%s - %s", title, e.Title)
 		}
-		events = append(events, CalendarEvent{EpisodeID: e.ID, Title: title, Type: "episode", Date: e.AirDate, HasFile: e.HasFile})
+		events = append(events, CalendarEvent{
+			EpisodeID: e.ID, Title: title, Type: "episode", Date: e.AirDate, HasFile: e.HasFile,
+			Status: calendarStatus(e.HasFile, active.hasEpisode(e), dateOnly(e.AirDate) <= today),
+		})
 	}
 
 	writeJSON(w, http.StatusOK, events)
