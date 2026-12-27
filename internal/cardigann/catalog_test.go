@@ -7,8 +7,8 @@ func TestListCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListCatalog: %v", err)
 	}
-	if len(entries) != 176 {
-		t.Fatalf("expected 176 bundled catalog entries, got %d", len(entries))
+	if len(entries) != 183 {
+		t.Fatalf("expected 183 bundled catalog entries, got %d", len(entries))
 	}
 	for i := 1; i < len(entries); i++ {
 		if entries[i-1].Name > entries[i].Name {
