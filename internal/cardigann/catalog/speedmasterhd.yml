@@ -1,0 +1,95 @@
+# Ported from the Jackett project's own speedmasterhd definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# speedmasterhd.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md),
+# simplified for this engine's scope: login.selectors: true (#436)
+# combined with login.selectorinputs (a pair of scraped hidden tokens,
+# already supported since before #431) and login.cookies (a JS-check
+# cookie the login page's own redirect would otherwise require). Upstream's
+# full category tree and .Config-driven sort/order toggles are dropped in
+# favor of one fixed category and a fixed sort order. #352 batch 36 (#436).
+id: speedmasterhd
+name: Speedmaster HD
+description: "Speedmaster HD is a GERMAN Time based Torrent Tracker for MOVIES / TV"
+language: de-DE
+type: private
+links:
+  - https://speedmaster-hd.net/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="login.php"]'
+  cookies: ["JAVA=OK"]
+  inputs:
+    'input[id="username"]': "{{ .Config.username }}"
+    'input[id="password"]': "{{ .Config.password }}"
+    'input[name="loginkeeping"]': loginkeeping
+    'input[name="loginnow"]': "yes"
+  selectors: true
+  selectorinputs:
+    uufl:
+      selector: 'input[name="uufl"]'
+      attribute: value
+    uupf:
+      selector: 'input[name="uupf"]'
+      attribute: value
+  error:
+    - selector: 'div[style^="color: #EC0000;"]'
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: selection.php
+  inputs:
+    search: "{{ .Keywords }}"
+    blah: "0"
+    orderby: added
+    sort: desc
+  rows:
+    selector: 'div.content_wrap > div.selection_wrap:has(a[href^="details.php?id="])'
+  fields:
+    category:
+      text: 1
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="download_ssl.php?torrent="]'
+      attribute: href
+    size:
+      selector: div.selection_unter_ad
+    seeders:
+      selector: div.selection_unter_aa
+      optional: true
+      default: 0
+    leechers:
+      selector: div.selection_unter_aaa
+      optional: true
+      default: 0
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

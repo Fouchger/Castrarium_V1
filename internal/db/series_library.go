@@ -15,7 +15,8 @@ var ErrSeriesAlreadyInLibrary = errors.New("series already in library")
 
 const seriesLibraryColumns = `
 	sl.id, sl.tmdb_id, sl.title, sl.year, sl.poster_path, sl.monitored,
-	sl.quality_profile_id, qp.name, sl.root_folder, sl.added_at
+	sl.quality_profile_id, qp.name, sl.root_folder, sl.added_at,
+	COALESCE(sl.folder_path, ''), sl.series_type, sl.season_folder
 `
 
 const seriesLibraryFrom = `FROM series_library sl JOIN quality_profile qp ON qp.id = sl.quality_profile_id`
@@ -114,6 +115,7 @@ func scanSeriesLibraryEntry(row pgx.Row) (models.SeriesLibraryEntry, error) {
 	if err := row.Scan(
 		&e.ID, &e.TmdbID, &e.Title, &year, &posterPath, &e.Monitored,
 		&e.QualityProfileID, &e.QualityProfile, &e.RootFolder, &e.AddedAt,
+		&e.FolderPath, &e.SeriesType, &e.SeasonFolder,
 	); err != nil {
 		return models.SeriesLibraryEntry{}, err
 	}

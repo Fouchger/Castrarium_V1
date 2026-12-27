@@ -192,7 +192,7 @@ func TestManualCatalog1337x(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	searchURL, err := BuildSearchURL(def, Query{Keywords: "ubuntu"})
+	searchURL, err := BuildSearchURL(def, Query{Keywords: "ubuntu"}, nil)
 	if err != nil {
 		t.Fatalf("BuildSearchURL: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestManualCatalog1337x(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cfsolver.Solve: %v", err)
 	}
-	results, err := ParseResults(def, solved.HTML)
+	results, err := ParseResults(def, solved.HTML, nil)
 	if err != nil {
 		t.Fatalf("ParseResults: %v", err)
 	}

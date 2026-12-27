@@ -16,7 +16,7 @@ var ErrAlreadyInLibrary = errors.New("movie already in library")
 const movieLibraryColumns = `
 	ml.id, ml.tmdb_id, ml.title, ml.year, ml.poster_path, ml.monitored,
 	ml.quality_profile_id, qp.name, qp.cutoff, ml.root_folder, ml.has_file,
-	ml.file_quality, ml.added_at
+	ml.file_quality, ml.added_at, ml.folder_path, ml.minimum_availability
 `
 
 const movieLibraryFrom = `FROM movie_library ml JOIN quality_profile qp ON qp.id = ml.quality_profile_id`
@@ -167,11 +167,11 @@ func RemoveMovieFromLibrary(ctx context.Context, pool *pgxpool.Pool, id int) err
 func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
 	var e models.MovieLibraryEntry
 	var year *int
-	var posterPath, fileQuality, cutoff *string
+	var posterPath, fileQuality, cutoff, folderPath *string
 	if err := row.Scan(
 		&e.ID, &e.TmdbID, &e.Title, &year, &posterPath, &e.Monitored,
 		&e.QualityProfileID, &e.QualityProfile, &cutoff, &e.RootFolder, &e.HasFile,
-		&fileQuality, &e.AddedAt,
+		&fileQuality, &e.AddedAt, &folderPath, &e.MinimumAvailability,
 	); err != nil {
 		return models.MovieLibraryEntry{}, err
 	}
@@ -184,6 +184,9 @@ func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
 	if fileQuality != nil {
 		e.FileQuality = *fileQuality
 	}
+	if folderPath != nil {
+		e.FolderPath = *folderPath
+	}
 	if cutoff != nil {
 		e.QualityCutoff = *cutoff
 	}
@@ -195,4 +198,57 @@ func nullableInt(v int) any {
 		return nil
 	}
 	return v
+}
+
+// ListMovieFolderPaths returns every folder a library movie was imported
+// from, what Radarr's MovieRepository.AllMoviePaths() is used for.
+func ListMovieFolderPaths(ctx context.Context, pool *pgxpool.Pool) (map[string]bool, error) {
+	rows, err := pool.Query(ctx, `SELECT folder_path FROM movie_library WHERE folder_path IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := map[string]bool{}
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, err
+		}
+		out[path] = true
+	}
+	return out, rows.Err()
+}
+
+// SetMovieImportOptions records what Library Import chose for a title it
+// has just added.
+func SetMovieImportOptions(ctx context.Context, pool *pgxpool.Pool, id int, folderPath string, monitored bool, minimumAvailability string) error {
+	_, err := pool.Exec(ctx,
+		`UPDATE movie_library SET folder_path = NULLIF($1, ''), monitored = $2, minimum_availability = $3 WHERE id = $4`,
+		folderPath, monitored, minimumAvailability, id)
+	return err
+}
+
+// SetMovieFolderPath records which folder holds a movie.
+func SetMovieFolderPath(ctx context.Context, pool *pgxpool.Pool, id int, folderPath string) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET folder_path = $1 WHERE id = $2`, folderPath, id)
+	return err
+}
+
+// MarkMovieFileMissing records that a movie's file is gone from disk, and
+// stops reporting the title as available.
+func MarkMovieFileMissing(ctx context.Context, pool *pgxpool.Pool, id int) error {
+	var tmdbID int
+	err := pool.QueryRow(ctx, `
+		UPDATE movie_library SET has_file = false, file_quality = NULL
+		WHERE id = $1
+		RETURNING tmdb_id
+	`, id).Scan(&tmdbID)
+	if err != nil {
+		return err
+	}
+	_, err = pool.Exec(ctx,
+		`UPDATE media SET status = $1, updated_at = now() WHERE media_type = 'movie' AND tmdb_id = $2 AND status = $3`,
+		models.MediaStatusDeleted, tmdbID, models.MediaStatusAvailable)
+	return err
 }

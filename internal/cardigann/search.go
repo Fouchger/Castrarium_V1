@@ -43,7 +43,12 @@ const defaultTimeout = 20 * time.Second
 // Cloudflare-protected indexer's request through internal/cfsolver instead
 // of a plain http.Client -- can fetch the URL itself and hand the response
 // HTML to ParseResults.
-func BuildSearchURL(def *Definition, q Query) (string, error) {
+//
+// config renders def.Search.Inputs (#434), appended to the URL as query
+// parameters -- unless the first path sets `method: post`, where Inputs
+// instead becomes the request's body (see searchRequestBody) and plays no
+// part in the URL at all.
+func BuildSearchURL(def *Definition, q Query, config map[string]string) (string, error) {
 	base, err := url.Parse(def.Links[0])
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
@@ -68,7 +73,61 @@ func BuildSearchURL(def *Definition, q Query) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: invalid rendered path %q: %w", def.ID, relPath, err)
 	}
-	return base.ResolveReference(rel).String(), nil
+	full := base.ResolveReference(rel)
+	if len(def.Search.Inputs) > 0 && searchMethod(def) != "post" {
+		values := full.Query()
+		rendered, err := renderSearchInputs(def, q, config)
+		if err != nil {
+			return "", err
+		}
+		for name, v := range rendered {
+			values.Set(name, v)
+		}
+		full.RawQuery = values.Encode()
+	}
+	return full.String(), nil
+}
+
+// searchMethod is the first search path's declared HTTP method, defaulting
+// to "get" when unset.
+func searchMethod(def *Definition) string {
+	if len(def.Search.Paths) == 0 || def.Search.Paths[0].Method == "" {
+		return "get"
+	}
+	return def.Search.Paths[0].Method
+}
+
+// renderSearchInputs renders every def.Search.Inputs entry against q and
+// config -- shared by BuildSearchURL (GET: appended as query parameters)
+// and searchRequestBody (POST: form-encoded as the request body) so both
+// use the exact same values.
+func renderSearchInputs(def *Definition, q Query, config map[string]string) (map[string]string, error) {
+	rendered := make(map[string]string, len(def.Search.Inputs))
+	for name, tmplStr := range def.Search.Inputs {
+		v, err := renderTemplate(tmplStr, templateContext{Keywords: q.Keywords, Config: config})
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: render search input %s: %w", def.ID, name, err)
+		}
+		rendered[name] = v
+	}
+	return rendered, nil
+}
+
+// searchRequestBody renders def.Search.Inputs as a form-encoded POST body
+// (#434) -- a search whose method is "post" sends its parameters there
+// instead of in the URL, Jackett's own mechanism for a tracker whose
+// search endpoint expects POST, same as many of its login endpoints
+// already do.
+func searchRequestBody(def *Definition, q Query, config map[string]string) (string, error) {
+	rendered, err := renderSearchInputs(def, q, config)
+	if err != nil {
+		return "", err
+	}
+	values := url.Values{}
+	for name, v := range rendered {
+		values.Set(name, v)
+	}
+	return values.Encode(), nil
 }
 
 // SearchWithLogin is Search's counterpart for a private tracker (a
@@ -124,14 +183,27 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 		}
 	}
 
-	reqURL, err := BuildSearchURL(def, q)
+	reqURL, err := BuildSearchURL(def, q, config)
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("cardigann: %s: build request: %w", def.ID, err)
+	var req *http.Request
+	if searchMethod(def) == "post" {
+		body, err := searchRequestBody(def, q, config)
+		if err != nil {
+			return nil, err
+		}
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, reqURL, strings.NewReader(body))
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: build request: %w", def.ID, err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("cardigann: %s: build request: %w", def.ID, err)
+		}
 	}
 
 	resp, err := client.Do(req)
@@ -148,9 +220,9 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 		return nil, fmt.Errorf("cardigann: %s: read response: %w", def.ID, err)
 	}
 	if responseType(def) == "json" {
-		return ParseJSONResults(def, body)
+		return ParseJSONResults(def, body, config)
 	}
-	return ParseResults(def, string(body))
+	return ParseResults(def, string(body), config)
 }
 
 // applySearchHeaders renders def.Search.Headers against config and, if
@@ -197,8 +269,8 @@ func responseType(def *Definition) string {
 // separately-tracked limitation where cfsolver doesn't clear its specific
 // challenge variant, which this function inherits rather than works
 // around (that's a cfsolver fix, not a cardigann one).
-func SearchViaCfsolver(ctx context.Context, def *Definition, q Query) ([]Result, error) {
-	reqURL, err := BuildSearchURL(def, q)
+func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string) ([]Result, error) {
+	reqURL, err := BuildSearchURL(def, q, config)
 	if err != nil {
 		return nil, err
 	}
@@ -206,12 +278,17 @@ func SearchViaCfsolver(ctx context.Context, def *Definition, q Query) ([]Result,
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
 	}
-	return ParseResults(def, solved.HTML)
+	return ParseResults(def, solved.HTML, config)
 }
 
-// ParseResults parses already-fetched response HTML into Results using
-// the definition's row selector and field extraction rules.
-func ParseResults(def *Definition, html string) ([]Result, error) {
+// ParseResults parses already-fetched response HTML into Results using the
+// definition's row selector and field extraction rules. config (#432) is
+// made available to a field's own text: template as .Config, alongside
+// .Result -- a tracker whose download link embeds the user's own passkey
+// or API key directly (e.g. 1ptbar-api.yml: "download: text:
+// \"/download.php/{{ .Result.id }}/{{ .Config.passkey }}\"") needs it
+// there, not just in the search path's own template.
+func ParseResults(def *Definition, html string, config map[string]string) ([]Result, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: parse response: %w", def.ID, err)
@@ -220,7 +297,7 @@ func ParseResults(def *Definition, html string) ([]Result, error) {
 	var results []Result
 	var rowErr error
 	doc.Find(def.Search.Rows.Selector).EachWithBreak(func(_ int, row *goquery.Selection) bool {
-		values, err := extractRow(row, def.Search.Fields)
+		values, err := extractRow(row, def.Search.Fields, config)
 		if err != nil {
 			rowErr = fmt.Errorf("cardigann: %s: row %d: %w", def.ID, len(results), err)
 			return false
@@ -244,7 +321,7 @@ func ParseResults(def *Definition, html string) ([]Result, error) {
 // is deliberately simpler than a real JSONPath implementation -- no
 // wildcards, filters, or array indexing beyond "the whole array" -- which
 // is all v1's one JSON-based definition (TorrentLeech, #383) needs.
-func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
+func ParseJSONResults(def *Definition, body []byte, config map[string]string) ([]Result, error) {
 	var root any
 	if err := json.Unmarshal(body, &root); err != nil {
 		return nil, fmt.Errorf("cardigann: %s: parse JSON response: %w", def.ID, err)
@@ -271,7 +348,7 @@ func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
 			}
 			obj = inner
 		}
-		values, err := extractJSONRow(obj, def.Search.Fields)
+		values, err := extractJSONRow(obj, def.Search.Fields, config)
 		if err != nil {
 			return nil, fmt.Errorf("cardigann: %s: row %d: %w", def.ID, i, err)
 		}
@@ -283,7 +360,7 @@ func ParseJSONResults(def *Definition, body []byte) ([]Result, error) {
 // extractJSONRow is extractRow's JSON-response counterpart: selector
 // fields look up a dot-path key in the row object instead of running a CSS
 // selector, text (template) fields work exactly as they do for HTML.
-func extractJSONRow(row map[string]any, fields map[string]Field) (map[string]string, error) {
+func extractJSONRow(row map[string]any, fields map[string]Field, config map[string]string) (map[string]string, error) {
 	values := make(map[string]string, len(fields))
 
 	for name, field := range fields {
@@ -311,7 +388,7 @@ func extractJSONRow(row map[string]any, fields map[string]Field) (map[string]str
 		if field.Text == "" {
 			continue
 		}
-		raw, err := renderTemplate(field.Text, templateContext{Result: values})
+		raw, err := renderTemplate(field.Text, templateContext{Result: values, Config: config})
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
 		}
@@ -378,7 +455,7 @@ func jsonPathLookup(root any, path string) (any, error) {
 // can reference the first pass's values via .Result.<name> -- Cardigann's
 // own two-pass composition pattern. A field with no match and no
 // `optional: true` fails the row; an optional one is left empty.
-func extractRow(row *goquery.Selection, fields map[string]Field) (map[string]string, error) {
+func extractRow(row *goquery.Selection, fields map[string]Field, config map[string]string) (map[string]string, error) {
 	values := make(map[string]string, len(fields))
 
 	for name, field := range fields {
@@ -403,7 +480,7 @@ func extractRow(row *goquery.Selection, fields map[string]Field) (map[string]str
 		if field.Text == "" {
 			continue
 		}
-		raw, err := renderTemplate(field.Text, templateContext{Result: values})
+		raw, err := renderTemplate(field.Text, templateContext{Result: values, Config: config})
 		if err != nil {
 			return nil, fmt.Errorf("field %s: %w", name, err)
 		}
@@ -443,4 +520,68 @@ func resultFromValues(v map[string]string) Result {
 		Leechers: leechers,
 		Date:     v["date"],
 	}
+}
+
+// FetchDownloadPage fetches detailsURL with a plain, unauthenticated
+// client -- the public-tracker counterpart to login.go's
+// FetchAuthenticated, for a two-step download (#433, def.Download) on a
+// definition with no login at all.
+func FetchDownloadPage(ctx context.Context, def *Definition, detailsURL string) ([]byte, error) {
+	client := &http.Client{Timeout: defaultTimeout}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, detailsURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: build details request: %w", def.ID, err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: fetch %s: %w", def.ID, detailsURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("cardigann: %s: %s returned %s", def.ID, detailsURL, resp.Status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("cardigann: %s: read details response: %w", def.ID, err)
+	}
+	return body, nil
+}
+
+// ResolveDownload extracts the real download link (a magnet URI or a
+// direct .torrent URL) from an already-fetched details-page document,
+// trying each of def.Download.Selectors in order until one produces a
+// non-empty value -- Jackett's own "two-step download" mechanism (#433):
+// a details-page link stands in for a direct one on the search results
+// page, and a second selector pass over that details page finds the real
+// link.
+func ResolveDownload(def *Definition, html string) (string, error) {
+	if def.Download == nil || len(def.Download.Selectors) == 0 {
+		return "", fmt.Errorf("cardigann: %s: no download selectors defined", def.ID)
+	}
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return "", fmt.Errorf("cardigann: %s: parse details page: %w", def.ID, err)
+	}
+	for _, sel := range def.Download.Selectors {
+		node := doc.Find(sel.Selector).First()
+		if node.Length() == 0 {
+			continue
+		}
+		raw := strings.TrimSpace(node.Text())
+		if sel.Attribute != "" {
+			attr, ok := node.Attr(sel.Attribute)
+			if !ok {
+				continue
+			}
+			raw = attr
+		}
+		val, err := applyFilters(raw, sel.Filters)
+		if err != nil {
+			return "", fmt.Errorf("cardigann: %s: download selector: %w", def.ID, err)
+		}
+		if val != "" {
+			return val, nil
+		}
+	}
+	return "", fmt.Errorf("cardigann: %s: no download selector matched the details page", def.ID)
 }

@@ -34,6 +34,31 @@ type Definition struct {
 	// `settings` schema has no equivalent flag for us to port.
 	Settings []SettingField `yaml:"settings,omitempty"`
 	Search   SearchBlock    `yaml:"search"`
+	// Download resolves the real download link on a tracker whose search
+	// results page only ever links to a details page, never a direct
+	// magnet/torrent link (#433) -- a second fetch of that details page,
+	// then a second selector pass over it. Nil for every other definition,
+	// which gets its download link directly from search.fields.download as
+	// it always has.
+	Download *DownloadBlock `yaml:"download,omitempty"`
+}
+
+// DownloadBlock is a definition's top-level `download:` block, Jackett's
+// own "two-step download" mechanism (#433): Selectors is tried in order
+// against the row's own details-page document (not the search results
+// page) until one produces a non-empty value, which becomes the result's
+// real download link.
+type DownloadBlock struct {
+	Selectors []DownloadSelector `yaml:"selectors"`
+}
+
+// DownloadSelector is one entry in a DownloadBlock's `selectors:` list --
+// the same selector/attribute/filters shape a search field uses, just run
+// against the details page instead of a search-results row.
+type DownloadSelector struct {
+	Selector  string   `yaml:"selector"`
+	Attribute string   `yaml:"attribute,omitempty"`
+	Filters   []Filter `yaml:"filters,omitempty"`
 }
 
 // SettingField is one entry in a definition's `settings:` block.
@@ -83,6 +108,12 @@ type LoginBlock struct {
 	Cookies []string     `yaml:"cookies,omitempty"`
 	Error   []LoginError `yaml:"error,omitempty"`
 	Test    *LoginTest   `yaml:"test,omitempty"`
+	// Selectors (#436) changes what each Inputs key means: instead of the
+	// literal form field name to submit, it's a CSS selector run against
+	// the login form, whose matched element's own `name` attribute is the
+	// real field name -- a site that randomizes/obfuscates its form field
+	// names per request, so they can't be hardcoded in the definition.
+	Selectors bool `yaml:"selectors,omitempty"`
 }
 
 // LoginSelectorInput names one value to read off the login page's own HTML
@@ -140,8 +171,17 @@ type SearchBlock struct {
 	// definitions declare the API key header here instead of, or as well
 	// as, under login -- both are honored).
 	Headers map[string][]string `yaml:"headers,omitempty"`
-	Rows    RowsBlock           `yaml:"rows"`
-	Fields  map[string]Field    `yaml:"fields"`
+	// Inputs (#434) are extra request parameters, each rendered against
+	// .Keywords/.Config, sent alongside the first path's own templated
+	// query string: as query parameters for a plain GET, or (when that
+	// path sets `method: post`) as a form-encoded POST body instead of a
+	// query string at all. Jackett's own mechanism for a search that
+	// needs more than one parameter, or a parameter that only makes sense
+	// as a separate field (a sort/order/category toggle) rather than
+	// spliced into the path template by hand.
+	Inputs map[string]string `yaml:"inputs,omitempty"`
+	Rows   RowsBlock         `yaml:"rows"`
+	Fields map[string]Field  `yaml:"fields"`
 }
 
 // SearchPath is one candidate request path, as a Go template rendered
@@ -149,9 +189,13 @@ type SearchBlock struct {
 // first path; Cardigann's own per-path `categories` selection (choosing
 // a path by requested category) is a later phase.
 type SearchPath struct {
-	Path       string        `yaml:"path"`
-	Categories []string      `yaml:"categories,omitempty"`
+	Path       string         `yaml:"path"`
+	Categories []string       `yaml:"categories,omitempty"`
 	Response   *ResponseBlock `yaml:"response,omitempty"`
+	// Method is "post" to send SearchBlock.Inputs as a form-encoded POST
+	// body (#434) instead of the default: appended to Path as a GET query
+	// string.
+	Method string `yaml:"method,omitempty"`
 }
 
 // ResponseBlock names the response body's format. An empty/missing block

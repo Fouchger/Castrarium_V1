@@ -1,0 +1,58 @@
+# Ported from the Jackett project's own torrentdownload definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# torrentdownload.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0
+# per that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md),
+# simplified for this engine's scope: a two-step download (#433) -- the
+# search results page links only to a details page, which carries the
+# real magnet link. Upstream's full category list and its own sort
+# setting are both dropped in favor of one fixed, default category and a
+# fixed "created" sort order (no .Config-driven sort toggle). #352 batch
+# 34 (#433).
+id: torrentdownload
+name: TorrentDownload
+description: "TorrentDownload is a Public torrent meta-search engine"
+language: en-US
+type: public
+links:
+  - https://www.torrentdownload.info/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Other, default: true }
+  modes:
+    search: [q]
+
+download:
+  selectors:
+    - selector: 'a[href^="magnet:?xt="]'
+      attribute: href
+
+search:
+  paths:
+    - path: "{{ if .Keywords }}searchd?q={{ .Keywords }}{{ else }}/{{ end }}"
+  rows:
+    selector: table.table2 > tbody > tr:has(span.smallish)
+  fields:
+    category:
+      text: 1
+    title:
+      selector: "div.tt-name > a[href^=\"/\"]"
+    details:
+      selector: "div.tt-name > a[href^=\"/\"]"
+      attribute: href
+    size:
+      selector: td:nth-child(3)
+    seeders:
+      selector: td.tdseed
+      optional: true
+      default: 0
+    leechers:
+      selector: td.tdleech
+      optional: true
+      default: 0
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

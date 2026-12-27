@@ -283,6 +283,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/history", s.handleListDownloadHistory)
 		r.With(auth.RequirePermission(0)).Get("/calendar", s.handleGetCalendar)
 		r.With(auth.RequirePermission(0)).Get("/collections", s.handleListCollections)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections/{id}/monitor", s.handleSetCollectionMonitored)
 		r.Route("/rootfolder", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListRootFolders)
@@ -292,9 +293,14 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 		r.Route("/libraryimport", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
-			r.Get("/scan", s.handleScanLibraryImport)
+			r.Get("/folders", s.handleListLibraryImportFolders)
+			r.Get("/lookup", s.handleLookupLibraryImport)
+			r.Post("/rescan", s.handleScanMovieDisk)
 			r.Post("/", s.handleRunLibraryImport)
-			r.Get("/series/scan", s.handleScanSeriesLibraryImport)
+			r.Get("/series/folders", s.handleListSeriesImportFolders)
+			r.Get("/series/lookup", s.handleLookupSeriesImport)
+			r.Get("/series/scan", s.handleGetSeriesScan)
+			r.Post("/series/scan", s.handleStartSeriesScan)
 			r.Post("/series", s.handleRunSeriesLibraryImport)
 		})
 

@@ -69,14 +69,33 @@ func Movie(contentPath, rootFolder, title string, year int) (string, error) {
 // "Series (Year)/Season NN/Series (Year) - SxxEyy.ext", the per-episode
 // equivalent of Movie (including Movie's own upgrade-replace behavior).
 func Episode(contentPath, rootFolder, seriesTitle string, year, season, episode int) (string, error) {
+	return EpisodeInto(contentPath, SeriesDir(rootFolder, seriesTitle, year), seriesTitle, year, season, episode, true)
+}
+
+// SeriesDir is the folder this package's naming gives a series.
+func SeriesDir(rootFolder, seriesTitle string, year int) string {
+	return filepath.Join(rootFolder, sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year)))
+}
+
+// episodePath returns where an episode file goes under seriesDir, and its
+// name without extension.
+func episodePath(seriesDir, seriesTitle string, year, season, episode int, seasonFolder bool) (dir, baseName string) {
+	dir = seriesDir
+	if seasonFolder {
+		dir = filepath.Join(seriesDir, fmt.Sprintf("Season %02d", season))
+	}
+	seriesName := sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year))
+	return dir, sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode))
+}
+
+// EpisodeInto is Episode for a series whose folder and Season Folder setting
+// are already known.
+func EpisodeInto(contentPath, seriesDir, seriesTitle string, year, season, episode int, seasonFolder bool) (string, error) {
 	ext, err := singleFileExt(contentPath)
 	if err != nil {
 		return "", err
 	}
-	seriesName := sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year))
-	seasonFolder := fmt.Sprintf("Season %02d", season)
-	dir := filepath.Join(rootFolder, seriesName, seasonFolder)
-	baseName := sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode))
+	dir, baseName := episodePath(seriesDir, seriesTitle, year, season, episode, seasonFolder)
 	return place(contentPath, dir, baseName, ext)
 }
 
@@ -95,12 +114,9 @@ func RenameMovie(existingPath, rootFolder, title string, year int) (string, erro
 
 // RenameEpisode is RenameMovie's per-episode counterpart, using Episode's
 // own naming convention.
-func RenameEpisode(existingPath, rootFolder, seriesTitle string, year, season, episode int) (string, error) {
+func RenameEpisode(existingPath, seriesDir, seriesTitle string, year, season, episode int, seasonFolder bool) (string, error) {
 	ext := filepath.Ext(existingPath)
-	seriesName := sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year))
-	seasonFolder := fmt.Sprintf("Season %02d", season)
-	dir := filepath.Join(rootFolder, seriesName, seasonFolder)
-	baseName := sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode))
+	dir, baseName := episodePath(seriesDir, seriesTitle, year, season, episode, seasonFolder)
 	return renamePlace(existingPath, dir, baseName, ext)
 }
 
@@ -257,4 +273,9 @@ func copyFile(src, dest string) error {
 		return fmt.Errorf("mediaimport: flushing %s: %w", dest, err)
 	}
 	return out.Close()
+}
+
+// MovieFolder is the folder Movie imports a title into.
+func MovieFolder(rootFolder, title string, year int) string {
+	return filepath.Join(rootFolder, sanitize(fmt.Sprintf("%s (%d)", title, year)))
 }

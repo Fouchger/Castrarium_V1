@@ -146,10 +146,17 @@ func Login(ctx context.Context, def *Definition, client *http.Client, config map
 	}
 
 	values := url.Values{}
-	for name, tmplStr := range def.Login.Inputs {
+	for key, tmplStr := range def.Login.Inputs {
 		rendered, err := renderTemplate(tmplStr, templateContext{Config: config})
 		if err != nil {
-			return fmt.Errorf("cardigann: %s: render login input %s: %w", def.ID, name, err)
+			return fmt.Errorf("cardigann: %s: render login input %s: %w", def.ID, key, err)
+		}
+		name := key
+		if def.Login.Selectors {
+			name, err = resolveLoginInputName(form, key)
+			if err != nil {
+				return fmt.Errorf("cardigann: %s: %w", def.ID, err)
+			}
 		}
 		values.Set(name, rendered)
 	}
@@ -382,6 +389,23 @@ func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		base = http.DefaultTransport
 	}
 	return base.RoundTrip(req)
+}
+
+// resolveLoginInputName finds, within form, the element selector selects
+// and returns its own `name` attribute -- the real POST field name to
+// submit under, for a definition whose login.selectors: true means its
+// Inputs keys are CSS selectors rather than literal field names (#436),
+// used when a site randomizes/obfuscates its login form's field names.
+func resolveLoginInputName(form *goquery.Selection, selector string) (string, error) {
+	el := form.Find(selector).First()
+	if el.Length() == 0 {
+		return "", fmt.Errorf("login input selector %q not found in the login form", selector)
+	}
+	name, ok := el.Attr("name")
+	if !ok || name == "" {
+		return "", fmt.Errorf("login input selector %q matched an element with no name attribute", selector)
+	}
+	return name, nil
 }
 
 // checkLoginErrors reports the first login.error entry whose selector

@@ -1,0 +1,90 @@
+# Ported from the Jackett project's own extremebits definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# extremebits.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: login.selectors: true (#436) -- the login
+# form's field names are obfuscated, so login.inputs' keys are CSS
+# selectors, resolved against the fetched login page, rather than literal
+# field names. Upstream's full category tree, `case:`-based freeleech
+# detection (no `case:` support in this engine's Field) and .Config-driven
+# sort/order/freeleech toggles are dropped in favor of one fixed category,
+# a fixed sort order, and a fixed "now" date. #352 batch 36 (#436).
+id: extremebits
+name: ExtremeBits
+description: "ExtremeBits is a Private Torrent Tracker for EXTREME SPORTS"
+language: en-US
+type: private
+links:
+  - https://extremebits.net/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Movies, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: login.php
+  method: form
+  form: 'form[action="takelogin.php"]'
+  inputs:
+    'input[placeholder="Username"]': "{{ .Config.username }}"
+    'input[placeholder="Password"]': "{{ .Config.password }}"
+  selectors: true
+  error:
+    - selector: h2:contains("fail")
+  test:
+    path: index.php
+    selector: a[href="logout.php"]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    search: "{{ .Keywords }}"
+    incl: 1
+    searchin: 0
+    sort: 4
+    type: desc
+  rows:
+    selector: 'table.crowdedtablecenter > tbody > tr:has(a[href^="details.php?id="])'
+  fields:
+    category:
+      text: 1
+    title:
+      selector: 'a[href^="details.php?id="]'
+    details:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href^="details.php?id="]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details.php", "download.php"]
+    seeders:
+      selector: td:nth-of-type(7)
+      optional: true
+      default: 0
+    leechers:
+      selector: td:nth-of-type(8)
+      optional: true
+      default: 0
+    size:
+      selector: td:nth-of-type(10)
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
