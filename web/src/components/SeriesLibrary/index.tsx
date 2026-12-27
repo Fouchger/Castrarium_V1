@@ -11,7 +11,13 @@ import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { PlusIcon, EyeIcon, EyeSlashIcon, TrashIcon } from '@heroicons/react/24/outline';
+import {
+  PlusIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  PencilSquareIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
@@ -40,6 +46,9 @@ const messages = defineMessages('components.SeriesLibrary', {
   addfailed: 'Unable to add this series.',
   removed: '<strong>{title}</strong> removed from the library.',
   qualityprofile: 'Quality Profile',
+  renamefiles: 'Rename Files',
+  renamed: '{count, plural, one {# file} other {# files}} renamed.',
+  renamefailed: 'Unable to rename this series\u2019 files.',
 });
 
 interface SeriesLibraryEntry {
@@ -180,6 +189,26 @@ const SeriesLibrary = () => {
     }
   };
 
+  const renameSeries = async (entry: SeriesLibraryEntry) => {
+    setPendingId(entry.id);
+    try {
+      const { data } = await axios.post<{ renamed: number }>(
+        `/api/v1/series/${entry.id}/rename`
+      );
+      addToast(intl.formatMessage(messages.renamed, { count: data.renamed }), {
+        appearance: 'success',
+        autoDismiss: true,
+      });
+    } catch {
+      addToast(intl.formatMessage(messages.renamefailed), {
+        appearance: 'error',
+        autoDismiss: true,
+      });
+    } finally {
+      setPendingId(null);
+    }
+  };
+
   const removeSeries = async (entry: SeriesLibraryEntry) => {
     setPendingId(entry.id);
     try {
@@ -280,6 +309,15 @@ const SeriesLibrary = () => {
                         ))}
                       </select>
                     )}
+                    <Button
+                      buttonType="ghost"
+                      buttonSize="sm"
+                      disabled={pendingId === entry.id}
+                      title={intl.formatMessage(messages.renamefiles)}
+                      onClick={() => renameSeries(entry)}
+                    >
+                      <PencilSquareIcon className="h-4 w-4" />
+                    </Button>
                     <Button
                       buttonType="danger"
                       buttonSize="sm"
