@@ -1,0 +1,86 @@
+# Ported from the Jackett project's own TrackerMK definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# trackermk.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). `rows.selector`
+# embeds a raw Go-template conditional on `.Config.freeleech`, not
+# rendered by this engine -- stripped to its else branch (same
+# simplification as houseofdevil.yml/newretro.yml, #352 batches 16 and
+# 20). The `case:`-based volume-factor mapping has no engine
+# equivalent, hardcoded to upstream's own "*" default. Not verified
+# against a live account: no test account is available.
+id: trackermk
+name: TrackerMK
+description: "TrackerMK is a MACEDONIAN Private Torrent Tracker for MOVIES / TV / GENERAL"
+language: mk-MK
+type: private
+
+links:
+  - https://trackermk.com/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+    logout: ""
+  error:
+    - selector: 'table:contains("Грешка!")'
+  test:
+    path: index.php
+    selector: 'a[href*="/logout.php?logouthash="]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Movies, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    do: search
+    keywords: "{{ .Keywords }}"
+    search_type: t_name
+    category: "0"
+    include_dead_torrents: "yes"
+  rows:
+    selector: 'table.sortable tr:has(a[href*="/download.php?id="])'
+  fields:
+    category:
+      selector: 'a[href*="/browse.php?category="]'
+      attribute: href
+      filters:
+        - name: querystring
+          args: category
+    title:
+      selector: 'a[href*="/details.php?id="]'
+    details:
+      selector: 'a[href*="/details.php?id="]'
+      attribute: href
+    download:
+      selector: 'a[href*="/download.php?id="]'
+      attribute: href
+    size:
+      selector: "td:nth-last-child(5)"
+    seeders:
+      selector: "td:nth-last-child(3)"
+    leechers:
+      selector: "td:nth-last-child(2)"
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

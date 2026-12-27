@@ -1,0 +1,88 @@
+# Ported from the Jackett project's own Torrent.LT definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# torrentlt.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md). Its login
+# form has no scrapeable page -- login.inputs are POSTed straight to
+# login.path -- using login.method: post (#352 batch 8). `rows.after: 1`
+# is an informational/pagination directive with no engine equivalent,
+# omitted (same as mdan.yml, #352 batch 19). `title`'s `prepend` filter
+# has a templated arg referencing another extracted field, unsupported
+# (the same gap as indietorrents.yml, #352 batch 17), so that "banned
+# title" decoration is dropped. The `case:`-based description mapping
+# has no engine equivalent and is dropped. Not verified against a live
+# account: no test account is available.
+id: torrentlt
+name: Torrent.LT
+description: "Torrent.LT is a LITHUANIAN Private Torrent Tracker for 0DAY / GENERAL"
+language: lt-LT
+type: private
+
+links:
+  - https://torrent.ai/
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: lt/account-login.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  error:
+    - selector: div.klaida
+    - selector: p.error_text
+  test:
+    path: lt/main
+    selector: 'a[href="myaccount"]'
+
+caps:
+  categorymappings:
+    - { id: "0", cat: Other, desc: "All" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: lt/torrents
+  inputs:
+    search: "{{ .Keywords }}"
+  rows:
+    selector: 'table> tbody > tr[class^="torrents-table__"]'
+  fields:
+    category:
+      selector: 'td[class^="category-icon_cell"] a'
+      attribute: href
+      filters:
+        - name: querystring
+          args: cats
+    download:
+      selector: 'td a[href^="download?id="]'
+      attribute: href
+      optional: true
+    title:
+      selector: 'div[class^="torrent-name"] a'
+    details:
+      selector: 'div[class^="torrent-name"] a'
+      attribute: href
+    seeders:
+      selector: "td.seeders_cell:not(:has(i))"
+      optional: true
+      default: "0"
+    leechers:
+      selector: "td.leechers_cell:not(:has(i))"
+      optional: true
+      default: "0"
+    size:
+      selector: td.size_cell
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1
