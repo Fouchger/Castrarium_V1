@@ -200,14 +200,16 @@ func (s *Server) handleRenameSeries(w http.ResponseWriter, r *http.Request) {
 // at it if it was grabbed. Shared by handleRenameEpisode (one episode) and
 // handleRenameSeries (every episode with a file).
 func renameEpisodeFile(ctx context.Context, pool *pgxpool.Pool, series models.SeriesLibraryEntry, episode models.Episode) (string, error) {
-	seasonFolder := "Season " + pad2(episode.SeasonNumber)
-	dir := filepath.Join(series.RootFolder, sanitizeForLookup(series.Title, series.Year), seasonFolder)
+	dir := seriesDir(series)
+	if series.SeasonFolder {
+		dir = filepath.Join(dir, "Season "+pad2(episode.SeasonNumber))
+	}
 	existingPath, err := findEpisodeVideoFile(dir, episode.SeasonNumber, episode.EpisodeNumber)
 	if err != nil {
 		return "", err
 	}
 
-	newPath, err := mediaimport.RenameEpisode(existingPath, series.RootFolder, series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber)
+	newPath, err := mediaimport.RenameEpisode(existingPath, seriesDir(series), series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber, series.SeasonFolder)
 	if err != nil {
 		return "", err
 	}
