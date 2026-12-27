@@ -1,0 +1,49 @@
+# Ported from the Jackett project's own 97d definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/97d.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: the query is sent directly on the path (no `inputs:` block support
+# yet), dropping upstream's category/filter/sort settings and its
+# conditional "browse all" fallback when Keywords is empty. #352 batch 1.
+id: 97d
+name: 97D
+description: "97D is a Public BitTorrent index for 3X Asian and international media"
+language: en-US
+type: public
+links:
+  - https://97d.org/
+
+caps:
+  categorymappings:
+    - { id: "2_0", cat: XXX, desc: "Real Life" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "api/v3/torrents?q={{ .Keywords }}"
+      response:
+        type: json
+  rows:
+    selector: items
+  fields:
+    category:
+      selector: category
+    title:
+      selector: name
+    _id:
+      selector: id
+    details:
+      text: "/view/{{ .Result._id }}"
+    download:
+      text: "/download/{{ .Result._id }}.torrent"
+    size:
+      selector: size
+    date:
+      selector: created_at
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers
+    grabs:
+      selector: downloads

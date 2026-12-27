@@ -1,0 +1,53 @@
+# Ported from the Jackett project's own catorrent definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/catorrent.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:`/`.Today`/`.Config`
+# support yet, so upstream's "browse current year" fallback and its
+# Referer header are dropped). #352 batch 1.
+id: catorrent
+name: Catorrent
+description: "Catorrent is a RUSSIAN Public Torrent Tracker for GAMES"
+language: ru-RU
+type: public
+links:
+  - https://catorrent.net/
+
+caps:
+  categorymappings:
+    - { id: PC, cat: PC/Games, desc: "PC", default: true }
+    - { id: PS4, cat: Console/PS4, desc: "Playstation 4" }
+    - { id: XBOX, cat: Console/XBox, desc: "Xbox" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "index.php?do=search&subaction=search&search_start=0&result_from=1&story={{ .Keywords }}"
+  rows:
+    selector: div.short_game_search
+  fields:
+    category:
+      selector: div.icon_default
+      optional: true
+      default: PC
+    title:
+      selector: div.short_game_title
+    details:
+      selector: "a[href$=\".html\"]"
+      attribute: href
+    download:
+      selector: "a[href$=\".html\"]"
+      attribute: href
+    poster:
+      selector: img
+      attribute: src
+      optional: true
+    date:
+      text: now
+    size:
+      text: "512 MB"
+    seeders:
+      text: 1
+    leechers:
+      text: 1

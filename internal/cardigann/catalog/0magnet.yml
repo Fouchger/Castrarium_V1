@@ -1,0 +1,49 @@
+# Ported from the Jackett project's own 0magnet definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/0magnet.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: no .Today template var (upstream's "browse current year" fallback
+# when Keywords is empty is dropped; an empty search just hits the bare
+# search page), categorymappings expanded from upstream's shorthand
+# `categories: {XXX: XXX}`, upstream's separate top-level `download:
+# infohash:` magnet-synthesis block is dropped since the row's own anchor
+# href is already a direct magnet link. #352 batch 1.
+id: 0magnet
+name: 0Magnet
+description: "\u00d8Magnet is a CHINESE Public tracker for Asian 3X (JAV)"
+language: zh-CN
+type: public
+links:
+  - https://16mag.net/
+
+caps:
+  categorymappings:
+    - { id: XXX, cat: XXX, desc: "XXX", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "search?q={{ .Keywords }}"
+  rows:
+    selector: 'table > tbody > tr:has(td):not(:contains("We couldn''t find anything for"))'
+  fields:
+    category:
+      text: XXX
+    title:
+      selector: a
+    details:
+      selector: a
+      attribute: href
+    download:
+      selector: a
+      attribute: href
+    date:
+      selector: div.result-date
+      optional: true
+    size:
+      selector: td.result-meta > div
+    seeders:
+      text: 1
+    leechers:
+      text: 1

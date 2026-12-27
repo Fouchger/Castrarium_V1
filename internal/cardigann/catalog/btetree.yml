@@ -1,0 +1,47 @@
+# Ported from the Jackett project's own btetree definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/btetree.yml,
+# GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that clause -- see
+# THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for this engine's v1
+# scope: query sent directly on the path (no `inputs:`/`.Config` support
+# yet, so upstream's configurable sort order is dropped), categorymappings
+# expanded from upstream's shorthand `categories: {Music: Audio/Lossless}`.
+# #352 batch 1.
+id: btetree
+name: BT.etree
+description: "BT.etree is a Public Tracker dedicated to Bootleg FLAC MUSIC"
+language: en-US
+type: public
+links:
+  - https://bt.etree.org/
+
+caps:
+  categorymappings:
+    - { id: Music, cat: Audio/Lossless, desc: "Music", default: true }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "/?searchzzzz={{ .Keywords }}&cat=0"
+  rows:
+    selector: 'table[bgcolor="#CCCCCC"] tbody tr:has(a[href^="download.php"])'
+  fields:
+    category:
+      text: Music
+    title:
+      selector: a.details_link
+    details:
+      selector: a.details_link
+      attribute: href
+    download:
+      selector: a[href^="download.php"]
+      attribute: href
+    size:
+      selector: "td:nth-child(6)"
+    date:
+      selector: "td:nth-child(5)"
+      optional: true
+    seeders:
+      selector: "td:nth-child(8)"
+    leechers:
+      selector: "td:nth-child(9)"
