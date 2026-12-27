@@ -2,6 +2,8 @@
 
 Status: living document · last reviewed 2026-12-25 ([#284](https://github.com/Fouchger/Castrarium/issues/284)) · tracked by [#265](https://github.com/Fouchger/Castrarium/issues/265)
 
+> A dated design snapshot. For the current flow diagrams see the [wiki](https://github.com/Fouchger/Castrarium/wiki/Flow-Diagrams).
+
 This directory documents the full media pipeline — Plex, Discover/Request, Movies and
 Series management, Indexers, and qBittorrent/Gluetun — as it exists in Castrarium today,
 compares it against a reference architecture built from the real Seerr/Radarr/Sonarr/
