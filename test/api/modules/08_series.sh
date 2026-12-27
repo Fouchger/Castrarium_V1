@@ -77,7 +77,10 @@ test_series() {
   fi
 
   section "Series: Library Import"
-  api_call GET "/libraryimport/series/scan?rootFolderId=$root_folder_id"
+  api_call GET "/libraryimport/series/folders"
+  api_call GET "/libraryimport/series/lookup?term=Pioneer%20One"
+  api_call POST "/libraryimport/series/scan" '' '^202$'
+  api_call GET "/libraryimport/series/scan"
   api_call POST "/libraryimport/series" '{"items":[]}'
 
   section "Series: cleanup"

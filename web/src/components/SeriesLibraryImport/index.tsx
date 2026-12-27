@@ -1,204 +1,242 @@
-import Button from '@app/components/Common/Button';
-import Header from '@app/components/Common/Header';
+// Ported from Sonarr's ImportSeriesSelectFolder (GPL-3.0),
+// https://github.com/Sonarr/Sonarr (commit f8e9c8e):
+// frontend/src/AddSeries/ImportSeries/SelectFolder/ and
+// frontend/src/RootFolder/RootFolderRow.tsx.
+// See THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
+import type { SeriesImportFolder } from '@app/components/SeriesLibraryImport/types';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
-import { ArrowUpTrayIcon } from '@heroicons/react/24/outline';
+import {
+  ChevronRightIcon,
+  FolderIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
 import axios from 'axios';
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
-// Sonarr's own Library Import, at the series level (see issue #251): point
-// at a root folder, it lists each subfolder with a best-effort TMDB match
-// and a count of SxxEyy-style episode files found inside, the user
-// confirms or fixes any wrong matches, then it bulk-adds the matched
-// series and marks each matched episode as having a file (backed by
-// internal/httpapi/series_library_import_handlers.go). Never moves or
-// renames anything on disk.
 const messages = defineMessages('components.SeriesLibraryImport', {
   libraryimport: 'Library Import',
-  rootfolder: 'Root Folder',
+  media: 'Media',
+  importseries: 'Import Series',
+  header: 'Import series you already have',
+  description:
+    'Point Castrarium at a folder that holds your organized shows, then pick it to scan and import.',
+  tips: 'Some tips to ensure the import goes smoothly:',
+  tipquality:
+    'Make sure that your files include the quality in their filenames. eg. <code>episode.s02e15.bluray.mkv</code>',
+  tiprootpath:
+    'Point Castrarium to the folder containing all of your tv shows, not a specific one. eg. "<code>/tv shows</code>" and not "<code>/tv shows/the simpsons</code>". Additionally, each series must be in its own folder within the root/library folder.',
+  tipdownloads:
+    'Do not use for importing downloads from your download client, this is only for existing organized libraries, not unsorted files.',
   scan: 'Scan',
-  nofolders: 'No subfolders found in this root folder.',
-  folder: 'Folder',
-  match: 'TMDB Match',
-  nomatch: 'No match found',
-  episodefiles: 'Episode Files',
-  import: 'Import Selected',
-  importedcount:
-    '{count} {count, plural, one {series} other {series}} imported, {episodes} {episodes, plural, one {episode} other {episodes}} matched.',
-  selectrootfolder: 'Select a root folder to scan.',
+  scanfailed: 'Unable to start the library scan.',
+  nothing: 'Nothing to import',
+  folderstoimport:
+    '{count} {count, plural, one {folder} other {folders}} to import',
+  free: '{space} Free',
+  unavailable: 'Unavailable',
+  notaccessible: 'Folder is not accessible',
+  importfrom: 'Import from {path}',
+  remove: 'Remove Root Folder',
+  removeconfirm:
+    'Are you sure you want to remove the root folder "{path}"? Files and folders are not deleted from disk.',
+  nofolders:
+    'No series folders yet. Add a folder with type Series in <link>Settings > Folders</link>.',
+  choosefolder: 'Choose Another Folder',
+  loaderror: 'Unable to load root folders',
 });
 
-interface RootFolder {
-  id: number;
-  path: string;
-  mediaType: 'movie' | 'tv' | 'other' | 'download';
-}
+const formatBytes = (bytes: number) => {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+  const unit = Math.min(Math.floor(Math.log2(bytes) / 10), units.length - 1);
+  return `${Number((bytes / 1024 ** unit).toFixed(1))} ${units[unit]}`;
+};
 
-interface Candidate {
-  folderName: string;
-  guessedTitle: string;
-  tmdbId?: number;
-  title?: string;
-  posterPath?: string;
-  episodeFiles: number;
-}
+const code = (chunks: React.ReactNode) => (
+  <code className="rounded border border-gray-300 bg-white px-1.5 py-px font-mono text-xs dark:border-gray-700 dark:bg-gray-900">
+    {chunks}
+  </code>
+);
 
-interface ImportResult {
-  folderName: string;
-  imported: boolean;
-  episodesMatched: number;
-}
+const button =
+  'rounded-lg border border-gray-300 bg-gray-200 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-300 disabled:opacity-60 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600';
 
 const SeriesLibraryImport = () => {
   const intl = useIntl();
+  const router = useRouter();
   const { addToast } = useToasts();
-  const { data: rootFolders } = useSWR<RootFolder[]>('/api/v1/rootfolder');
-  const [rootFolderId, setRootFolderId] = useState<number | null>(null);
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [isScanning, setIsScanning] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const {
+    data: folders,
+    error,
+    mutate,
+  } = useSWR<SeriesImportFolder[]>('/api/v1/libraryimport/series/folders');
 
-  useEffect(() => {
-    if (rootFolders && rootFolders.length > 0 && rootFolderId === null) {
-      const forSeries = rootFolders.find((f) => f.mediaType === 'tv');
-      setRootFolderId((forSeries ?? rootFolders[0]).id);
-    }
-  }, [rootFolders, rootFolderId]);
-
+  // Sonarr's library scan rescans the series already in the library; the
+  // folders still to import are then listed, ready to search.
   const scan = async () => {
-    if (!rootFolderId) return;
-    setIsScanning(true);
-    setCandidates(null);
+    setIsStarting(true);
     try {
-      const response = await axios.get('/api/v1/libraryimport/series/scan', {
-        params: { rootFolderId },
-      });
-      const data = response.data as Candidate[];
-      setCandidates(data);
-      const next: Record<string, boolean> = {};
-      data.forEach((c) => {
-        next[c.folderName] = !!c.tmdbId;
-      });
-      setSelected(next);
-    } finally {
-      setIsScanning(false);
-    }
-  };
-
-  const runImport = async () => {
-    if (!candidates || !rootFolderId) return;
-    setIsImporting(true);
-    try {
-      const items = candidates
-        .filter((c) => selected[c.folderName] && c.tmdbId)
-        .map((c) => ({
-          rootFolderId,
-          folderName: c.folderName,
-          tmdbId: c.tmdbId,
-        }));
-      const response = await axios.post('/api/v1/libraryimport/series', { items });
-      const results = response.data as ImportResult[];
-      const imported = results.filter((r) => r.imported).length;
-      const episodes = results.reduce((sum, r) => sum + (r.episodesMatched ?? 0), 0);
-      addToast(intl.formatMessage(messages.importedcount, { count: imported, episodes }), {
-        appearance: 'success',
+      await axios.post('/api/v1/libraryimport/series/scan');
+      router.push('/series/libraryimport/all');
+    } catch {
+      addToast(intl.formatMessage(messages.scanfailed), {
+        appearance: 'error',
         autoDismiss: true,
       });
-      setCandidates(null);
-    } finally {
-      setIsImporting(false);
+      setIsStarting(false);
     }
   };
 
-  const title = intl.formatMessage(messages.libraryimport);
-  const selectedCount = Object.values(selected).filter(Boolean).length;
+  const remove = async (folder: SeriesImportFolder) => {
+    if (
+      !window.confirm(
+        intl.formatMessage(messages.removeconfirm, { path: folder.path })
+      )
+    ) {
+      return;
+    }
+    await axios.delete(`/api/v1/rootfolder/${folder.id}`);
+    mutate();
+  };
 
   return (
     <>
-      <PageTitle title={title} />
-      <Header>{title}</Header>
-      <div className="mt-4 flex items-center gap-2">
-        <select
-          value={rootFolderId ?? ''}
-          onChange={(e) => setRootFolderId(Number(e.target.value))}
-        >
-          {(rootFolders ?? []).map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.path}
-            </option>
-          ))}
-        </select>
-        <Button buttonType="primary" disabled={!rootFolderId || isScanning} onClick={scan}>
-          {intl.formatMessage(messages.scan)}
-        </Button>
-      </div>
+      <PageTitle title={intl.formatMessage(messages.libraryimport)} />
+      <div className="mt-6 text-gray-700 dark:text-gray-300">
+        <div className="mb-6 text-sm">
+          {intl.formatMessage(messages.media)} ·{' '}
+          <span className="font-medium text-gray-900 dark:text-white">
+            {intl.formatMessage(messages.importseries)}
+          </span>
+        </div>
+        <h1 className="text-lg font-semibold text-gray-900 dark:text-white">
+          {intl.formatMessage(messages.header)}
+        </h1>
+        <p className="mb-5 mt-1 max-w-lg text-sm">
+          {intl.formatMessage(messages.description)}
+        </p>
 
-      {!rootFolders || rootFolders.length === 0 ? (
-        <p className="mt-4 text-gray-600 dark:text-gray-400">
-          {intl.formatMessage(messages.selectrootfolder)}
-        </p>
-      ) : isScanning ? (
-        <LoadingSpinner />
-      ) : candidates && candidates.length === 0 ? (
-        <p className="mt-4 text-gray-600 dark:text-gray-400">
-          {intl.formatMessage(messages.nofolders)}
-        </p>
-      ) : candidates ? (
-        <>
-          <table className="mt-4 w-full">
-            <thead>
-              <tr className="border-b border-gray-300 text-left text-sm text-gray-600 dark:border-gray-700 dark:text-gray-400">
-                <th className="py-2" />
-                <th className="py-2">{intl.formatMessage(messages.folder)}</th>
-                <th className="py-2">{intl.formatMessage(messages.match)}</th>
-                <th className="py-2">{intl.formatMessage(messages.episodefiles)}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {candidates.map((c) => (
-                <tr key={c.folderName} className="border-b border-gray-200 dark:border-gray-800">
-                  <td className="py-2">
-                    <input
-                      type="checkbox"
-                      checked={!!selected[c.folderName]}
-                      disabled={!c.tmdbId}
-                      onChange={(e) =>
-                        setSelected((prev) => ({ ...prev, [c.folderName]: e.target.checked }))
-                      }
+        <details className="group mb-5 rounded-xl border border-gray-300 bg-gray-200 dark:border-gray-700 dark:bg-gray-800">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <ChevronRightIcon className="h-3 w-3 shrink-0 transition-transform group-open:rotate-90" />
+            {intl.formatMessage(messages.tips)}
+          </summary>
+          <ul className="list-disc space-y-2 pb-3 pl-9 pr-4 text-sm">
+            <li>{intl.formatMessage(messages.tipquality, { code })}</li>
+            <li>{intl.formatMessage(messages.tiprootpath, { code })}</li>
+            <li>{intl.formatMessage(messages.tipdownloads)}</li>
+          </ul>
+        </details>
+
+        {error ? (
+          <p className="text-red-500">
+            {intl.formatMessage(messages.loaderror)}
+          </p>
+        ) : !folders ? (
+          <LoadingSpinner />
+        ) : (
+          <>
+            {folders.length === 0 ? (
+              <p className="mb-5 text-sm">
+                {intl.formatMessage(messages.nofolders, {
+                  link: (chunks: React.ReactNode) => (
+                    <Link
+                      href="/settings/rootfolders"
+                      className="text-cyan-700 underline dark:text-cyan-400"
+                    >
+                      {chunks}
+                    </Link>
+                  ),
+                })}
+              </p>
+            ) : (
+              <button
+                type="button"
+                className={`${button} mb-3`}
+                disabled={isStarting || !folders.some((f) => f.accessible)}
+                onClick={scan}
+              >
+                {intl.formatMessage(messages.scan)}
+              </button>
+            )}
+
+            <ul className="flex flex-col gap-1.5">
+              {folders.map((folder) => (
+                <li
+                  key={folder.id}
+                  className={`relative rounded-lg border border-gray-300 bg-white dark:border-gray-700 dark:bg-gray-800 ${
+                    folder.accessible ? 'hover:border-cyan-600' : 'opacity-80'
+                  }`}
+                >
+                  {folder.accessible && (
+                    <Link
+                      href={`/series/libraryimport/${folder.id}`}
+                      className="absolute inset-0 rounded-lg"
+                      aria-label={intl.formatMessage(messages.importfrom, {
+                        path: folder.path,
+                      })}
                     />
-                  </td>
-                  <td className="py-2 font-mono text-xs">{c.folderName}</td>
-                  <td className="py-2">
-                    {c.title ? (
-                      `${c.title}`
-                    ) : (
-                      <span className="text-gray-500">
-                        {intl.formatMessage(messages.nomatch)}
+                  )}
+                  <div className="pointer-events-none relative flex items-center gap-3 py-2.5 pl-3.5 pr-3">
+                    <FolderIcon className="h-5 w-5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-mono text-sm font-medium text-cyan-700 dark:text-cyan-400">
+                        {folder.path}
+                      </div>
+                      <div className="text-xs">
+                        {folder.accessible ? (
+                          <>
+                            {folder.unmappedFolders.length
+                              ? intl.formatMessage(messages.folderstoimport, {
+                                  count: folder.unmappedFolders.length,
+                                })
+                              : intl.formatMessage(messages.nothing)}
+                            <span className="mx-2 text-gray-400">·</span>
+                            {intl.formatMessage(messages.free, {
+                              space: formatBytes(folder.freeSpaceBytes),
+                            })}
+                          </>
+                        ) : (
+                          intl.formatMessage(messages.notaccessible)
+                        )}
+                      </div>
+                    </div>
+                    {!folder.accessible && (
+                      <span className="rounded bg-red-500 px-1.5 py-0.5 text-xs text-white">
+                        {intl.formatMessage(messages.unavailable)}
                       </span>
                     )}
-                  </td>
-                  <td className="py-2">{c.episodeFiles}</td>
-                </tr>
+                    <button
+                      type="button"
+                      className="pointer-events-auto p-1"
+                      title={intl.formatMessage(messages.remove)}
+                      aria-label={intl.formatMessage(messages.remove)}
+                      onClick={() => remove(folder)}
+                    >
+                      <XMarkIcon className="h-4 w-4" />
+                    </button>
+                  </div>
+                </li>
               ))}
-            </tbody>
-          </table>
-          <div className="mt-4 flex justify-end">
-            <Button
-              buttonType="primary"
-              disabled={selectedCount === 0 || isImporting}
-              onClick={runImport}
+            </ul>
+
+            <Link
+              href="/settings/rootfolders"
+              className={`${button} mt-5 inline-block`}
             >
-              <ArrowUpTrayIcon className="h-4 w-4" />
-              <span>{intl.formatMessage(messages.import)}</span>
-            </Button>
-          </div>
-        </>
-      ) : null}
+              {intl.formatMessage(messages.choosefolder)}
+            </Link>
+          </>
+        )}
+      </div>
     </>
   );
 };
