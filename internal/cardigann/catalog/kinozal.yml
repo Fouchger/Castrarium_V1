@@ -1,0 +1,95 @@
+# Ported from the Jackett project's own kinozal definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# kinozal.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
+# that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
+# for this engine's scope: search.inputs (#434), a GET search whose query
+# needs more than one field spliced in alongside the templated path
+# itself. Upstream's extensive Cyrillic title-cleanup filter chain,
+# multi-format date parsing, `case:`-based freeleech detection (this
+# engine's Field has no `case:` support) and .Config-driven
+# sort/order/freeleech toggles are all dropped in favor of the raw
+# scraped title, a fixed "now" date, and a fixed non-freeleech download
+# factor. #352 batch 35 (#434).
+id: kinozal
+name: Kinozal
+description: "Kinozal is a RUSSIAN Semi-Private Torrent Tracker for MOVIES / TV / MUSIC"
+language: ru-RU
+type: private
+links:
+  - https://kinozal.guru/
+
+caps:
+  categorymappings:
+    - { id: 1, cat: Other, default: true }
+  modes:
+    search: [q]
+
+settings:
+  - name: username
+    type: text
+    label: Username
+    required: true
+  - name: password
+    type: password
+    label: Password
+    required: true
+
+login:
+  path: takelogin.php
+  method: post
+  inputs:
+    username: "{{ .Config.username }}"
+    password: "{{ .Config.password }}"
+  test:
+    path: my.php
+    selector: 'a[href*="logout.php?hash4u="]'
+
+search:
+  paths:
+    - path: browse.php
+  inputs:
+    c: 0
+    s: "{{ .Keywords }}"
+    g: 0
+    v: 0
+    d: 0
+    w: 0
+    t: 0
+    f: 0
+  rows:
+    selector: table > tbody > tr:has(td.bt)
+  fields:
+    category:
+      text: 1
+    title:
+      selector: 'td.nam a[href^="/details.php?"]'
+    details:
+      selector: 'td.nam a[href^="/details.php?"]'
+      attribute: href
+    download:
+      selector: 'td.nam a[href^="/details.php?"]'
+      attribute: href
+      filters:
+        - name: replace
+          args: ["details", "download"]
+    size:
+      selector: td:nth-child(4)
+      filters:
+        - name: replace
+          args: ["ТБ", "TB"]
+        - name: replace
+          args: ["ГБ", "GB"]
+        - name: replace
+          args: ["МБ", "MB"]
+        - name: replace
+          args: ["КБ", "KB"]
+    seeders:
+      selector: td:nth-child(5)
+    leechers:
+      selector: td:nth-child(6)
+    date:
+      text: now
+    downloadvolumefactor:
+      text: 1
+    uploadvolumefactor:
+      text: 1

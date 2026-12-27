@@ -192,7 +192,7 @@ func TestManualCatalog1337x(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	searchURL, err := BuildSearchURL(def, Query{Keywords: "ubuntu"})
+	searchURL, err := BuildSearchURL(def, Query{Keywords: "ubuntu"}, nil)
 	if err != nil {
 		t.Fatalf("BuildSearchURL: %v", err)
 	}
