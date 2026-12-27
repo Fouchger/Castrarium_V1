@@ -23,7 +23,12 @@ type Definition struct {
 	Description string      `yaml:"description"`
 	Language    string      `yaml:"language"`
 	Type        string      `yaml:"type"`
-	Links       []string    `yaml:"links"`
+	// Encoding names the response body's charset (e.g. "windows-1251")
+	// when it's not already UTF-8 (#441) -- a search/login response is
+	// transcoded to UTF-8 before parsing when this is set to anything
+	// other than "UTF-8"/"" (case-insensitive).
+	Encoding string      `yaml:"encoding,omitempty"`
+	Links    []string    `yaml:"links"`
 	Caps        Caps        `yaml:"caps"`
 	Login       *LoginBlock `yaml:"login,omitempty"`
 	// Settings lists this definition's user-configurable values, referenced
@@ -215,6 +220,14 @@ type RowsBlock struct {
 	// `{type, id, attributes: {...}}` row (UNIT3D's "-api" definitions, e.g.
 	// aither-api.yml, #352 batch 8) sets this to "attributes".
 	Attribute string `yaml:"attribute,omitempty"`
+	// Multiple means Attribute names an array nested inside each matched
+	// row, rather than a single nested object -- JSON responses only
+	// (#442, yts.yml): one Result comes from each array element, each
+	// still able to reach a field on the outer (parent) row via a
+	// `..`-prefixed selector (jsonFieldValue), Jackett's own parent-
+	// selector syntax. "multiple" because a single search result (e.g. a
+	// movie) fans out into several releases (one per available quality).
+	Multiple bool `yaml:"multiple,omitempty"`
 }
 
 // Field extracts one named value from a result row: either a CSS selector
@@ -231,6 +244,12 @@ type Field struct {
 	// field's selector match -- Jackett's own `default:` key.
 	Default string   `yaml:"default,omitempty"`
 	Filters []Filter `yaml:"filters,omitempty"`
+	// Case maps the selector's matched (or Default) text to a replacement
+	// value before Filters run -- Jackett's own `case:` field (#442,
+	// yts.yml: quality "720p"/"1080p"/... mapped to a Torznab category
+	// id). "*" is the fallback used when no other key matches; with no
+	// "*" and no match, the original text passes through unchanged.
+	Case map[string]string `yaml:"case,omitempty"`
 }
 
 // Filter is one step in a field's post-processing pipeline, e.g.

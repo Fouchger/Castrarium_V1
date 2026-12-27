@@ -1,0 +1,80 @@
+# Ported from the Jackett project's own yts definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# yts.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope: first use of rows.multiple + a `..`-prefixed
+# parent-selector (#442) -- each matched movie's own `torrents` array is
+# expanded into one Result per torrent/quality, each still able to read
+# the movie's own title/year/details URL (fields that sit one level up,
+# not on the torrent object itself) via `..field`. Also first use of a
+# `case:`-mapped field: `quality` ("720p"/"1080p"/...) mapped straight to
+# a Torznab category id. Upstream's IMDB-aware search, old-domain URL
+# rewriting and elaborate title-building template are dropped in favor
+# of a plain keyword search and a simple "title (year) quality" title.
+# #352 batch 40 (#442).
+id: yts
+name: YTS
+description: "YTS is a Public torrent site specialising in HD movies of small size"
+language: en-US
+type: public
+links:
+  - https://yts.mx/
+
+caps:
+  categorymappings:
+    - { id: 45, cat: Movies/HD, desc: "Movies/x264/720p" }
+    - { id: 44, cat: Movies/HD, desc: "Movies/x264/1080p" }
+    - { id: 46, cat: Movies/UHD, desc: "Movies/x264/2160p" }
+    - { id: 47, cat: Movies/3D, desc: "Movies/x264/3D" }
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: "https://yts.mx/api/v2/list_movies.json"
+      response:
+        type: json
+  inputs:
+    query_term: "{{ .Keywords }}"
+    limit: 50
+    sort_by: date_added
+    order_by: desc
+  rows:
+    selector: data.movies
+    attribute: torrents
+    multiple: true
+  fields:
+    _quality:
+      selector: quality
+    category:
+      selector: quality
+      case:
+        "720p": 45
+        "1080p": 44
+        "2160p": 46
+        "3D": 47
+        "*": 45
+    _movie_title:
+      selector: ..title
+    _year:
+      selector: ..year
+    title:
+      text: "{{ .Result._movie_title }} ({{ .Result._year }}) {{ .Result._quality }}"
+    details:
+      selector: ..url
+    download:
+      selector: url
+    infohash:
+      selector: hash
+    date:
+      text: now
+    size:
+      selector: size_bytes
+    seeders:
+      selector: seeds
+    leechers:
+      selector: peers
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1
