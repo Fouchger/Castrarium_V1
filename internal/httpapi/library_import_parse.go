@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 )
 
 var (
@@ -107,7 +109,7 @@ func findMovieFile(folder string) string {
 	var best string
 	var bestSize int64 = -1
 	_ = filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !videoExtensions[strings.ToLower(filepath.Ext(path))] {
+		if err != nil || d.IsDir() || !mediamanage.IsVideo(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(folder, path)

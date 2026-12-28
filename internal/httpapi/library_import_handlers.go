@@ -15,10 +15,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
@@ -27,9 +27,6 @@ import (
 // the series Library Import.
 var folderTitlePattern = regexp.MustCompile(`^(.+?)\s*\((\d{4})\)\s*$`)
 
-var videoExtensions = map[string]bool{
-	".mkv": true, ".mp4": true, ".avi": true, ".m4v": true, ".mov": true, ".ts": true, ".wmv": true,
-}
 
 // guessFolderQuality looks one level into folder for a video file and
 // parses a quality label from its name.
@@ -39,7 +36,7 @@ func guessFolderQuality(folder string) string {
 		return models.QualityUnknown
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() && videoExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
+		if !entry.IsDir() && mediamanage.IsVideo(entry.Name()) {
 			return models.ParseQuality(entry.Name())
 		}
 	}
