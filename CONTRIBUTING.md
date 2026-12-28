@@ -1,5 +1,11 @@
 # Contributing to Castrarium
 
+## Direction
+
+The agreed design is [docs/design/target-architecture.md](docs/design/target-architecture.md), with the
+[download pipeline](docs/design/download-pipeline.md) and [decision engine](docs/design/decision-engine.md) designs
+under it (still proposed). Work that contradicts it needs a PR that changes the design first.
+
 ## Branching model
 
 - `main` — production branch. Only ever updated by promoting `dev`. No other branch may be merged into `main`.
@@ -25,7 +31,7 @@ Flow: `feature/*` → PR into `dev` → PR from `dev` → `main`.
 
 ## Wiki
 
-- The repository [Wiki](../../wiki) is the source of truth for design notes, architecture decisions, and workflow docs.
+- The repository [Wiki](../../wiki) is the source of truth for setup and workflow docs; design decisions live in [docs/design](docs/design/).
 - Any change that affects workflow, architecture, or setup must update the relevant wiki page as part of the same PR (or immediately after merge).
 
 ## Docker

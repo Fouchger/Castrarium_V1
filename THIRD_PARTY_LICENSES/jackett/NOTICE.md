@@ -22,10 +22,13 @@ same clause is present in its own license text.
 
 ## Upstream reference
 
-None yet — nothing has been ported. On the first port, record the upstream commit and release
-here (see the ledger README).
+The upstream commit and release were not recorded when the bundled definitions were ported (December 2026).
+Record them for every new or updated definition.
 
 ## What's been ported
+
+`internal/cardigann/catalog/` bundles 256 definitions from this project, each naming Jackett in the file.
+The table below records the first 37 individually; it is not a complete list.
 
 When a definition or code is ported or closely translated from this project:
 

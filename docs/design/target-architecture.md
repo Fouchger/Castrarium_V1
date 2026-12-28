@@ -1,10 +1,10 @@
 # Design: target application
 
-Status: **proposed** · Issue: [#729](https://github.com/Fouchger/Castrarium/issues/729) · Based on `dev` at `5b6e940`
+Status: **agreed** (28 December 2026) · Issue: [#729](https://github.com/Fouchger/Castrarium/issues/729) · Based on `dev` at `5b6e940`
 
 This says what Castrarium is when it is finished: which upstream application each part comes from, which module
 holds it, and which container runs it. It sits above the designs for the download pipeline
-(`download-pipeline.md`) and decision engine (`decision-engine.md`) from
+([download-pipeline](download-pipeline.md)) and decision engine ([decision-engine](decision-engine.md)) from
 [#728](https://github.com/Fouchger/Castrarium/issues/728), and does not repeat them.
 
 ## 1. Rules
@@ -56,11 +56,11 @@ flowchart LR
   A --> X[socket-proxy]
 ```
 
-**Changes to the #728 design**, which must be agreed there:
+**Where this changed the #728 design:**
 
-- #728 keeps all core work in the app. Here the same `internal/core` packages are used, but the tracking, import and
+- #728 first kept all core work in the app. The same `internal/core` packages are used, but the tracking, import and
   scheduling loops run in the worker.
-- #728 decision D4 drops the Redis job queue and later Redis. Here state still lives only in Postgres, and Redis
+- #728 decision D4 would have dropped Redis. State still lives only in Postgres, and Redis
   stays for the uses above.
 - The worker checks the VPN through Gluetun's control server, so only the app reaches Docker.
 
@@ -130,8 +130,8 @@ become purple-grey, and the blue accent becomes purple. Status colours are uncha
 | Downloaders | Castrarium's own (Gluetun, qBittorrent, Grabber) |
 | Settings | Sonarr's layout; each section from the owner in section 3 |
 
-This replaces "replicate Seerr's look" as the visual rule. Seerr, Radarr, Prowlarr, Lidarr and Readarr still decide
-what their pages do; Sonarr decides how they look. `CLAUDE.md` needs that wording once agreed.
+This is the visual rule for the project. Seerr, Radarr, Prowlarr, Lidarr and Readarr still decide
+what their pages do; Sonarr decides how they look.
 
 ## 5. Order of work
 
@@ -147,9 +147,9 @@ what their pages do; Sonarr decides how they look. `CLAUDE.md` needs that wordin
 
 Stages 5 to 7 are three new applications' worth of work and should not start before movies and series are reliable.
 
-## 6. Decisions for the owner
+## 6. Decisions (accepted 28 December 2026)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | T1 | Run background work in a separate worker container? | Yes |
 | T2 | Keep Redis, changing #728 D4? | Yes; state stays in Postgres only |

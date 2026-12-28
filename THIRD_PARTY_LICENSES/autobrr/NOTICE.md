@@ -17,7 +17,7 @@ same clause is present in its license text.
 
 ## Upstream reference
 
-None yet — nothing has been ported, and this project has no integration in Castrarium today. On
+Nothing has been copied. The Grabber's IRC engine (`internal/grabber/`) is modelled on autobrr's behaviour. On
 the first port, record the upstream commit and release here (see the ledger README).
 
 ## What's been ported
