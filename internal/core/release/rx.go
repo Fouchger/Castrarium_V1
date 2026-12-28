@@ -13,6 +13,9 @@ import (
 const (
 	// matchTimeout bounds one match: these expressions can backtrack without limit.
 	matchTimeout = time.Second
+	// parseBudget bounds a whole parse, a path's several attempts included: the limit on one match alone lets a
+	// hostile name spend a little on each of the many expressions.
+	parseBudget = 2 * time.Second
 	// maxNameLength is where a release name or path is cut before parsing.
 	maxNameLength = 1000
 )
@@ -146,6 +149,15 @@ func (r *replacer) tryReplace(s *string) bool {
 	*s = r.replace(*s)
 	return ok
 }
+
+// within panics once a parse has used its budget; the parser recovers and reports the name as not parsed.
+func within(deadline time.Time) {
+	if time.Now().After(deadline) {
+		panic("parsing took too long")
+	}
+}
+
+func deadline() time.Time { return time.Now().Add(parseBudget) }
 
 // guard returns fallback when f panics.
 func guard[T any](fallback T, f func() T) (out T) {

@@ -447,6 +447,28 @@ func TestRandomNamesDoNotParse(t *testing.T) {
 	}
 }
 
+// The names that matter are at the end of a path, however long the folders above them are.
+func TestLongPathKeepsItsNames(t *testing.T) {
+	folders := strings.Repeat("/a-long-folder-name", 100)
+	if p, ok := ParseSeriesPath(folders + "/Series Title/Season 1/Series.Title.S01E02.720p.mkv"); !ok || p.Title != "Series Title" {
+		t.Errorf("series: %q, %v", p.Title, ok)
+	}
+	if p, ok := ParseMoviePath(folders + "/Movie.Title.2020.1080p.BluRay-GROUP.mkv"); !ok || p.Title != "Movie Title" {
+		t.Errorf("movie: %q, %v", p.Title, ok)
+	}
+}
+
+// A parse that has used its budget reads nothing.
+func TestSpentBudgetParsesNothing(t *testing.T) {
+	spent := time.Now().Add(-time.Second)
+	if _, ok := parseSeries("Series.Title.S01E02.720p", spent); ok {
+		t.Error("series parsed")
+	}
+	if _, ok := parseMovie("Movie.Title.2020.1080p", false, spent); ok {
+		t.Error("movie parsed")
+	}
+}
+
 // A long or hostile name must come back, parsed or not.
 func TestHostileNamesReturn(t *testing.T) {
 	for _, name := range []string{

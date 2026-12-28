@@ -6,35 +6,38 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 // ParseMovie reads a movie release name, as Radarr does.
-func ParseMovie(name string) (Parsed, bool) { return parseMovie(cut(name), false) }
+func ParseMovie(name string) (Parsed, bool) { return parseMovie(name, false, deadline()) }
 
 // ParseMovieFolder reads a movie folder or file name, where the year may come first.
-func ParseMovieFolder(name string) (Parsed, bool) { return parseMovie(cut(name), true) }
+func ParseMovieFolder(name string) (Parsed, bool) { return parseMovie(name, true, deadline()) }
 
 // ParseMoviePath reads a file path, using the folder name where the file name is not enough.
 func ParseMoviePath(path string) (Parsed, bool) {
-	path = cut(path)
-	name, folder := baseName(path), parentName(path)
-	p, ok := parseMovie(name, true)
+	// Each part is cut, not the path, which may be long before the names that matter.
+	name, folder := cut(baseName(path)), cut(parentName(path))
+	until := deadline()
+	p, ok := parseMovie(name, true, until)
 	if !ok {
-		p, ok = parseMovie(folder+" "+name, false)
+		p, ok = parseMovie(folder+" "+name, false, until)
 	}
 	if !ok {
-		p, ok = parseMovie(folder+extension(name), false)
+		p, ok = parseMovie(folder+extension(name), false, until)
 	}
 	return p, ok
 }
 
-func parseMovie(title string, isDir bool) (result Parsed, ok bool) {
+func parseMovie(title string, isDir bool, until time.Time) (result Parsed, ok bool) {
 	defer func() {
 		if recover() != nil {
 			result, ok = Parsed{}, false
 		}
 	}()
+	title = cut(title)
 	if !validBeforeParsing(title, movieExtensions, radarrRejectHashedReleasesRegex) {
 		return result, false
 	}
@@ -63,6 +66,7 @@ func parseMovie(title string, isDir bool) (result Parsed, ok bool) {
 		regexes = append(slices.Clip(regexes), radarrReportMovieTitleFolderRegex...)
 	}
 	for _, re := range regexes {
+		within(until)
 		matches := re.all(simple)
 		if len(matches) == 0 {
 			continue
@@ -95,7 +99,7 @@ func parseMovie(title string, isDir bool) (result Parsed, ok bool) {
 				simpleRelease = strings.ReplaceAll(simpleRelease, replaced, placeholder)
 			}
 		}
-		p.ReleaseGroup = MovieReleaseGroup(simpleRelease)
+		p.ReleaseGroup = movieGroups.parse(simpleRelease)
 		if group := first.group("subgroup"); group != "" {
 			p.ReleaseGroup = group
 		}
@@ -104,8 +108,8 @@ func parseMovie(title string, isDir bool) (result Parsed, ok bool) {
 		if strings.TrimSpace(p.ReleaseGroup) != "" {
 			languageTitle = strings.ReplaceAll(languageTitle, p.ReleaseGroup, "RlsGrp")
 		}
-		p.Languages = MovieLanguages(languageTitle)
-		p.Quality = MovieQuality(title)
+		p.Languages = movieLanguagesIn(languageTitle)
+		p.Quality = parseMovieQuality(title).quality()
 		if strings.TrimSpace(p.Edition) == "" {
 			p.Edition = edition(simpleRelease)
 		}

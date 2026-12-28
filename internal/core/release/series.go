@@ -60,7 +60,7 @@ func validBeforeParsing(title string, extensions map[string]string, rejected ...
 
 // ParseSeries reads an episode or season release name, as Sonarr does.
 func ParseSeries(name string) (Parsed, bool) {
-	p, ok := parseSeries(cut(name))
+	p, ok := parseSeries(name, deadline())
 	return p.Parsed, ok
 }
 
@@ -71,13 +71,14 @@ type seriesResult struct {
 	tokens     string // what follows the episode numbers
 }
 
-func parseSeries(title string) (result seriesResult, ok bool) {
+func parseSeries(title string, until time.Time) (result seriesResult, ok bool) {
 	defer func() {
 		// A name that upstream would throw on, or an expression that ran too long, is a name not parsed.
 		if recover() != nil {
 			result, ok = seriesResult{}, false
 		}
 	}()
+	title = cut(title)
 	if !validBeforeParsing(title, seriesExtensions, sonarrRejectHashedReleasesRegexes, sonarrSeasonFolderRegexes) {
 		return result, false
 	}
@@ -106,6 +107,7 @@ func parseSeries(title string) (result seriesResult, ok bool) {
 	}
 
 	for _, re := range sonarrReportTitleRegex {
+		within(until)
 		matches := re.all(simple)
 		if len(matches) == 0 {
 			continue
@@ -121,9 +123,9 @@ func parseSeries(title string) (result seriesResult, ok bool) {
 			r.FullSeason = false
 			r.Special = true
 		}
-		r.Languages = SeriesLanguages(r.tokens)
-		r.Quality = SeriesQuality(title)
-		r.ReleaseGroup = SeriesReleaseGroup(releaseTitle)
+		r.Languages = seriesLanguagesIn(r.tokens)
+		r.Quality = parseSeriesQuality(title).quality()
+		r.ReleaseGroup = seriesGroups.parse(releaseTitle)
 		if group := matches[0].group("subgroup"); group != "" {
 			r.ReleaseGroup = group
 		}
@@ -356,21 +358,22 @@ func titleInfo(p *Parsed, first match) {
 
 // ParseSeriesPath reads a file path, using the folder name where the file name is not enough.
 func ParseSeriesPath(path string) (Parsed, bool) {
-	p, ok := parseSeriesPath(cut(path))
+	p, ok := parseSeriesPath(path, deadline())
 	return p.Parsed, ok
 }
 
-func parseSeriesPath(path string) (result seriesResult, ok bool) {
+func parseSeriesPath(path string, until time.Time) (result seriesResult, ok bool) {
 	defer func() {
 		if recover() != nil {
 			result, ok = seriesResult{}, false
 		}
 	}()
-	name, folder := baseName(path), parentName(path)
+	// Each part is cut, not the path, which may be long before the names that matter.
+	name, folder := cut(baseName(path)), cut(parentName(path))
 	for _, r := range sonarrParserCommonPathPreSubstitutionRegex {
 		name = r.replace(name)
 	}
-	result, ok = parseSeries(name)
+	result, ok = parseSeries(name, until)
 
 	// Parse the folder and file separately, and combine them if both parse.
 	if m, found := sonarrSimpleEpisodeNumberRegex.find(name); found && folder != "" &&
@@ -385,11 +388,11 @@ func parseSeriesPath(path string) (result seriesResult, ok bool) {
 			if m.has("remaining") {
 				title += " " + m.group("remaining")
 			}
-			return parseSeries(title)
+			return parseSeries(title, until)
 		}
 	}
 	if n, err := strconv.Atoi(nameWithoutExtension(name)); !ok && err == nil {
-		if result, ok = parseSeries(folder); ok {
+		if result, ok = parseSeries(folder, until); ok {
 			switch {
 			case slices.Contains(result.AbsoluteEpisodes, n):
 				result.AbsoluteEpisodes = []int{n}
@@ -401,10 +404,10 @@ func parseSeriesPath(path string) (result seriesResult, ok bool) {
 		}
 	}
 	if !ok {
-		result, ok = parseSeries(folder + " " + name)
+		result, ok = parseSeries(folder+" "+name, until)
 	}
 	if !ok {
-		result, ok = parseSeries(folder + extension(name))
+		result, ok = parseSeries(folder+extension(name), until)
 	}
 	return result, ok
 }
@@ -430,9 +433,9 @@ func ParseSeasonTitle(name string) (result Parsed, ok bool) {
 	return Parsed{
 		ReleaseTitle: releaseTitle, Title: title, TitleWithoutYear: title,
 		FullSeason: true, SeasonTitle: true, ReleaseType: SeasonPack,
-		Languages:    SeriesLanguages(releaseTitle),
-		Quality:      SeriesQuality(name),
-		ReleaseGroup: SeriesReleaseGroup(releaseTitle),
+		Languages:    seriesLanguagesIn(releaseTitle),
+		Quality:      parseSeriesQuality(name).quality(),
+		ReleaseGroup: seriesGroups.parse(releaseTitle),
 	}, true
 }
 
