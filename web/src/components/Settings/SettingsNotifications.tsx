@@ -10,7 +10,7 @@ import type { SettingsRoute } from '@app/components/Common/SettingsTabs';
 import SettingsTabs from '@app/components/Common/SettingsTabs';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { BoltIcon, CloudIcon, EnvelopeIcon } from '@heroicons/react/24/solid';
+import { BoltIcon, EnvelopeIcon } from '@heroicons/react/24/solid';
 import { useIntl } from 'react-intl';
 
 const messages = defineMessages('components.Settings', {
@@ -20,7 +20,6 @@ const messages = defineMessages('components.Settings', {
     'Configure and enable notification agents.',
   email: 'Email',
   webhook: 'Webhook',
-  webpush: 'Web Push',
 });
 
 type SettingsNotificationsProps = {
@@ -41,17 +40,6 @@ const SettingsNotifications = ({ children }: SettingsNotificationsProps) => {
       ),
       route: '/settings/notifications/email',
       regex: /^\/settings\/notifications\/email/,
-    },
-    {
-      text: intl.formatMessage(messages.webpush),
-      content: (
-        <span className="flex items-center">
-          <CloudIcon className="mr-2 h-4" />
-          {intl.formatMessage(messages.webpush)}
-        </span>
-      ),
-      route: '/settings/notifications/webpush',
-      regex: /^\/settings\/notifications\/webpush/,
     },
     {
       text: 'Discord',
