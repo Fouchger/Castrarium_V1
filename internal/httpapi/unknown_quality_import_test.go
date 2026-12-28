@@ -116,10 +116,13 @@ func TestImportKeepsUnknownQualityOfSecondEpisode(t *testing.T) {
 }
 
 // monitorQbittorrent stands in for qBittorrent and its VPN, listing torrents.
-func monitorQbittorrent(t *testing.T, torrents *[]qbittorrent.Torrent) {
+func monitorQbittorrent(t *testing.T, torrents *[]qbittorrent.Torrent) *[]string {
 	t.Helper()
+	recategorized := &[]string{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/api/v2/torrents/setCategory":
+			*recategorized = append(*recategorized, r.FormValue("hashes"))
 		case "/api/v2/auth/login":
 			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test"})
 		case "/api/v2/torrents/info":
@@ -136,6 +139,7 @@ func monitorQbittorrent(t *testing.T, torrents *[]qbittorrent.Torrent) {
 		c := qbittorrent.NewClient(server.URL)
 		return c, c.Login(ctx, "user", "pass")
 	}
+	return recategorized
 }
 
 // A grab records who chose the release, which decides what it may replace.
@@ -213,5 +217,37 @@ func TestMovieImportAndUnknownQuality(t *testing.T) {
 	}
 	if got := quality(models.ReleaseSourceInteractiveSearch); got != "WEBDL-1080p" {
 		t.Errorf("picked by hand: quality = %s, want WEBDL-1080p", got)
+	}
+}
+
+// A download refused for a file of unknown quality does not stop its
+// replacement being picked by hand, and is not imported afterwards.
+func TestHandPickSupersedesRefusedDownload(t *testing.T) {
+	s, series, episodes, _ := multiEpisodeSeries(t)
+	ctx := context.Background()
+	unknownFile(t, s, series, episodes[2].ID)
+	if err := db.MarkEpisodeImported(ctx, s.DB, episodes[2].ID, models.QualityUnknown); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddEpisodeDownloadHistory(ctx, s.DB, episodes[2].ID, models.DownloadEventGrabbed, "Old", "WEBDL-1080p",
+		"old", "nobody", models.HistoryData{ReleaseSource: models.ReleaseSourceSearch}); err != nil {
+		t.Fatal(err)
+	}
+	torrents := []qbittorrent.Torrent{
+		{Hash: "old", Name: "Old", Progress: 1, State: "uploading"},
+		{Hash: "new", Name: "New"},
+	}
+	recategorized := monitorQbittorrent(t, &torrents)
+
+	err := GrabEpisodeRelease(ctx, s.DB, episodes[2].ID, "magnet:?xt=urn:btih:new", "New", "nobody")
+	if !errors.Is(err, ErrDuplicateGrab) {
+		t.Fatalf("automatic grab: err = %v, want ErrDuplicateGrab", err)
+	}
+	err = grabEpisode(ctx, s.DB, episodes[2].ID, "magnet:?xt=urn:btih:new", "New", "nobody", models.ReleaseSourceInteractiveSearch)
+	if err != nil {
+		t.Fatalf("picked by hand: %v", err)
+	}
+	if len(*recategorized) != 1 || (*recategorized)[0] != "old" {
+		t.Errorf("recategorized %v, want [old]", *recategorized)
 	}
 }
