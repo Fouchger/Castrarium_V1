@@ -182,6 +182,7 @@ func syncCollection(ctx context.Context, pool *pgxpool.Pool, tmdbID int) error {
 				return err
 			}
 		}
+		publishMovieAdded(ctx, pool, entry)
 		added = append(added, entry)
 		applog.Infof("Collections", "added %q from monitored collection %q", part.Title, c.Title)
 	}

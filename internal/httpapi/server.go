@@ -51,6 +51,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
 
 		r.Route("/settings", func(r chi.Router) {
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/connect", s.handleListConnections)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect", s.handleCreateConnection)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/connect/schema", s.handleConnectionSchema)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/test", s.handleTestConnection)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/auth/start", s.handleStartConnectionAuth)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/auth/finish", s.handleFinishConnectionAuth)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/plex/servers", s.handleConnectionPlexServers)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/connect/{id}", s.handleUpdateConnection)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/connect/{id}", s.handleDeleteConnection)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/main", s.handleGetMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main", s.handleSaveMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/users", s.handleSaveUsersSettings)

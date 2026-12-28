@@ -471,6 +471,7 @@ func (s *Server) deleteMovieFiles(ctx context.Context, movie models.MovieLibrary
 		if statErr == nil {
 			name := filepath.Base(file)
 			recordFileDeleted(ctx, s.DB, movie.ID, name, models.ParseQuality(name), info.Size())
+			publishMovieFileDeleted(ctx, s.DB, movie, connectFile(dir, file, models.ParseQuality(name), info.Size()), false)
 		}
 	}
 	if movie.HasFile && isDir(dir) {
@@ -509,7 +510,12 @@ func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclus
 			return err
 		}
 	}
-	return db.RemoveMovieFromLibrary(ctx, s.DB, id)
+	media := connectMovie(ctx, s.DB, movie)
+	if err := db.RemoveMovieFromLibrary(ctx, s.DB, id); err != nil {
+		return err
+	}
+	publishMovieDeleted(media, s.DB, deleteFiles)
+	return nil
 }
 
 // handleRemoveMovie implements DELETE

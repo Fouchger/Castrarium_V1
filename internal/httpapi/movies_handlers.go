@@ -95,6 +95,7 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry.Monitored, entry.MinimumAvailability = body.Monitor != "none", body.MinimumAvailability
+	publishMovieAdded(r.Context(), s.DB, entry)
 	// Adding a movie by hand lifts its list exclusion.
 	if err := db.RemoveImportExclusion(r.Context(), s.DB, body.TmdbID); err != nil {
 		applog.Warnf("Movies", "removing the exclusion of %q: %v", entry.Title, err)
@@ -283,6 +284,8 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 				applog.Warnf("Movies", "addApprovedMovieToLibrary: looking up existing entry for tmdbId %d: %v", req.Media.TmdbID, err)
 				return
 			}
+		} else {
+			publishMovieAdded(context.Background(), s.DB, entry)
 		}
 
 		refreshMovie(context.Background(), s.DB, entry.ID, entry.TmdbID)

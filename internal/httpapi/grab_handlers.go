@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/cardigann"
+	"github.com/Fouchger/Castrarium/internal/connect"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
@@ -247,7 +248,8 @@ func (s *Server) handleGrabMovieRelease(w http.ResponseWriter, r *http.Request) 
 // lookup comes up empty; the title just won't auto-import later.
 func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, grab models.ReleaseGrab) error {
 	downloadURL, title, indexerName := grab.DownloadURL, grab.Title, grab.IndexerName
-	if _, err := db.GetMovieLibraryEntry(ctx, pool, movieID); err != nil {
+	movie, err := db.GetMovieLibraryEntry(ctx, pool, movieID)
+	if err != nil {
 		return fmt.Errorf("%w: %v", ErrMovieNotFound, err)
 	}
 
@@ -281,6 +283,9 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, grab
 	}
 	data := grab.Data
 	data.DownloadClient = "qBittorrent"
+	publishMovieGrab(ctx, pool, movie, connect.Release{
+		Title: title, Quality: quality, Indexer: indexerName, ReleaseGroup: data.ReleaseGroup, Size: data.Size,
+	}, hash)
 	if err := db.AddMovieHistory(ctx, pool, movieID, models.DownloadEventGrabbed, title, quality, hash, indexerName, data); err != nil {
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
@@ -307,7 +312,8 @@ func pastedGrab(body grabBody) models.ReleaseGrab {
 // torrent, so CheckCompletedEpisodeDownloads will mark only the episode
 // this release was grabbed for as imported, same as a single-episode grab.
 func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloadURL, title, indexerName string) error {
-	if _, err := db.GetEpisodeByID(ctx, pool, episodeID); err != nil {
+	episode, err := db.GetEpisodeByID(ctx, pool, episodeID)
+	if err != nil {
 		return fmt.Errorf("%w: %v", ErrEpisodeNotFound, err)
 	}
 
@@ -333,6 +339,9 @@ func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, 
 
 	hash := findTorrentHashByName(ctx, client, title, sonarrDownloadCategory)
 	quality := models.ParseQuality(title)
+	publishEpisodeGrab(ctx, pool, episode, connect.Release{
+		Title: title, Quality: quality, Indexer: indexerName, ReleaseGroup: models.ParseReleaseGroup(title),
+	}, hash)
 	if err := db.AddEpisodeDownloadHistory(ctx, pool, episodeID, models.DownloadEventGrabbed, title, quality, hash, indexerName); err != nil {
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
