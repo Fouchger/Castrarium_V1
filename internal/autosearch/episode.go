@@ -12,6 +12,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
@@ -115,6 +116,9 @@ func (s EpisodeSearcher) context(ctx context.Context, episode models.Episode) (E
 	}
 	if m.Season, err = db.ListSeasonEpisodes(ctx, s.Pool, episode.SeriesID, episode.SeasonNumber); err != nil {
 		return m, err
+	}
+	if series, err := db.GetSeriesLibraryEntry(ctx, s.Pool, episode.SeriesID); err == nil && series.RootFolder != "" {
+		m.FreeSpace = mediamanage.FreeSpace(series.RootFolder)
 	}
 	if len(m.Season) > 0 && episode.Profile.UsesRuntime() {
 		s.fillRuntimes(ctx, m.Season)

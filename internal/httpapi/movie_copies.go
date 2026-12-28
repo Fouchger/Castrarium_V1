@@ -18,8 +18,8 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
-	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
@@ -106,7 +106,7 @@ func (s *Server) addImportedMovie(ctx context.Context, rootPath, path string, it
 // video file and that file's sidecars, returning the new folder and the
 // number used: the first from version on whose folder name is free.
 func renameAsVersion(folder string, version int) (string, int, error) {
-	target := folder + mediaimport.VersionSuffix(version)
+	target := folder + naming.VersionSuffix(version)
 	for {
 		if _, err := os.Lstat(target); os.IsNotExist(err) {
 			break
@@ -114,7 +114,7 @@ func renameAsVersion(folder string, version int) (string, int, error) {
 			return "", 0, err
 		}
 		version++
-		target = folder + mediaimport.VersionSuffix(version)
+		target = folder + naming.VersionSuffix(version)
 	}
 	if err := os.Rename(folder, target); err != nil {
 		return "", 0, err
@@ -135,7 +135,7 @@ func renameAsVersion(folder string, version int) (string, int, error) {
 		if !ok || e.IsDir() {
 			continue
 		}
-		to := filepath.Join(dir, stem+mediaimport.VersionSuffix(version)+"."+rest)
+		to := filepath.Join(dir, stem+naming.VersionSuffix(version)+"."+rest)
 		if _, err := os.Lstat(to); !os.IsNotExist(err) {
 			continue
 		}

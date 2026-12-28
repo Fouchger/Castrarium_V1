@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 )
 
 func writeTree(t *testing.T, dir string, names ...string) {
@@ -35,7 +36,7 @@ func treeOf(t *testing.T, dir string) []string {
 
 func TestRenamePreviewsKeepTheVersion(t *testing.T) {
 	movie := models.MovieLibraryEntry{ID: 3, Title: "Heat", Year: 1995, Version: 2, FolderPath: "/movies/Heat (1995) (Version 2)"}
-	got := renamePreviews(movie, []models.MovieFile{
+	got := renamePreviews(movie, naming.Movie{Title: movie.Title, Year: movie.Year, Version: movie.Version}, []models.MovieFile{
 		{ID: 7, RelativePath: "heat.1080p.mkv"},
 		{ID: 8, RelativePath: "Heat (1995) (Version 2).mp4"},
 	})

@@ -10,8 +10,9 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
-	"github.com/Fouchger/Castrarium/internal/plexsync"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -68,6 +69,9 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
 		return
+	}
+	if mediamanage.Current().CreateEmptySeriesFolders {
+		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
 	syncSeriesEpisodes(r.Context(), s.DB, entry.ID, body.TmdbID, details)
 	writeJSON(w, http.StatusOK, entry)
@@ -246,6 +250,9 @@ func RefreshMonitoredSeries(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		if err := refreshSeries(ctx, pool, series); err != nil {
 			applog.Warnf("Series", "refresh: %q: %v", series.Title, err)
+		}
+		if mediamanage.Current().RescanAfterRefresh == "always" {
+			(&Server{DB: pool}).scanSeries(ctx, series)
 		}
 	}
 }

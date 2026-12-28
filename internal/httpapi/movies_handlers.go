@@ -11,6 +11,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -85,6 +86,9 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, http.StatusInternalServerError, "Unable to add this movie.")
 		return
+	}
+	if mediamanage.Current().CreateEmptyMovieFolders {
+		createEmptyFolder(entry.RootFolder, movieDir(entry))
 	}
 	if err := db.SetMovieImportOptions(r.Context(), s.DB, entry.ID, "", body.Monitor != "none", body.MinimumAvailability); err != nil {
 		writeError(w, http.StatusInternalServerError, "Added, but its options could not be saved.")

@@ -23,6 +23,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediainfo"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/go-chi/chi/v5"
@@ -43,6 +44,10 @@ func relativeVideoPath(dir string, f models.MovieFile) string {
 // readMedia returns what ffprobe says of a file, or nil if it cannot be
 // read: the file is still the movie's.
 func readMedia(ctx context.Context, path string) *models.MediaInfo {
+	// "Analyse video files".
+	if !mediamanage.Current().EnableMediaInfo {
+		return nil
+	}
 	info, err := probeMedia(ctx, path)
 	if err != nil {
 		applog.Warnf("MediaInfo", "unable to read %s: %v", path, err)
@@ -164,7 +169,7 @@ func applyMovieFiles(ctx context.Context, pool *pgxpool.Pool, movie models.Movie
 		if !movie.HasFile {
 			return nil
 		}
-		return db.MarkMovieFileMissing(ctx, pool, movie.ID)
+		return markMovieFileMissing(ctx, pool, movie.ID)
 	}
 	if !movie.HasFile {
 		if err := db.MarkMovieImported(ctx, pool, movie.ID, files[0].Quality); err != nil {
@@ -412,7 +417,7 @@ func (s *Server) handleDeleteMovieFiles(w http.ResponseWriter, r *http.Request) 
 	}
 	for _, f := range chosen {
 		applog.Infof("Movies", "Deleting movie file %s", relativeVideoPath(dir, f))
-		if err := os.Remove(relativeVideoPath(dir, f)); err != nil && !os.IsNotExist(err) {
+		if err := mediamanage.Current().Delete(relativeVideoPath(dir, f)); err != nil {
 			applog.Warnf("Movies", "deleting %s: %v", f.RelativePath, err)
 			writeError(w, http.StatusInternalServerError, "Unable to delete movie file")
 			return

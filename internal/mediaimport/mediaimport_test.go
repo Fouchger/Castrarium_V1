@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
+	"github.com/Fouchger/Castrarium/internal/naming"
 )
 
 func writeSourceFile(t *testing.T, dir, name, content string) string {
@@ -137,19 +140,6 @@ func TestMovieMissingSource(t *testing.T) {
 	root := t.TempDir()
 	if _, err := Movie(filepath.Join(root, "does-not-exist.mkv"), root, "Missing", 2024); err == nil {
 		t.Error("expected an error for a missing source file, got nil")
-	}
-}
-
-func TestSanitize(t *testing.T) {
-	cases := map[string]string{
-		"Some: Movie?":     "Some Movie",
-		`Who / What <You>`: "Who  What You",
-		"Plain Title":      "Plain Title",
-	}
-	for in, want := range cases {
-		if got := sanitize(in); got != want {
-			t.Errorf("sanitize(%q) = %q, want %q", in, got, want)
-		}
 	}
 }
 
@@ -327,9 +317,9 @@ func TestImportNonVideoKeepsOldVideo(t *testing.T) {
 
 func stubLink(t *testing.T, fn func(src, dest string) error) {
 	t.Helper()
-	orig := linkFile
-	linkFile = fn
-	t.Cleanup(func() { linkFile = orig })
+	orig := mediamanage.LinkFile
+	mediamanage.LinkFile = fn
+	t.Cleanup(func() { mediamanage.LinkFile = orig })
 }
 
 func assertDirContains(t *testing.T, dir string, want ...string) {
@@ -399,6 +389,63 @@ func TestRenameMovieReplacesNothing(t *testing.T) {
 	}
 	// A video of the same name in another container is left alone.
 	if _, err := os.Stat(other); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The default naming, as a title and year are imported with it.
+func Movie(src, root, title string, year int) (string, error) {
+	m := naming.Movie{Title: title, Year: year}
+	return MovieInto(src, MovieFolder(root, m), m, naming.File{})
+}
+
+func Episode(src, root, title string, year, season, episode int) (string, error) {
+	s := naming.Series{Title: title, Year: year}
+	return EpisodeInto(src, SeriesDir(root, s), s, []naming.Episode{{Season: season, Number: episode}}, naming.File{}, true)
+}
+
+func RenameMovie(src, dir, title string, year, version int) (string, error) {
+	dest := MovieRenamePath(src, dir, naming.Movie{Title: title, Year: year, Version: version}, naming.File{})
+	return dest, Rename(src, dest)
+}
+
+func TestImportFollowsMediaManagement(t *testing.T) {
+	root, downloads, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	config := naming.Default()
+	config.StandardEpisodeFormat = "{Series.Title}.S{season:00}E{episode:00}.{Quality.Title}"
+	config.SeasonFolderFormat = "S{season}"
+	naming.Set(config)
+	settings := mediamanage.Default()
+	settings.ImportExtraFiles, settings.RecycleBin = true, bin
+	settings.UserRejectedExtensions = "exe"
+	mediamanage.Set(settings)
+	t.Cleanup(func() { naming.Set(naming.Default()); mediamanage.Set(mediamanage.Default()) })
+
+	src := writeSourceFile(t, downloads, "show.mkv", "new")
+	writeSourceFile(t, downloads, "show.en.srt", "subtitle")
+	s := naming.Series{Title: "Some Show", Year: 2023}
+	eps := []naming.Episode{{Season: 1, Number: 2}}
+	dest, err := EpisodeInto(src, SeriesDir(root, s), s, eps, naming.File{Quality: "SDTV"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "Some Show (2023)", "S1", "Some.Show.S01E02.SDTV.mkv"); dest != want {
+		t.Fatalf("dest = %s", dest)
+	}
+	assertDirContains(t, filepath.Dir(dest), "Some.Show.S01E02.SDTV.mkv", "Some.Show.S01E02.SDTV.en.srt")
+
+	better, err := EpisodeInto(writeSourceFile(t, downloads, "better.mkv", "better"), SeriesDir(root, s), s, eps, naming.File{Quality: "WEBDL-1080p"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveReplaced(better, dest); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(bin, "S1", filepath.Base(dest))); err != nil {
+		t.Fatal("the replaced file was not recycled:", err)
+	}
+
+	if _, err := Movie(writeSourceFile(t, downloads, "virus.exe", "x"), root, "Heat", 1995); err != ErrRejectedExtension {
 		t.Fatal(err)
 	}
 }

@@ -6,6 +6,7 @@ import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
+  FolderOpenIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   BellIcon,
@@ -91,6 +92,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   serieswantedcutoffunmet: 'Cutoff Unmet',
   settingsrootfolders: 'Folders',
   settingsprofiles: 'Profiles',
+  settingsmediamanagement: 'Media Management',
 });
 
 interface SidebarProps {
@@ -334,6 +336,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsjobs',
     svgIcon: <CircleStackIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/jobs/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/mediamanagement',
+    messagesKey: 'settingsmediamanagement',
+    svgIcon: <FolderOpenIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/mediamanagement/,
     requiredPermission: Permission.ADMIN,
   },
   {

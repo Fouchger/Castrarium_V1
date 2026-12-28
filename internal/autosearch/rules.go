@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
@@ -66,4 +67,36 @@ func (r Rules) delayProblem(p models.QualityProfile, d Decision, revisionUpgrade
 		return ""
 	}
 	return "Waiting for better quality release"
+}
+
+// freeSpaceProblem is Sonarr's FreeSpaceSpecification. free is 0 when unknown.
+func freeSpaceProblem(free, size int64) string {
+	s := mediamanage.Current()
+	if s.SkipFreeSpaceCheckWhenGrabbing || free <= 0 || size < free-int64(s.MinimumFreeSpaceWhenImporting)<<20 {
+		return ""
+	}
+	return "Importing after download will exceed available disk space"
+}
+
+// seasonPackProblem is Sonarr's season pack upgrade rule: how many of a
+// pack's episodes it must be an upgrade for.
+func seasonPackProblem(p models.QualityProfile, season []models.Episode, next FileState) string {
+	s := mediamanage.Current()
+	upgrades := 0
+	for _, e := range season {
+		if !e.HasFile || cutoffNotMet(p, FileState{Quality: e.FileQuality}, next) && upgradeProblem(p, FileState{Quality: e.FileQuality}, next) == "" {
+			upgrades++
+		}
+	}
+	needed := 100.0
+	switch s.SeasonPackUpgrade {
+	case "threshold":
+		needed = s.SeasonPackUpgradeThreshold
+	case "any":
+		needed = 0
+	}
+	if len(season) > 0 && (upgrades == 0 || float64(upgrades)*100/float64(len(season)) < needed) {
+		return fmt.Sprintf("Season pack upgrades %d of %d episodes, less than the season pack upgrade setting allows", upgrades, len(season))
+	}
+	return ""
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -100,15 +101,27 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		// Import into the movie's own folder, as Radarr does; it may have been
 		// edited or found under another name.
+		named := db.MovieNaming(ctx, pool, movie)
 		folder := movie.FolderPath
 		if folder == "" {
-			folder = mediaimport.MovieFolder(movie.RootFolder, movie.Title, movie.Year)
+			folder = mediaimport.MovieFolder(movie.RootFolder, named)
 		}
-		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, movie.Title, movie.Year, movie.Version)
+		var replaced []string
+		if records, err := db.ListMovieFiles(ctx, pool, movie.ID); err == nil {
+			for _, f := range records {
+				replaced = append(replaced, relativeVideoPath(folder, f))
+			}
+		}
+		file := importedFile(ctx, t.ContentPath, history.Quality, history.SourceTitle, movie.Title, naming.Current().StandardMovieFormat)
+		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, named, file)
 		if err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
 			continue // left in radarr-download, retried next run
 		}
+		if err := mediaimport.RemoveReplaced(destPath, replaced...); err != nil {
+			applog.Warnf("Movies", "removing the replaced file of movie %d: %v", history.MovieID, err)
+		}
+		setMovieFileDate(ctx, pool, movie.ID, destPath)
 		// Plex's partial-scan API rescans a directory, not a single file
 		// (#289) -- RefreshPath's own doc comment already says "folder".
 		refreshMediaServerPath(ctx, pool, "movie", filepath.Dir(destPath))
@@ -183,7 +196,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		// A season pack is a folder: import each episode in it.
 		s := &Server{DB: pool}
-		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality); handled {
+		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality, history.SourceTitle); handled {
 			if failed {
 				continue // left in sonarr-download, retried next run
 			}
@@ -197,7 +210,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			}
 			continue
 		}
-		destPath, err := mediaimport.EpisodeInto(t.ContentPath, seriesDir(series), series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber, series.SeasonFolder)
+		destPath, err := s.importEpisode(ctx, series, episode.ID, t.ContentPath, history.Quality, history.SourceTitle)
 		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
 			continue // left in sonarr-download, retried next run
