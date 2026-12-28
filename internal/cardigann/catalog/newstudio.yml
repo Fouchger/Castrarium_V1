@@ -3,8 +3,8 @@
 # newstudio.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per
 # that clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified
 # for this engine's scope: no .Config-driven sort/order/title-cleanup
-# toggles (hardcoded to the upstream definition's own defaults: sort by
-# added date, descending, Cyrillic left in titles, no "RUS" suffix), and
+# toggles (hardcoded, to seeders/descending rather than upstream's own
+# defaults, #550; Cyrillic left in titles, no "RUS" suffix), and
 # the elaborate Russian/English month-name date-cleanup filter chain is
 # dropped -- Result.Date is left as the site's raw text, same accepted
 # "unparsed, not blocking" gap as any other site whose date format isn't
@@ -26,7 +26,7 @@ caps:
 
 search:
   paths:
-    - path: "tracker.php?nm={{ .Keywords }}&o=1&s=2"
+    - path: "tracker.php?nm={{ .Keywords }}&o=10&s=2"
   rows:
     selector: "table.well > tbody > tr:has(a[href^=\"./viewtopic.php?t=\"])"
   fields:

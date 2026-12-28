@@ -52,7 +52,9 @@ caps:
 
 search:
   paths:
-    - path: "torrents.php?query={{ .Keywords }}&sort=date&order=desc"
+    # sort=seeders is a real value upstream's own Sort setting offers for
+    # this site (#550, confirmed against Jackett's own definition).
+    - path: "torrents.php?query={{ .Keywords }}&sort=seeders&order=desc"
   rows:
     selector: "table[width='100%'][align='center']:not([class]) > tbody > tr"
   fields:
