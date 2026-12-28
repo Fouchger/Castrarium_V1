@@ -61,3 +61,11 @@ func TestParseQualityLadderRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestQualityKnown(t *testing.T) {
+	for quality, want := range map[string]bool{"": false, QualityUnknown: false, ParseQuality("Show S01E01.mkv"): false, ParseQuality("Show.S01E01.1080p.WEB-DL.mkv"): true} {
+		if got := QualityKnown(quality); got != want {
+			t.Errorf("QualityKnown(%q) = %v, want %v", quality, got, want)
+		}
+	}
+}
