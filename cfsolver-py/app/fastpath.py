@@ -34,7 +34,13 @@ IMPERSONATE_USER_AGENT = (
 )
 
 
-async def try_fast_path(url: str, timeout_s: float, proxy: str | None = None) -> dict | None:
+async def try_fast_path(
+    url: str,
+    timeout_s: float,
+    proxy: str | None = None,
+    insecure: bool = False,
+    headers: dict[str, str] | None = None,
+) -> dict | None:
     """Return a solve()-shaped result if the fast path got a clean,
     non-challenged response, else None so the caller falls through to a
     full browser attempt.
@@ -44,6 +50,11 @@ async def try_fast_path(url: str, timeout_s: float, proxy: str | None = None) ->
     egress the browser tiers use, via curl_cffi's own `proxy` kwarg, so a
     Cloudflare IP-reputation block (#211) is worked around here too, not
     just once a browser gets launched.
+
+    insecure (#468) skips certificate verification -- set only once
+    app.certpin has already confirmed the host's certificate matches one
+    of the definition's own pinned fingerprints. headers (#465) are a
+    definition's own rendered search.headers.
     """
     try:
         async with AsyncSession() as session:
@@ -53,6 +64,8 @@ async def try_fast_path(url: str, timeout_s: float, proxy: str | None = None) ->
                 timeout=timeout_s,
                 allow_redirects=True,
                 proxy=proxy,
+                verify=not insecure,
+                headers=headers or None,
             )
     except Exception:
         return None
