@@ -93,6 +93,16 @@ func TestSharedFolderIsNotDeleted(t *testing.T) {
 	refused("delete series files", s.handleSeriesCommand, httptest.NewRequest(http.MethodPost, "/",
 		strings.NewReader(`{"name":"DeleteSeriesFiles","seriesIds":`+ids+`}`)))
 
+	// Nor may Library Import delete a copy which shares a series folder.
+	for _, path := range []string{filepath.Join(root, "Own"), filepath.Join(root, "Own", "Extras"), filepath.Dir(root)} {
+		if s.deletableFolder(ctx, path) == nil {
+			t.Errorf("deletableFolder(%q) allowed", path)
+		}
+	}
+	if err := s.deletableFolder(ctx, filepath.Join(root, "Unused")); err != nil {
+		t.Errorf("deletableFolder of an unused folder: %v", err)
+	}
+
 	// Nor may the movie take the series with it, or be given its folder.
 	entry, err := db.GetMovieLibraryEntry(ctx, s.DB, movie.ID)
 	if err != nil {
