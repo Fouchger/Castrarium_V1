@@ -1,6 +1,6 @@
 # Design: download pipeline
 
-Status: **proposed** · Issue: [#728](https://github.com/Fouchger/Castrarium/issues/728) · Review: [#555](https://github.com/Fouchger/Castrarium/issues/555) · Based on `dev` at `f18ce56`
+Status: **agreed** (28 December 2026) · Issue: [#728](https://github.com/Fouchger/Castrarium/issues/728) · Review: [#555](https://github.com/Fouchger/Castrarium/issues/555) · Based on `dev` at `f18ce56`
 
 Companion: [decision engine](decision-engine.md). Together they describe the rebuilt core. Indexers, naming,
 authentication and most of the UI are kept.
@@ -338,11 +338,11 @@ choice (#634), and custom formats until after step 4 (#615). Wiki pages (#639) a
   import, available, remove.
 - Database tests run in CI (#560).
 
-## 10. Decisions for the owner
+## 10. Decisions (accepted 28 December 2026)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | D1 | After import, stop moving the torrent into the library? This reverses #392. | **Yes.** Radarr and Sonarr never do this. Where download and library are on one filesystem, hardlinks mean no extra space. Across filesystems a copy uses double space until seeding ends, which is the cost of not risking the library. |
-| D2 | Which numbering for series: TVDB or TMDB? | See decision-engine.md, section 5. |
+| D2 | Which numbering for series: TVDB or TMDB? | TVDB (decision-engine.md, section 5). |
 | D3 | Does the Grabber stop grabbing and only push to the app? | **Yes.** |
 | D4 | Where does pipeline state live? | **Decided** ([target architecture](target-architecture.md)): only in Postgres. Redis stays, to wake the worker, limit rates and cache; losing it loses no data. |
