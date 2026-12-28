@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go vet, unit tests (with the race detector) and coverage, in a throwaway
+# Go vet, then test/go_test.sh (race detector, no skips, coverage floor), in a throwaway
 # container -- no local Go toolchain needed. See test/README.md.
 set -euo pipefail
 
@@ -27,6 +27,6 @@ MSYS_NO_PATHCONV=1 docker run --rm --network "$ID" \
   -v castrarium-gomod-cache:/go/pkg/mod \
   -w /src \
   golang:1.23-alpine sh -c '
-    apk add -q gcc musl-dev &&
+    apk add -q gcc musl-dev ffmpeg &&
     go vet ./... &&
-    CGO_ENABLED=1 go test -race -cover ./...'
+    sh test/go_test.sh'

@@ -1,18 +1,19 @@
 # Castrarium test suite
 
-Three layers. `.github/workflows/test.yml` runs the first (go vet + unit
-tests) and a frontend typecheck (`next build`, which type-checks the whole
-project). `docker.yml` calls it on every PR and push to dev/main, then boots
-the release compose stack from the built images and calls the app and grabber
-health endpoints and the web UI. No image is pushed or released unless all of that passes
+Three layers. `.github/workflows/test.yml` runs the first (go vet + tests), the
+API suite on a throwaway stack and a frontend typecheck (`next build`, which
+type-checks the whole project). `docker.yml` calls it on every PR and push to
+dev/main, then boots the release compose stack from the built images and calls
+the app and grabber health endpoints and the web UI. No image is pushed or
+released unless all of that passes
 ([#560](https://github.com/Fouchger/Castrarium/issues/560)).
-The other two layers need Docker-in-Docker and/or real credentials and stay a
-run-by-hand step before opening a PR.
+The UI suite and runs against a real instance stay a run-by-hand step before
+opening a PR.
 
 | Layer | Command | Needs | Touches real data? | In CI? |
 |---|---|---|---|---|
 | Go vet + unit tests | `./test/unit.sh` | Docker | No | Yes |
-| API + UI on a throwaway stack | `./test/api/run_isolated.sh` / `run_isolated.sh ui` | Docker, internet (TMDB) | No | No |
+| API + UI on a throwaway stack | `./test/api/run_isolated.sh` / `run_isolated.sh ui` | Docker, internet (TMDB) | No | API only |
 | API + UI against a running instance | `./test/api/run_all.sh`, `test/ui` | an instance and admin credentials | Yes, see below | No |
 
 Use the first two for development. They run from Git Bash on Windows or any
@@ -20,19 +21,15 @@ Linux shell; no local Go or Node is needed.
 
 ## Unit tests
 
-`unit.sh` runs `go vet ./...` and `go test -race -cover ./...` in a
-`golang:1.23-alpine` container, with a throwaway Postgres for the database
-tests (`TEST_DATABASE_URL`; they empty the tables, so never point it at real
-data). Tests live beside the code as `*_test.go`.
+`unit.sh` runs `go vet ./...` and `go_test.sh` in a `golang:1.23-alpine`
+container, with a throwaway Postgres for the database tests
+(`TEST_DATABASE_URL`; they empty the tables, so never point it at real data).
+CI runs the same script. Tests live beside the code as `*_test.go`.
 `internal/httpapi` uses `syscall.Statfs`, so it only builds on Linux.
 
-Coverage is thin (baseline, December 2026): autosearch 28%, cardigann 57%,
-dockerctl 21%, mediaimport 63%, models 15%, plexapi 4%, httpapi under 1%,
-everything else 0%. The frontend has no lint or test script, but CI's
-`next build` step does type-check it. Add a test with each bug fix; the
-most valuable missing ones are quality parsing, release title matching,
-import file handling and the router's
-permission matrix.
+`go_test.sh` fails if a test fails, if any test is skipped, or if total
+coverage is below the figure in `coverage-floor`. Raise that figure when you add
+tests; do not lower it to get a change through. Add a test with each bug fix.
 
 ## Isolated stack
 
@@ -42,7 +39,7 @@ The app has no Docker socket, so Gluetun and qBittorrent actions cannot reach
 real containers. With `ui` it seeds a login session and runs the Playwright
 specs in the official Playwright container. It never enables destructive mode.
 
-Baseline: API 152 passed, 0 failed, 6 skipped; UI 125 passed.
+Baseline: API 278 passed, 0 failed, 6 skipped; UI 125 passed.
 
 The UI run can fail on `/settings/about` when GitHub rate-limits the release
 lookup. That is a real app bug ([#292](https://github.com/Fouchger/Castrarium/issues/292)).
@@ -88,7 +85,9 @@ tunnel is healthy. Do not use it on an instance people depend on.
 
 ```
 test/
-  unit.sh                  Go vet + tests in a container
+  unit.sh                  Go vet + go_test.sh in a container
+  go_test.sh               tests, no-skip check and coverage floor (CI too)
+  coverage-floor           lowest total coverage allowed, in percent
   api/
     run_isolated.sh        throwaway stack, then API or UI suite
     run_all.sh             API suite against CASTRARIUM_BASE_URL
