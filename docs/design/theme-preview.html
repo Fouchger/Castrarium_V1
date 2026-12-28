@@ -484,7 +484,7 @@
   *{box-sizing:border-box}
   body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;background:var(--pageBackground);color:var(--textColor)}
   header{height:56px;display:flex;align-items:center;gap:16px;padding-right:20px;background:var(--pageHeaderBackgroundColor);color:var(--pageHeaderColor);border-bottom:1px solid var(--pageHeaderBorderColor)}
-  .logo{flex:0 0 220px;padding-left:20px;font-weight:600;font-size:15px}
+  .logo{flex:0 0 220px;padding-left:16px;line-height:0}
   .search{width:320px;border:0;border-radius:4px;padding:7px 10px;background:var(--pageHeaderSearchBackgroundColor)}
   header button{margin-left:auto}
   .main{display:flex;min-height:calc(100vh - 56px)}
@@ -506,7 +506,24 @@
 </style>
 </head>
 <body>
-<header><span class="logo">Castrarium</span><input class="search" placeholder="Search"><button onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'':'dark'">Light / dark</button></header>
+<header><span class="logo"><svg width="175" height="40" role="img" aria-label="Castrarium" viewBox="0 0 420 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="paint0_linear_311_158" x1="4" y1="0" x2="100" y2="96" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C395FC"/>
+<stop offset="1" stop-color="#4F65F5"/>
+</linearGradient>
+<clipPath id="clip0_mark_full"><circle cx="52" cy="48" r="48"/></clipPath>
+</defs>
+<g clip-path="url(#clip0_mark_full)">
+<circle cx="52" cy="48" r="48" fill="url(#paint0_linear_311_158)"/>
+<circle cx="52" cy="48" r="32" fill="#131928"/>
+<circle cx="86" cy="48" r="27" fill="url(#paint0_linear_311_158)"/>
+</g>
+<rect x="78" y="28" width="6" height="40" fill="#131928"/>
+<rect x="86" y="28" width="6" height="40" fill="#131928"/>
+<path d="M94 26L94 70L100 48Z" fill="#131928"/>
+<text x="110" y="61" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="34" letter-spacing="0.5" fill="#fff">CASTRARIUM</text>
+</svg></span><input class="search" placeholder="Search"><button onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'':'dark'">Light / dark</button></header>
 <div class="main">
 <nav><div>Discover</div><div>Requests</div><div class="on">Series</div><div>Movies</div><div>Music</div><div>Books</div><div>Calendar</div><div>Activity</div><div>Wanted</div><div>Indexers</div><div>Downloaders</div><div>Settings</div><div>System</div></nav>
 <section>
