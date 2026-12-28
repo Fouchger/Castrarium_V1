@@ -156,6 +156,22 @@ func TestRestoreSurvivesACancelledRequest(t *testing.T) {
 	}
 }
 
+// The backup taken during a restore must not prune the one being restored.
+func TestRestoringAnExpiredBackupKeepsIt(t *testing.T) {
+	ctx, s, _ := testService(t, "backup_expired")
+	addUser(t, ctx, s.pool, "old@example.test")
+	made, err := s.Create(ctx, Update)
+	must(t, err)
+	path, err := s.Path(made.ID)
+	must(t, err)
+	when := time.Now().Add(-Retention - time.Hour)
+	must(t, os.Chtimes(path, when, when))
+	must(t, s.Restore(ctx, path))
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the restored backup is gone: %v", err)
+	}
+}
+
 func touch(t *testing.T, s *Service, kind Kind, name string, age time.Duration) {
 	t.Helper()
 	dir := filepath.Join(s.Dir, string(kind))

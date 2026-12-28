@@ -89,9 +89,18 @@ func New(pool *pgxpool.Pool) *Service {
 func (s *Service) Create(ctx context.Context, kind Kind) (Backup, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.create(ctx, kind)
+	made, err := s.create(ctx, kind)
+	if err != nil || kind == Manual {
+		return made, err
+	}
+	if err := s.prune(kind); err != nil {
+		return Backup{}, fmt.Errorf("remove old backups: %w", err)
+	}
+	return made, nil
 }
 
+// create makes a backup and removes nothing: a restore uses it, and the file it
+// is restoring from may be old enough to be pruned.
 func (s *Service) create(ctx context.Context, kind Kind) (Backup, error) {
 	dir := filepath.Join(s.Dir, string(kind))
 	// Backups hold passwords and API keys.
@@ -122,11 +131,6 @@ func (s *Service) create(ctx context.Context, kind Kind) (Backup, error) {
 	final := filepath.Join(dir, name)
 	if err := os.Rename(archive, final); err != nil {
 		return Backup{}, err
-	}
-	if kind != Manual {
-		if err := s.prune(kind); err != nil {
-			return Backup{}, fmt.Errorf("remove old backups: %w", err)
-		}
 	}
 	info, err := os.Stat(final)
 	if err != nil {
