@@ -7,6 +7,7 @@ toolchain go1.23.12
 require (
 	github.com/PuerkitoBio/goquery v1.10.3
 	github.com/creack/pty v1.1.24
+	github.com/dlclark/regexp2 v1.11.5
 	github.com/go-chi/chi/v5 v5.1.0
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3

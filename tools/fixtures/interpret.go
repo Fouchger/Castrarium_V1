@@ -13,6 +13,8 @@ import (
 // Case is one extracted expectation.
 type Case struct {
 	Input string `json:"input"`
+	// Via is set when upstream reads the value off a whole parse rather than the function the operation names.
+	Via string `json:"via,omitempty"`
 	// InputOffsetDays is set when upstream builds the input from today's date: the harness replaces
 	// {year}, {month} and {day} in Input, and in Expect.airDate, with today plus this many days.
 	InputOffsetDays *int           `json:"inputOffsetDays,omitempty"`

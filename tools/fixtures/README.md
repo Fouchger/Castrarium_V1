@@ -41,3 +41,10 @@ Each case has an `input` and an `expect` object. Some fields need more than a di
 | `inputOffsetDays` | Replace `{year}`, `{month}`, `{day}` with today plus this many days |
 
 Paths are written as upstream writes them, with Windows separators.
+
+## Parser expressions
+
+`-regex internal/core/release` also writes `sonarr_regex.go` and `radarr_regex.go`: upstream's expressions,
+verbatim and in upstream's order. Never edit them by hand.
+
+A case with `via` is read off a whole parse (`series`, `movie` or `movieFolder`), as the upstream test does.
