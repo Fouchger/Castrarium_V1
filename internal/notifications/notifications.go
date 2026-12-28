@@ -20,18 +20,18 @@ import (
 // and Notification-type checkboxes already expose them) but are never set
 // by this rewrite's dispatcher, since it has no Issues feature yet.
 const (
-	TypeNone              = 0
-	TypeMediaPending      = 2
-	TypeMediaApproved     = 4
-	TypeMediaAvailable    = 8
-	TypeMediaFailed       = 16
-	TypeTest              = 32
-	TypeMediaDeclined     = 64
-	TypeMediaAutoApproved = 128
-	TypeIssueCreated      = 256
-	TypeIssueComment      = 512
-	TypeIssueResolved     = 1024
-	TypeIssueReopened     = 2048
+	TypeNone               = 0
+	TypeMediaPending       = 2
+	TypeMediaApproved      = 4
+	TypeMediaAvailable     = 8
+	TypeMediaFailed        = 16
+	TypeTest               = 32
+	TypeMediaDeclined      = 64
+	TypeMediaAutoApproved  = 128
+	TypeIssueCreated       = 256
+	TypeIssueComment       = 512
+	TypeIssueResolved      = 1024
+	TypeIssueReopened      = 2048
 	TypeMediaAutoRequested = 4096
 )
 
@@ -69,7 +69,10 @@ type Payload struct {
 	// request's own requester, matching upstream's per-request "also notify
 	// the user who asked for it" behavior.
 	NotifyUser *models.User
-	Extra      []Extra
+	// NotifyAdmin also sends the event to everyone who can manage requests,
+	// by their email address and their own agent settings.
+	NotifyAdmin bool
+	Extra       []Extra
 	// NotifType is set by Notify (or, for test sends, by the test handler)
 	// so the Webhook agent's {{notification_type}}/{{event}} template
 	// variables can report which event is being sent.
@@ -128,13 +131,17 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 		dispatch("slack", func() error { return sendSlack(n.Slack, payload) })
 	}
 	if n.Telegram.Enabled && hasType(n.Telegram.Types, notifType) {
-		dispatch("telegram", func() error { return sendTelegram(n.Telegram, n.Telegram.ChatID, n.Telegram.MessageThreadID, n.Telegram.SendSilently, payload) })
+		dispatch("telegram", func() error {
+			return sendTelegram(n.Telegram, n.Telegram.ChatID, n.Telegram.MessageThreadID, n.Telegram.SendSilently, payload)
+		})
 	}
 	if n.Pushbullet.Enabled && hasType(n.Pushbullet.Types, notifType) {
 		dispatch("pushbullet", func() error { return sendPushbullet(n.Pushbullet, payload) })
 	}
 	if n.Pushover.Enabled && hasType(n.Pushover.Types, notifType) {
-		dispatch("pushover", func() error { return sendPushover(n.Pushover, n.Pushover.AccessToken, n.Pushover.UserToken, n.Pushover.Sound, payload) })
+		dispatch("pushover", func() error {
+			return sendPushover(n.Pushover, n.Pushover.AccessToken, n.Pushover.UserToken, n.Pushover.Sound, payload)
+		})
 	}
 	if n.Webhook.Enabled && hasType(n.Webhook.Types, notifType) {
 		dispatch("webhook", func() error { return sendWebhook(n.Webhook, payload) })
@@ -152,6 +159,84 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 	if payload.NotifyUser != nil {
 		notifyUserPersonalAgents(ctx, pool, notifType, n, *payload.NotifyUser, payload)
 	}
+	if payload.NotifyAdmin {
+		notifyAdmins(ctx, pool, notifType, n, payload)
+	}
+}
+
+// notifyAdmins mirrors the notifyAdmin branch of upstream's agents and its
+// shouldSendAdminNotification (server/lib/notifications, seerr-team/seerr
+// 3592e19).
+func notifyAdmins(ctx context.Context, pool *pgxpool.Pool, notifType int, n settingsapi.NotificationsSettings, payload Payload) {
+	users, _, err := db.ListUsers(ctx, pool, "", "", "", 0, 0)
+	if err != nil {
+		applog.Warnf("Notifications", "unable to list users: %v", err)
+		return
+	}
+	var discordIDs []string
+	for _, user := range users {
+		if !user.HasPermission(models.PermissionManageRequests) ||
+			(payload.NotifyUser != nil && user.ID == payload.NotifyUser.ID) ||
+			(notifType == TypeMediaAutoApproved && user.ID == payload.RequestedBy.ID) {
+			continue
+		}
+		us, err := db.GetUserNotificationSettings(ctx, pool, user.ID)
+		if err != nil {
+			applog.Warnf("Notifications", "unable to load user %d settings: %v", user.ID, err)
+			continue
+		}
+		// Email is the one agent a user gets without having chosen it.
+		types, chosen := us.NotificationTypes["email"]
+		if n.Email.Enabled && hasType(n.Email.Types, notifType) && (!chosen || types&notifType != 0) {
+			own := payload
+			own.NotifyUser = &user
+			dispatch("email (admin)", func() error { return sendEmail(n.Email, own) })
+		}
+		for _, agent := range adminAgents(n, us, notifType) {
+			switch agent {
+			case "discord":
+				discordIDs = append(discordIDs, us.DiscordIDs...)
+			case "pushbullet":
+				dispatch("pushbullet (admin)", func() error {
+					return sendPushbullet(settingsapi.NotificationPushbullet{Enabled: true, AccessToken: us.PushbulletAccessToken}, payload)
+				})
+			case "pushover":
+				dispatch("pushover (admin)", func() error {
+					return sendPushover(n.Pushover, us.PushoverApplicationToken, us.PushoverUserKey, us.PushoverSound, payload)
+				})
+			case "telegram":
+				dispatch("telegram (admin)", func() error {
+					return sendTelegram(n.Telegram, us.TelegramChatID, us.TelegramMessageThreadID, us.TelegramSendSilently, payload)
+				})
+			}
+		}
+	}
+	if len(discordIDs) > 0 {
+		dispatch("discord (admin)", func() error { return sendDiscordMentions(n.Discord, discordIDs, payload) })
+	}
+}
+
+// adminAgents names the personal agents which tell an approver about an event:
+// those they ticked it for, unless the system agent already sends to the same
+// place.
+func adminAgents(n settingsapi.NotificationsSettings, us db.UserNotificationSettings, notifType int) []string {
+	ticked := func(agent string) bool { return us.NotificationTypes[agent]&notifType != 0 }
+	var agents []string
+	if n.Discord.Enabled && n.Discord.EnableMentions && len(us.DiscordIDs) > 0 && ticked("discord") {
+		agents = append(agents, "discord")
+	}
+	if n.Pushbullet.Enabled && ticked("pushbullet") && us.PushbulletAccessToken != "" &&
+		us.PushbulletAccessToken != n.Pushbullet.AccessToken {
+		agents = append(agents, "pushbullet")
+	}
+	if n.Pushover.Enabled && ticked("pushover") && us.PushoverApplicationToken != "" && us.PushoverUserKey != "" &&
+		us.PushoverApplicationToken != n.Pushover.AccessToken && us.PushoverUserKey != n.Pushover.UserToken {
+		agents = append(agents, "pushover")
+	}
+	if n.Telegram.Enabled && ticked("telegram") && us.TelegramChatID != "" && us.TelegramChatID != n.Telegram.ChatID {
+		agents = append(agents, "telegram")
+	}
+	return agents
 }
 
 // userWantsEmail applies the recipient's own Email tab choices. Someone who
@@ -187,10 +272,14 @@ func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType
 		})
 	}
 	if n.Pushover.Enabled && us.PushoverApplicationToken != "" && us.PushoverUserKey != "" && hasType(us.NotificationTypes["pushover"], notifType) {
-		dispatch("pushover (user)", func() error { return sendPushover(n.Pushover, us.PushoverApplicationToken, us.PushoverUserKey, us.PushoverSound, payload) })
+		dispatch("pushover (user)", func() error {
+			return sendPushover(n.Pushover, us.PushoverApplicationToken, us.PushoverUserKey, us.PushoverSound, payload)
+		})
 	}
 	if n.Telegram.Enabled && us.TelegramChatID != "" && hasType(us.NotificationTypes["telegram"], notifType) {
-		dispatch("telegram (user)", func() error { return sendTelegram(n.Telegram, us.TelegramChatID, us.TelegramMessageThreadID, us.TelegramSendSilently, payload) })
+		dispatch("telegram (user)", func() error {
+			return sendTelegram(n.Telegram, us.TelegramChatID, us.TelegramMessageThreadID, us.TelegramSendSilently, payload)
+		})
 	}
 }
 

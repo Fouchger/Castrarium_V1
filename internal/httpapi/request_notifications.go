@@ -20,6 +20,16 @@ func tmdbPosterURL(path string) string {
 	return "https://image.tmdb.org/t/p/w600_and_h900_bestv2" + path
 }
 
+// requestRecipients mirrors upstream's MediaRequest.sendNotification: an answer
+// to a request goes to whoever asked, everything else to the approvers.
+func requestRecipients(notifType int, requester models.PublicUser) (notifyAdmin bool, notifyUser *models.User) {
+	switch notifType {
+	case notifications.TypeMediaApproved, notifications.TypeMediaDeclined:
+		return false, &models.User{ID: requester.ID, Email: requester.Email}
+	}
+	return true, nil
+}
+
 // notifyMediaRequest dispatches a request lifecycle event (new/approved/
 // declined) in the background: it looks up the title/poster from TMDB so
 // the notification reads like upstream's (e.g. "Breaking Bad" rather than
@@ -48,6 +58,7 @@ func (s *Server) notifyMediaRequest(notifType int, req models.MediaRequest, subj
 			}
 		}
 
+		notifyAdmin, notifyUser := requestRecipients(notifType, req.RequestedBy)
 		notifications.Notify(context.Background(), s.DB, notifType, notifications.Payload{
 			Subject:     fmt.Sprintf("%s %s", title, subjectVerb),
 			Message:     fmt.Sprintf("%s was requested by %s.", title, req.RequestedBy.DisplayName),
@@ -56,7 +67,8 @@ func (s *Server) notifyMediaRequest(notifType int, req models.MediaRequest, subj
 			MediaTmdbID: req.Media.TmdbID,
 			RequestID:   req.ID,
 			RequestedBy: req.RequestedBy,
-			NotifyUser:  &models.User{ID: req.RequestedBy.ID, Email: req.RequestedBy.Email},
+			NotifyAdmin: notifyAdmin,
+			NotifyUser:  notifyUser,
 			Extra: []notifications.Extra{
 				{Name: "Requested By", Value: req.RequestedBy.DisplayName},
 			},
