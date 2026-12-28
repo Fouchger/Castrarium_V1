@@ -42,6 +42,7 @@ const messages = defineMessages('components.MovieLibrary', {
   label: 'Label',
   filters: 'Filters',
   addrule: 'Add Rule',
+  totalmovies: 'Total Movies',
   remove: 'Remove',
   add: 'Add',
   replace: 'Replace',

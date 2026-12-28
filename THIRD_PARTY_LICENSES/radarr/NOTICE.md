@@ -44,3 +44,5 @@ When code is ported or closely translated from this project:
 Comparing duplicate copies in Library Import (`internal/httpapi/movie_copies.go`,
 `web/src/components/MovieLibraryImport/Duplicates.tsx`) is Castrarium's own;
 Radarr has no equivalent.
+| 2026-12-28 | `internal/httpapi/collections_handlers.go`, `internal/httpapi/movie_collections_sync.go`, `internal/db/movie_collection.go` | `CollectionController.cs`, `RefreshCollectionService.cs`, `AddMovieCollectionService.cs`, `MovieCollectionService.cs` | Stored collections, refresh and collection editing (#501) |
+| 2026-12-28 | `web/src/components/MovieCollections/` | `frontend/src/Collection/` (`Collection.js`, `CollectionFooter.tsx`, `Menus/`, `Overview/`, `Edit/`, `AddNewMovieCollectionMovieModalContent.tsx`), `movieCollectionActions.js` | Collections page, its dialogs and bulk editing (#502-#506) |

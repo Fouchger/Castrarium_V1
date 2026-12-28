@@ -96,3 +96,11 @@ test('movie page edit and delete dialogs', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page).toHaveURL(/\/movies$/);
 });
+
+test('collections page options and empty state', async ({ page }) => {
+  await page.goto('/movies/collections');
+  await page.getByRole('button', { name: 'Options', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Collection Options');
+  await expect(dialog).toContainText('Show Posters');
+});

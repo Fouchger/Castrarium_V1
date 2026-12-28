@@ -303,6 +303,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.With(auth.RequirePermission(0)).Get("/calendar", s.handleGetCalendar)
 		r.With(auth.RequirePermission(0)).Get("/collections", s.handleListCollections)
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections/{id}/monitor", s.handleSetCollectionMonitored)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections", s.handleUpdateCollections)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections/{id}", s.handleUpdateCollection)
 		r.Route("/rootfolder", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListRootFolders)
