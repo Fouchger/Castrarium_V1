@@ -265,7 +265,8 @@ func (s Settings) ImportExtras(src, dest string) error {
 	var failed error
 	for _, e := range entries {
 		rest, named := strings.CutPrefix(e.Name(), stem+".")
-		if !named || e.IsDir() || !slices.Contains(wanted, strings.ToLower(filepath.Ext(e.Name()))) {
+		if !named || e.IsDir() || !slices.Contains(wanted, strings.ToLower(filepath.Ext(e.Name()))) ||
+			!(IsSubtitle(e.Name()) || IsVideo(e.Name())) {
 			continue
 		}
 		to := filepath.Join(filepath.Dir(dest), newStem+"."+rest)

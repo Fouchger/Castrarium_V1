@@ -301,19 +301,6 @@ func TestImportRepeatLeavesNoTempFile(t *testing.T) {
 	}
 }
 
-func TestImportNonVideoKeepsOldVideo(t *testing.T) {
-	root := t.TempDir()
-	srcDir := t.TempDir()
-	old, err := Movie(writeSourceFile(t, srcDir, "old.mkv", "old"), root, "Archive", 2024)
-	if err != nil {
-		t.Fatalf("first import: %v", err)
-	}
-	dest, err := Movie(writeSourceFile(t, srcDir, "new.rar", "new"), root, "Archive", 2024)
-	if err != nil {
-		t.Fatalf("import: %v", err)
-	}
-	assertDirContains(t, filepath.Dir(dest), filepath.Base(old), filepath.Base(dest))
-}
 
 func stubLink(t *testing.T, fn func(src, dest string) error) {
 	t.Helper()
@@ -447,5 +434,28 @@ func TestImportFollowsMediaManagement(t *testing.T) {
 
 	if _, err := Movie(writeSourceFile(t, downloads, "virus.exe", "x"), root, "Heat", 1995); err != ErrRejectedExtension {
 		t.Fatal(err)
+	}
+}
+
+// A release which is not a video is never placed, and the file it claims to
+// upgrade stays (#611).
+func TestImportRefusesAnythingButVideo(t *testing.T) {
+	root, downloads := t.TempDir(), t.TempDir()
+	held, err := Movie(writeSourceFile(t, downloads, "held.mkv", "good film"), root, "Film", 2024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Film.2024.2160p.WEB-DL.mkv.exe", "Film.scr", "Film.lnk", "Film.zipx", "Film.rar", "Film.srt", "Film"} {
+		src := writeSourceFile(t, downloads, name, "not a film")
+		if _, err := Movie(src, root, "Film", 2024); err != ErrRejectedExtension {
+			t.Errorf("%s: err = %v, want ErrRejectedExtension", name, err)
+		}
+		entries, err := os.ReadDir(filepath.Dir(held))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != filepath.Base(held) {
+			t.Errorf("%s: the movie's folder holds %v", name, entries)
+		}
 	}
 }
