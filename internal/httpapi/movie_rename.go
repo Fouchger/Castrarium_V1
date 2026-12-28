@@ -136,7 +136,7 @@ func (s *Server) renameMovieFiles(ctx context.Context, movie models.MovieLibrary
 		}
 	}()
 	named := db.MovieNaming(ctx, s.DB, movie)
-	for i, f := range records {
+	for _, f := range records {
 		if ids != nil && !slices.Contains(ids, f.ID) {
 			continue
 		}
@@ -180,12 +180,6 @@ func (s *Server) renameMovieFiles(ctx context.Context, movie models.MovieLibrary
 		if err := db.AddMovieHistory(ctx, s.DB, movie.ID, models.DownloadEventRenamed, relative,
 			f.Quality, "", "", data); err != nil {
 			applog.Warnf("Movies", "recording history of movie %d: %v", movie.ID, err)
-		}
-		// The torrent follows the movie's own file.
-		if i == 0 {
-			if grab, err := db.FindLatestGrab(ctx, s.DB, movie.ID); err == nil {
-				relocateTorrentIfGrabbed(ctx, grab.TorrentHash, existing, newPath)
-			}
 		}
 	}
 	return renamed, failed

@@ -2948,7 +2948,6 @@
   "components.Settings.SettingsQbittorrentCategories.actionDefault": "Default (Stop torrent)",
   "components.Settings.SettingsQbittorrentCategories.actionEnableSuperSeeding": "Enable super seeding for torrent",
   "components.Settings.SettingsQbittorrentCategories.actionRemove": "Remove torrent",
-  "components.Settings.SettingsQbittorrentCategories.actionRemoveWithContent": "Remove torrent and its files",
   "components.Settings.SettingsQbittorrentCategories.actionStop": "Stop torrent",
   "components.Settings.SettingsQbittorrentCategories.addCategory": "Add Category",
   "components.Settings.SettingsQbittorrentCategories.category": "Category",

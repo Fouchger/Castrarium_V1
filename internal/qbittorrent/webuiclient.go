@@ -403,69 +403,6 @@ func (c *Client) torrentAction(ctx context.Context, action, hash string) error {
 	return nil
 }
 
-// SetTorrentLocation moves a torrent's save path (POST
-// /api/v2/torrents/setLocation) -- #392's way of pointing qbittorrent at
-// the library folder a finished download (or a since-renamed file) was
-// hardlinked/copied into, instead of leaving it watching the original
-// download-folder path. qbittorrent verifies whatever it finds at the new
-// location against the torrent's own hash; when the file already present
-// there matches (as it does here -- see RenameTorrentFile's own doc
-// comment on why), it adopts it in place with no re-download.
-func (c *Client) SetTorrentLocation(ctx context.Context, hash, newPath string) error {
-	form := url.Values{"hashes": {hash}, "location": {newPath}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/setLocation", strings.NewReader(form.Encode()))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	c.setAuth(req)
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-		return fmt.Errorf("qbittorrent WebUI returned %s setting torrent location: %s", resp.Status, strings.TrimSpace(string(body)))
-	}
-	return nil
-}
-
-// RenameTorrentFile renames one file within a torrent (POST
-// /api/v2/torrents/renameFile) -- #392's other half of keeping qbittorrent
-// pointed at the right file: oldPath/newPath are relative to the torrent's
-// *current* save path (so call this before SetTorrentLocation, while the
-// torrent is still at its original download-folder location). Safe to call
-// even though internal/mediaimport has already placed an identically
-// named copy in the library folder: this only renames qbittorrent's own
-// tracked file in its current, still-separate location (a hardlink's
-// sibling, or an independent copy -- either way, renaming one doesn't
-// touch the other) -- it doesn't touch the library copy at all. Only
-// meaningful for a single-file torrent; a season pack's multiple files
-// are left alone, matching internal/mediaimport's own single-file
-// assumption.
-func (c *Client) RenameTorrentFile(ctx context.Context, hash, oldPath, newPath string) error {
-	form := url.Values{"hash": {hash}, "oldPath": {oldPath}, "newPath": {newPath}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v2/torrents/renameFile", strings.NewReader(form.Encode()))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	c.setAuth(req)
-
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("connecting to qbittorrent WebUI at %s: %w", c.baseURL, err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-		return fmt.Errorf("qbittorrent WebUI returned %s renaming torrent file: %s", resp.Status, strings.TrimSpace(string(body)))
-	}
-	return nil
-}
-
 // ListTorrents returns torrents in category (empty for all), the Go
 // equivalent of Radarr's own Activity > Queue reading live from the
 // download client rather than tracking its own copy of download state.
