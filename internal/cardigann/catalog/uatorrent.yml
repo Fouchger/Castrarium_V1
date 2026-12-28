@@ -58,7 +58,9 @@ caps:
 
 search:
   paths:
-    - path: "tracker?nm={{ .Keywords }}&f[]=-1&o=1&s=2&tm=-1&sns=-1&srg=-1&allw=1"
+    # o=10 is seeders on this site's own Sort setting (s=2 is already
+    # descending) -- #530, confirmed against Jackett's own definition.
+    - path: "tracker?nm={{ .Keywords }}&f[]=-1&o=10&s=2&tm=-1&sns=-1&srg=-1&allw=1"
   rows:
     selector: 'div[id^="tor_"]:has(a[href^="/dl/"])'
   fields:

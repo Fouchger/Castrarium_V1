@@ -76,12 +76,53 @@ type DownloadSelector struct {
 	Filters   []Filter `yaml:"filters,omitempty"`
 }
 
-// SettingField is one entry in a definition's `settings:` block.
+// SettingField is one entry in a definition's `settings:` block. Type is
+// typically "text" or "password" (#383); #531 adds "checkbox" (a plain
+// true/false, rendered as .Config.<name> == "true") and "select" (one of
+// Options' own Value strings), for a definition that has its own
+// Sort/Order-from-the-site settings upstream, matching Prowlarr's add/edit
+// dialog for it.
 type SettingField struct {
 	Name     string `yaml:"name" json:"name"`
 	Type     string `yaml:"type" json:"type"`
 	Label    string `yaml:"label" json:"label"`
 	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
+	// Help is the field's help text, shown under it the same way
+	// Prowlarr's own add/edit dialog does for a setting like this.
+	Help string `yaml:"help,omitempty" json:"help,omitempty"`
+	// Default pre-fills a new indexer's config, and is also what a saved
+	// indexer with no value of its own for this field falls back to (e.g.
+	// one saved before this field existed) -- see DefaultedConfig.
+	Default string `yaml:"default,omitempty" json:"default,omitempty"`
+	// Options is this field's own choices, for type "select".
+	Options []SettingOption `yaml:"options,omitempty" json:"options,omitempty"`
+}
+
+// SettingOption is one choice of a "select"-type SettingField.
+type SettingOption struct {
+	Value string `yaml:"value" json:"value"`
+	Label string `yaml:"label" json:"label"`
+}
+
+// DefaultedConfig returns config with every one of def's Settings that has
+// a Default and no value of its own in config filled in -- so a template
+// referencing .Config.<name> never renders empty just because the admin
+// never touched that field (#531). config itself is never modified.
+func DefaultedConfig(def *Definition, config map[string]string) map[string]string {
+	out := make(map[string]string, len(config)+len(def.Settings))
+	for k, v := range config {
+		out[k] = v
+	}
+	for _, f := range def.Settings {
+		if f.Default == "" {
+			continue
+		}
+		if v, ok := out[f.Name]; ok && v != "" {
+			continue
+		}
+		out[f.Name] = f.Default
+	}
+	return out
 }
 
 // LoginBlock describes a private tracker's sign-in flow: a form POST whose

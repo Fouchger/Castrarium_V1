@@ -51,7 +51,9 @@ login:
 
 search:
   paths:
-    - path: "torrents.php?search={{ .Keywords }}&incldead=0&spstate=0&search_area=0&search_mode=0&sort=4&type=desc&notnewword=1"
+    # sort=7 is seeders on this NexusPHP template (#530, confirmed against
+    # Jackett's own .Config-driven sort/order settings for it).
+    - path: "torrents.php?search={{ .Keywords }}&incldead=0&spstate=0&search_area=0&search_mode=0&sort=7&type=desc&notnewword=1"
   rows:
     selector: table.torrents > tbody > tr:has(table.torrentname)
   fields:

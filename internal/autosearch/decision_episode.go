@@ -128,8 +128,8 @@ func (m EpisodeContext) rejections(d Decision, now time.Time) []string {
 	if strings.Contains(strings.ToLower(d.Release.Title), "sample") && d.Release.Size < 70<<20 {
 		reject("Sample")
 	}
-	if s := d.Release.Seeders; s != nil && *s < minimumSeeders {
-		reject("Not enough seeders: %d. Minimum seeders: %d", *s, minimumSeeders)
+	if reason := seedersProblem(d.Protocol, d.Release.Seeders, d.MinimumSeeders); reason != "" {
+		reject("%s", reason)
 	}
 	if reason := airDateProblem(profiles, episodes, d.Release.PublishDate); reason != "" {
 		reject("%s", reason)

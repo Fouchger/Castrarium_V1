@@ -28,6 +28,9 @@ export interface Indexer {
   // at grab time; undefined means "no override".
   seedRatio?: number;
   seedTime?: number;
+  // Per-indexer minimum seeders (#528): never grab a release from this
+  // indexer with fewer; undefined means the project default (5) applies.
+  minimumSeeders?: number;
   createdAt: string;
   settings?: {
     catalogId?: string;
@@ -58,12 +61,17 @@ export interface Indexer {
 
 // SettingField is one credential/option the catalog definition's `login:`
 // (or search behavior) needs, e.g. a private tracker's username/password
-// (#383). type is 'text' or 'password', matching the <input> to render.
+// (#383). type is 'text' or 'password' for a credential, or (#531)
+// 'checkbox'/'select' for a site option like TorrentLeech's own Sort/Order
+// requested from the site, matching Prowlarr's add/edit dialog for it.
 export interface SettingField {
   name: string;
   type: string;
   label: string;
   required?: boolean;
+  help?: string;
+  default?: string;
+  options?: { value: string; label: string }[];
 }
 
 export interface CatalogEntry {
@@ -119,6 +127,7 @@ export const indexerBody = (ix: Indexer) => ({
   tags: ix.tags,
   seedRatio: ix.seedRatio,
   seedTime: ix.seedTime,
+  minimumSeeders: ix.minimumSeeders,
 });
 
 export const feedUrl = (id: number) =>

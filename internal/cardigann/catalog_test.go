@@ -1,6 +1,9 @@
 package cardigann
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestListCatalog(t *testing.T) {
 	entries, err := ListCatalog()
@@ -58,6 +61,38 @@ func TestLoadByID(t *testing.T) {
 	}
 	if len(def.Links) == 0 {
 		t.Error("def.Links is empty")
+	}
+}
+
+// #531: TorrentLeech's Sort/Order settings default to seeders/descending
+// (#530), not upstream's own added/descending, and an admin who never
+// touches them still gets that default at search time (DefaultedConfig).
+func TestTorrentLeechSortDefaultsToSeeders(t *testing.T) {
+	def, err := LoadByID("torrentleech")
+	if err != nil {
+		t.Fatalf("LoadByID(torrentleech): %v", err)
+	}
+	got, err := BuildSearchURL(def, Query{Keywords: "x"}, DefaultedConfig(def, nil))
+	if err != nil {
+		t.Fatalf("BuildSearchURL: %v", err)
+	}
+	if want := "orderby/seeders/order/desc"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
+	}
+}
+
+// An explicit config value still wins over the field's own Default.
+func TestTorrentLeechSortOverridable(t *testing.T) {
+	def, err := LoadByID("torrentleech")
+	if err != nil {
+		t.Fatalf("LoadByID(torrentleech): %v", err)
+	}
+	got, err := BuildSearchURL(def, Query{Keywords: "x"}, DefaultedConfig(def, map[string]string{"sort": "size", "order": "asc"}))
+	if err != nil {
+		t.Fatalf("BuildSearchURL: %v", err)
+	}
+	if want := "orderby/size/order/asc"; !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
 	}
 }
 

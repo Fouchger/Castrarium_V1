@@ -149,10 +149,15 @@ func (s EpisodeSearcher) search(ctx context.Context, query string) ([]Candidate,
 			failures = append(failures, IndexerFailure{IndexerName: ix.Name, Error: err.Error()})
 			continue
 		}
+		minSeeders := db.DefaultMinimumSeeders
+		if ix.MinimumSeeders != nil {
+			minSeeders = *ix.MinimumSeeders
+		}
 		for _, r := range releases {
 			candidates = append(candidates, Candidate{
 				Release: r, IndexerID: ix.ID, IndexerName: ix.Name,
 				Protocol: ix.Protocol, IndexerPriority: ix.Priority,
+				MinimumSeeders: minSeeders,
 			})
 		}
 	}
@@ -258,7 +263,8 @@ func (s EpisodeSearcher) searchAndGrab(ctx context.Context, p episodeSearchPaylo
 		if err := grab(ctx, p.EpisodeID, url, d.Release.Title, d.IndexerName); err != nil {
 			return fmt.Errorf("autosearch: grabbing %q from %s: %w", d.Release.Title, d.IndexerName, err)
 		}
-		applog.Infof("AutoSearch", "grabbed %q from %s for %s S%02dE%02d", d.Release.Title, d.IndexerName, episode.SeriesTitle, episode.SeasonNumber, episode.EpisodeNumber)
+		applog.Infof("AutoSearch", "grabbed %q from %s for %s S%02dE%02d: quality %s, %d seeders, %d leechers, indexer priority %d (won over %d other candidate(s))",
+			d.Release.Title, d.IndexerName, episode.SeriesTitle, episode.SeasonNumber, episode.EpisodeNumber, d.Quality, deref(d.Release.Seeders), deref(d.Release.Leechers), d.IndexerPriority, len(decisions)-1)
 		return nil
 	}
 	applog.Infof("AutoSearch", "no approved release for %s S%02dE%02d (%d found)", episode.SeriesTitle, episode.SeasonNumber, episode.EpisodeNumber, len(decisions))

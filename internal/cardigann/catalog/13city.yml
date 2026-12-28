@@ -56,7 +56,9 @@ search:
     spstate: 0
     search_area: 0
     search_mode: 0
-    sort: 4
+    # 4 created, 7 seeders, 5 size, 1 title -- Jackett's own definition for
+    # this exact NexusPHP template confirms sort=7 is seeders (#530).
+    sort: 7
     type: desc
     notnewword: 1
   rows:

@@ -635,6 +635,27 @@ func TestSearchSendsRawInputInPostBody(t *testing.T) {
 	}
 }
 
+// #531: a field's own Default fills in config only when the caller's own
+// config has nothing (not even "") for that name; a plain text field with
+// no Default at all is left alone, same as before DefaultedConfig existed.
+func TestDefaultedConfig(t *testing.T) {
+	def := &Definition{Settings: []SettingField{
+		{Name: "sort", Default: "seeders"},
+		{Name: "order", Default: "desc"},
+		{Name: "username"},
+	}}
+	got := DefaultedConfig(def, map[string]string{"sort": "size", "username": "bob"})
+	want := map[string]string{"sort": "size", "order": "desc", "username": "bob"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("got[%q] = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
 func TestDecodeBodyLeavesUTF8Untouched(t *testing.T) {
 	def := &Definition{ID: "test"}
 	body := []byte("plain utf-8 text")

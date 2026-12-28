@@ -67,41 +67,72 @@ func SearchIndexer(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, query
 			return nil, err
 		}
 		q := cardigann.Query{Keywords: query, Categories: categories, SearchParams: params}
+		// A setting the admin never touched (e.g. Sort/Order on a
+		// definition that only just gained them, #531) still renders as
+		// its own Default rather than empty.
+		config := cardigann.DefaultedConfig(def, settings.Config)
 		var results []cardigann.Result
 		switch {
 		case def.Login != nil && settings.UseCfsolver:
 			// A login-gated indexer that's also Cloudflare-protected
 			// (#438): the challenge-solve and the login session need to
 			// share one client, not run one after the other separately.
-			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, q, settings.Config, proxy)
+			results, err = cardigann.SearchWithLoginViaCfsolver(ctx, def, q, config, proxy)
 		case def.Login != nil:
 			client, cerr := proxiedClient(proxy)
 			if cerr != nil {
 				return nil, cerr
 			}
-			results, err = cardigann.SearchWithLogin(ctx, def, q, settings.Config, client)
+			results, err = cardigann.SearchWithLogin(ctx, def, q, config, client)
 		case settings.UseCfsolver:
-			results, err = cardigann.SearchViaCfsolver(ctx, def, q, settings.Config, proxy)
+			results, err = cardigann.SearchViaCfsolver(ctx, def, q, config, proxy)
 		default:
 			client, cerr := proxiedClient(proxy)
 			if cerr != nil {
 				return nil, cerr
 			}
-			results, err = cardigann.Search(ctx, def, q, settings.Config, client)
+			results, err = cardigann.Search(ctx, def, q, config, client)
 		}
 		if err != nil {
 			return nil, err
 		}
-		return releasesFromCardigann(def, results), nil
+		releases = releasesFromCardigann(def, results)
 	default:
-		return indexers.SearchWithParams(ctx, indexers.Target{
+		if releases, err = indexers.SearchWithParams(ctx, indexers.Target{
 			BaseURL:    ix.BaseURL,
 			APIPath:    ix.APIPath,
 			APIKey:     ix.APIKey,
 			Categories: ix.Categories,
 			Proxy:      proxy,
-		}, query, categories, params)
+		}, query, categories, params); err != nil {
+			return nil, err
+		}
 	}
+	// Most of the catalog's search paths ask the site itself to sort by
+	// seeders, descending (#530); a Torznab indexer's own ordering can't be
+	// asked for the same way, and some Cardigann sites have no server-side
+	// sort at all. Sorting here, once, covers every implementation and
+	// every site, whether or not it already did its own sort -- a release
+	// with no known seeder count sorts last, not first, since it's the
+	// least certain to be worth grabbing (see #528).
+	sortReleasesBySeeders(releases)
+	return releases, nil
+}
+
+// sortReleasesBySeeders orders releases by seeders descending, stable so
+// releases already tied on seeders (including every one with an unknown
+// count) keep whatever order the indexer itself returned them in.
+func sortReleasesBySeeders(releases []indexers.Release) {
+	sort.SliceStable(releases, func(i, j int) bool {
+		si, sj := releases[i].Seeders, releases[j].Seeders
+		if si == nil {
+			return false
+		}
+		if sj == nil {
+			return true
+		}
+		return *si > *sj
+	})
 }
 
 // testIndexer dispatches a Test-button check to the right backend. Torznab
@@ -388,9 +419,11 @@ type indexerBody struct {
 	Categories     []int             `json:"categories"`
 	Priority       int               `json:"priority"`
 	Tags           []string          `json:"tags"`
-	// SeedRatio/SeedTime (#349): see db.Indexer's own doc comment.
+	// SeedRatio/SeedTime (#349), MinimumSeeders (#528): see db.Indexer's
+	// own doc comment.
 	SeedRatio      *float64          `json:"seedRatio,omitempty"`
 	SeedTime       *int              `json:"seedTime,omitempty"`
+	MinimumSeeders *int              `json:"minimumSeeders,omitempty"`
 }
 
 func (b indexerBody) implementation() string {
@@ -434,6 +467,7 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 			Tags:           b.Tags,
 			SeedRatio:      b.SeedRatio,
 			SeedTime:       b.SeedTime,
+			MinimumSeeders: b.MinimumSeeders,
 			Settings:       settings,
 		}, nil
 	}
@@ -455,6 +489,7 @@ func (b indexerBody) toIndexer() (db.Indexer, error) {
 		Tags:           b.Tags,
 		SeedRatio:      b.SeedRatio,
 		SeedTime:       b.SeedTime,
+		MinimumSeeders: b.MinimumSeeders,
 	}, nil
 }
 

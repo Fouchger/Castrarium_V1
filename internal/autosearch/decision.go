@@ -31,6 +31,12 @@ type Candidate struct {
 	IndexerName     string
 	Protocol        string
 	IndexerPriority int
+	// MinimumSeeders is this candidate's own indexer's effective minimum
+	// (#528): its own db.Indexer.MinimumSeeders when set, else
+	// db.DefaultMinimumSeeders -- resolved once when candidates are built
+	// (movie.go/episode.go), since different indexers in the same search
+	// can each have their own override.
+	MinimumSeeders int
 }
 
 // Decision is Radarr's DownloadDecision.
@@ -89,8 +95,25 @@ var rawDiscPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(?:\d?x?M?DVD-?[R59])(?:[ ._]|$)`),
 }
 
-// minimumSeeders is Radarr's default for a torrent indexer.
-const minimumSeeders = 1
+// seedersProblem is Radarr/Sonarr's torrent seeders check, widened by #528:
+// a release with no seeder count at all -- not just a count below the
+// minimum -- is rejected too, since a stale search result or a catalog
+// definition without a real seeders selector (some always report a fixed
+// placeholder, see catalog/acgrip.yml and its siblings) can't be told apart
+// from a torrent nobody is seeding. Usenet has no concept of seeders, so
+// only a torrent release is judged by this at all.
+func seedersProblem(protocol string, seeders *int, minimum int) string {
+	if protocol != models.IndexerProtocolTorrent {
+		return ""
+	}
+	if seeders == nil {
+		return fmt.Sprintf("Unknown seeders. Minimum seeders: %d", minimum)
+	}
+	if *seeders < minimum {
+		return fmt.Sprintf("Not enough seeders: %d. Minimum seeders: %d", *seeders, minimum)
+	}
+	return ""
+}
 
 // matchMovie reports whether the release is of the movie, else why not.
 func matchMovie(m MovieContext, r indexers.Release) (bool, string) {
@@ -255,8 +278,8 @@ func rejections(m MovieContext, d Decision) []string {
 	if strings.Contains(strings.ToLower(d.Release.Title), "sample") && d.Release.Size < 70<<20 {
 		reject("Sample")
 	}
-	if s := d.Release.Seeders; s != nil && *s < minimumSeeders {
-		reject("Not enough seeders: %d. Minimum seeders: %d", *s, minimumSeeders)
+	if reason := seedersProblem(d.Protocol, d.Release.Seeders, d.MinimumSeeders); reason != "" {
+		reject("%s", reason)
 	}
 	if len(out) > 0 {
 		return out
@@ -286,13 +309,6 @@ func rejections(m MovieContext, d Decision) []string {
 	return out
 }
 
-func peerRank(n int) float64 {
-	if n <= 0 {
-		return 0
-	}
-	return math.Round(math.Log10(float64(n)))
-}
-
 func ageRank(published time.Time, now time.Time) float64 {
 	hours := now.Sub(published).Hours()
 	switch {
@@ -313,28 +329,40 @@ func deref(n *int) int {
 	return *n
 }
 
-// compareDecisions is the DownloadDecisionComparer; positive means a is
-// preferred.
+// compareDecisions orders two matched decisions across every enabled
+// indexer (#529), positive meaning a is preferred: quality first (profile
+// rank, then REAL/PROPER), then -- within releases of the same protocol and
+// quality -- the exact seeder count, then leechers, then indexer priority,
+// then size. Seeders and leechers compare as the real numbers, not Radarr's
+// own round(log10(n)) bucketing, which the issue explicitly rejects since it
+// ties any two counts that merely share an order of magnitude. A dead
+// torrent never reaches this comparison at all: rejections (seedersProblem)
+// drops it first, whatever its quality.
+//
+// #532 may later add a preferred-size tiebreak between the seeder/leecher/
+// priority comparison and the final size one; none exists here, on purpose
+// -- that issue's own scope, not this one's.
 func compareDecisions(p models.QualityProfile, delay models.DelayProfile, a, b Decision, now time.Time) int {
 	c := cmp.Or(
 		cmp.Compare(p.Rank(a.Quality), p.Rank(b.Quality)),
 		compareRevision(FileState{Proper: a.Proper, Real: a.Real}, FileState{Proper: b.Proper, Real: b.Real}),
 		cmp.Compare(boolInt(a.Protocol == delay.PreferredProtocol), boolInt(b.Protocol == delay.PreferredProtocol)),
-		// A lower number is a higher priority.
-		cmp.Compare(b.IndexerPriority, a.IndexerPriority),
 	)
-	if c != 0 {
-		return c
-	}
 	if a.Protocol == models.IndexerProtocolTorrent && b.Protocol == models.IndexerProtocolTorrent {
 		c = cmp.Or(
-			cmp.Compare(peerRank(deref(a.Release.Seeders)), peerRank(deref(b.Release.Seeders))),
-			cmp.Compare(peerRank(deref(a.Release.Seeders)+deref(a.Release.Leechers)), peerRank(deref(b.Release.Seeders)+deref(b.Release.Leechers))),
+			c,
+			cmp.Compare(deref(a.Release.Seeders), deref(b.Release.Seeders)),
+			cmp.Compare(deref(a.Release.Leechers), deref(b.Release.Leechers)),
 		)
 	} else if a.Protocol == models.IndexerProtocolUsenet && b.Protocol == models.IndexerProtocolUsenet {
-		c = cmp.Compare(ageRank(a.Release.PublishDate, now), ageRank(b.Release.PublishDate, now))
+		c = cmp.Or(c, cmp.Compare(ageRank(a.Release.PublishDate, now), ageRank(b.Release.PublishDate, now)))
 	}
-	return cmp.Or(c, cmp.Compare(p.PreferredSizeScore(a.Quality, a.Release.Size, a.Runtime), p.PreferredSizeScore(b.Quality, b.Release.Size, b.Runtime)))
+	return cmp.Or(
+		c,
+		// A lower number is a higher priority.
+		cmp.Compare(b.IndexerPriority, a.IndexerPriority),
+		cmp.Compare(p.PreferredSizeScore(a.Quality, a.Release.Size, a.Runtime), p.PreferredSizeScore(b.Quality, b.Release.Size, b.Runtime)),
+	)
 }
 
 // Decide judges the releases found for a movie, the preferred first and
