@@ -1,4 +1,5 @@
-// Sonarr's Add Series dialog (frontend/src/AddSeries/AddNewSeries).
+// Sonarr's Add Series dialog, ported from Sonarr (GPL-3.0), commit f8e9c8e:
+// frontend/src/AddSeries/{addSeriesOptionsStore.ts,AddNewSeries/}.
 // See THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
@@ -42,6 +43,8 @@ const initialOptions = {
   seasonFolder: true,
   searchForMissingEpisodes: false,
   searchForCutoffUnmetEpisodes: false,
+  qualityProfileId: 0,
+  tags: [] as number[],
 };
 
 // The last choices are offered again, as Sonarr does.
@@ -70,8 +73,6 @@ const AddSeries = ({
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [addingId, setAddingId] = useState<number>();
-  const [profileId, setProfileId] = useState<number>();
-  const [tags, setTags] = useState<number[]>([]);
   const [options, setOptions] = useState(() => ({
     ...initialOptions,
     ...readStored(),
@@ -83,6 +84,12 @@ const AddSeries = ({
     window.localStorage.setItem(storageKey, JSON.stringify(next));
   };
 
+  // A remembered profile or tag may since have been deleted.
+  const profileId =
+    profiles?.find((p) => p.id === options.qualityProfileId)?.id ??
+    profiles?.[0]?.id;
+  const tags = options.tags.filter((id) => allTags?.some((t) => t.id === id));
+
   // Series folders; without any, those not set aside for something else.
   const seriesFolders = rootFolders?.filter((f) => f.mediaType === 'tv');
   const folders = seriesFolders?.length
@@ -90,10 +97,9 @@ const AddSeries = ({
     : rootFolders?.filter(
         (f) => f.mediaType !== 'movie' && f.mediaType !== 'download'
       );
-  // Empty leaves the server to choose its default series folder.
   const rootFolder = folders?.some((f) => f.path === options.rootFolder)
     ? options.rootFolder
-    : '';
+    : (folders?.[0]?.path ?? '');
 
   useEffect(() => {
     if (!debouncedQuery) {
@@ -161,7 +167,6 @@ const AddSeries = ({
           value={rootFolder}
           onChange={(e) => change({ rootFolder: e.target.value })}
         >
-          <option value="">-</option>
           {folders?.map((f) => (
             <option key={f.path} value={f.path}>
               {f.path}
@@ -186,7 +191,9 @@ const AddSeries = ({
         <select
           className={inputClass}
           value={profileId}
-          onChange={(e) => setProfileId(Number(e.target.value))}
+          onChange={(e) =>
+            change({ qualityProfileId: Number(e.target.value) })
+          }
         >
           {profiles?.map((p) => (
             <option key={p.id} value={p.id}>
@@ -214,7 +221,11 @@ const AddSeries = ({
         onChange={(seasonFolder) => change({ seasonFolder })}
       />
       <Row label={intl.formatMessage(messages.tags)}>
-        <TagPicker tags={allTags ?? []} selected={tags} onChange={setTags} />
+        <TagPicker
+          tags={allTags ?? []}
+          selected={tags}
+          onChange={(next) => change({ tags: next })}
+        />
       </Row>
       <Check
         label={intl.formatMessage(messages.startsearchmissing)}

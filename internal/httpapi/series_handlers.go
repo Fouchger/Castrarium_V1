@@ -1,3 +1,8 @@
+// Add Series. The options and what applies them are ported from Sonarr
+// (GPL-3.0), commit f8e9c8e: src/NzbDrone.Core/Tv/AddSeriesService.cs and
+// frontend/src/Utilities/Series/getNewSeries.ts. See
+// THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
+
 package httpapi
 
 import (
@@ -94,6 +99,11 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.checkNewSeriesFolder(r.Context(), body.TmdbID, details.Name, year, body.RootFolder); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	entry, err := db.AddSeriesToLibrary(r.Context(), s.DB, body.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, body.RootFolder)
 	if err != nil {
 		if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
@@ -103,13 +113,17 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
 		return
 	}
-	entry, err = db.GetSeriesLibraryEntry(r.Context(), s.DB, entry.ID)
+	// The series is added now, so a dropped request must not leave it half set
+	// up, with every episode monitored.
+	ctx := context.WithoutCancel(r.Context())
+	entry, err = db.GetSeriesLibraryEntry(ctx, s.DB, entry.ID)
 	if err == nil {
-		entry.SeriesType, entry.Monitored = body.SeriesType, body.Monitor != "none"
+		// Sonarr monitors the series whatever is chosen for its episodes.
+		entry.SeriesType, entry.Monitored = body.SeriesType, true
 		if body.SeasonFolder != nil {
 			entry.SeasonFolder = *body.SeasonFolder
 		}
-		err = db.UpdateSeries(r.Context(), s.DB, entry)
+		err = db.UpdateSeries(ctx, s.DB, entry)
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The series was added, but its options could not be saved.")
@@ -118,10 +132,19 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 	if mediamanage.Current().CreateEmptySeriesFolders {
 		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
-	syncSeriesEpisodes(r.Context(), s.DB, entry.ID, body.TmdbID, details)
-	s.applyAddOptions(r.Context(), entry, body)
-	publishSeriesAdded(r.Context(), s.DB, entry)
+	syncSeriesEpisodes(ctx, s.DB, entry.ID, body.TmdbID, details)
+	s.applyAddOptions(ctx, entry, body)
+	publishSeriesAdded(ctx, s.DB, entry)
 	writeJSON(w, http.StatusOK, entry)
+}
+
+// checkNewSeriesFolder refuses a new series whose folder another title uses.
+// One already in the library is left for the add to report as such.
+func (s *Server) checkNewSeriesFolder(ctx context.Context, tmdbID int, title string, year int, root string) error {
+	if _, err := db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, tmdbID); err == nil {
+		return nil
+	}
+	return s.checkSeriesPath(ctx, 0, seriesDir(models.SeriesLibraryEntry{Title: title, Year: year, TmdbID: tmdbID, RootFolder: root}))
 }
 
 // applyAddOptions applies the choices which need the episodes to exist, in

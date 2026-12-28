@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/models"
 )
 
 // A series added without a root folder goes to a series folder, not to
@@ -29,4 +30,75 @@ func TestAddSeriesDefaults(t *testing.T) {
 			t.Errorf("%+v was accepted", bad)
 		}
 	}
+}
+
+func TestApplyAddOptions(t *testing.T) {
+	s, series, _, _ := oneEpisodeSeries(t)
+	ctx := context.Background()
+	tag, err := db.AddTag(ctx, s.DB, "kept")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		monitor   string
+		monitored bool
+	}{{"none", false}, {"all", true}} {
+		s.applyAddOptions(ctx, series, addSeriesBody{Monitor: test.monitor, Tags: []int{tag.ID}})
+		episodes, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(episodes) == 0 || episodes[0].Monitored != test.monitored {
+			t.Errorf("monitor %s: episodes %+v", test.monitor, episodes)
+		}
+	}
+	var tags int
+	if err := s.DB.QueryRow(ctx, "SELECT count(*) FROM series_tag WHERE series_id = $1", series.ID).Scan(&tags); err != nil {
+		t.Fatal(err)
+	}
+	if tags != 1 {
+		t.Errorf("tags = %d, want 1", tags)
+	}
+}
+
+// Two series may not be given one folder.
+func TestNewSeriesFolderIsItsOwn(t *testing.T) {
+	s, series, _, root := oneEpisodeSeries(t)
+	ctx := context.Background()
+	if err := s.checkNewSeriesFolder(ctx, 2, series.Title, series.Year, root); err == nil {
+		t.Error("a second series was given the folder of the first")
+	}
+	if err := s.checkNewSeriesFolder(ctx, 2, "Another", series.Year, root); err != nil {
+		t.Errorf("a folder of its own: %v", err)
+	}
+	if err := s.checkNewSeriesFolder(ctx, series.TmdbID, series.Title, series.Year, root); err != nil {
+		t.Errorf("already in the library: %v", err)
+	}
+}
+
+// oneEpisodeSeries is a series of one season in a root folder of its own.
+func oneEpisodeSeries(t *testing.T) (*Server, models.SeriesLibraryEntry, int, string) {
+	t.Helper()
+	s := signInServer(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	if _, err := db.AddRootFolder(ctx, s.DB, root, "tv"); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := db.DefaultQualityProfileID(ctx, s.DB, models.MediaSeries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	series, err := db.AddSeriesToLibrary(ctx, s.DB, 1, "Show", 2024, "", profile, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	season, err := db.AddSeason(ctx, s.DB, series.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddEpisode(ctx, s.DB, season, 1, "One", "2024-01-01", "", 30); err != nil {
+		t.Fatal(err)
+	}
+	return s, series, season, root
 }
