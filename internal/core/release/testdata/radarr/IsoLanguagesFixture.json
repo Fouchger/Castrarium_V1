@@ -1,0 +1,427 @@
+{
+ "source": "Radarr",
+ "commit": "165227518482f001ed3a18c86175e2a12072b9cb",
+ "file": "src/NzbDrone.Core.Test/ParserTests/IsoLanguagesFixture.cs",
+ "methods": [
+  {
+   "name": "should_return_iso_language_for_English",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "en",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "eng",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "en-US",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "en-GB",
+     "expect": {
+      "language": "English"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unknown_or_invalid_code_should_return_null",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "enus",
+     "expect": {
+      "rejected": true
+     }
+    },
+    {
+     "input": "enusa",
+     "expect": {
+      "rejected": true
+     }
+    },
+    {
+     "input": "wo",
+     "expect": {
+      "rejected": true
+     }
+    },
+    {
+     "input": "fr-CA",
+     "expect": {
+      "rejected": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_portuguese",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "pt",
+     "expect": {
+      "language": "Portuguese"
+     }
+    },
+    {
+     "input": "por",
+     "expect": {
+      "language": "Portuguese"
+     }
+    },
+    {
+     "input": "pt-PT",
+     "expect": {
+      "language": "Portuguese"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_return_portuguese",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "de-AU",
+     "expect": {
+      "rejected": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_telugu",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "te",
+     "expect": {
+      "language": "Telugu"
+     }
+    },
+    {
+     "input": "tel",
+     "expect": {
+      "language": "Telugu"
+     }
+    },
+    {
+     "input": "te-IN",
+     "expect": {
+      "language": "Telugu"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_afrikaans",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "af",
+     "expect": {
+      "language": "Afrikaans"
+     }
+    },
+    {
+     "input": "afr",
+     "expect": {
+      "language": "Afrikaans"
+     }
+    },
+    {
+     "input": "af-ZA",
+     "expect": {
+      "language": "Afrikaans"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_marathi",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "mr",
+     "expect": {
+      "language": "Marathi"
+     }
+    },
+    {
+     "input": "mar",
+     "expect": {
+      "language": "Marathi"
+     }
+    },
+    {
+     "input": "mr-IN",
+     "expect": {
+      "language": "Marathi"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_tagalog",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "tl",
+     "expect": {
+      "language": "Tagalog"
+     }
+    },
+    {
+     "input": "tgl",
+     "expect": {
+      "language": "Tagalog"
+     }
+    },
+    {
+     "input": "tl-PH",
+     "expect": {
+      "language": "Tagalog"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_urdu",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ur",
+     "expect": {
+      "language": "Urdu"
+     }
+    },
+    {
+     "input": "urd",
+     "expect": {
+      "language": "Urdu"
+     }
+    },
+    {
+     "input": "ur-PK",
+     "expect": {
+      "language": "Urdu"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_romansh",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "rm",
+     "expect": {
+      "language": "Romansh"
+     }
+    },
+    {
+     "input": "roh",
+     "expect": {
+      "language": "Romansh"
+     }
+    },
+    {
+     "input": "rm-CH",
+     "expect": {
+      "language": "Romansh"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_mongolian",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "mn",
+     "expect": {
+      "language": "Mongolian"
+     }
+    },
+    {
+     "input": "mon",
+     "expect": {
+      "language": "Mongolian"
+     }
+    },
+    {
+     "input": "khk",
+     "expect": {
+      "language": "Mongolian"
+     }
+    },
+    {
+     "input": "mvf",
+     "expect": {
+      "language": "Mongolian"
+     }
+    },
+    {
+     "input": "mn-Cyrl",
+     "expect": {
+      "language": "Mongolian"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_bengali",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "bn",
+     "expect": {
+      "language": "Bengali"
+     }
+    },
+    {
+     "input": "ben",
+     "expect": {
+      "language": "Bengali"
+     }
+    },
+    {
+     "input": "bn-BD",
+     "expect": {
+      "language": "Bengali"
+     }
+    },
+    {
+     "input": "bn-IN",
+     "expect": {
+      "language": "Bengali"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_georgian",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ka",
+     "expect": {
+      "language": "Georgian"
+     }
+    },
+    {
+     "input": "geo",
+     "expect": {
+      "language": "Georgian"
+     }
+    },
+    {
+     "input": "kat",
+     "expect": {
+      "language": "Georgian"
+     }
+    },
+    {
+     "input": "ka-GE",
+     "expect": {
+      "language": "Georgian"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_irish",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ga",
+     "expect": {
+      "language": "Irish"
+     }
+    },
+    {
+     "input": "gle",
+     "expect": {
+      "language": "Irish"
+     }
+    },
+    {
+     "input": "ga-IE",
+     "expect": {
+      "language": "Irish"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_find_uppercase_iso_code_with_turkish_culture",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "IT",
+     "expect": {
+      "language": "Italian"
+     }
+    },
+    {
+     "input": "ID",
+     "expect": {
+      "language": "Indonesian"
+     }
+    },
+    {
+     "input": "ISL",
+     "expect": {
+      "language": "Icelandic"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_romanian",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ro",
+     "expect": {
+      "language": "Romanian"
+     }
+    },
+    {
+     "input": "rum",
+     "expect": {
+      "language": "Romanian"
+     }
+    },
+    {
+     "input": "ro-RO",
+     "expect": {
+      "language": "Romanian"
+     }
+    },
+    {
+     "input": "mo",
+     "expect": {
+      "language": "Romanian"
+     }
+    },
+    {
+     "input": "mol",
+     "expect": {
+      "language": "Romanian"
+     }
+    }
+   ]
+  }
+ ]
+}
