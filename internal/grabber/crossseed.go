@@ -52,12 +52,22 @@ const crossSeedScanInterval = 2 * time.Minute
 // clearly different release.
 const sizeToleranceBytes = 1024
 
+// crossSeedInjectionEnabled is off until the matching compares file lists and
+// injects into a folder of its own (design/download-pipeline.md, section 5.6):
+// matching on size alone can attach a torrent to the wrong data and download
+// over it (#669).
+const crossSeedInjectionEnabled = false
+
 // StartCrossSeedScan runs the cross-seed engine's periodic scan (#389) on
 // a ticker until ctx is canceled. Deliberately polling rather than a push
 // from the grab paths in internal/httpapi (a different process, cmd/server)
 // enqueuing a job: this keeps the Grabber module fully self-contained,
 // needing no changes to the main app's existing, already-tested grab flow.
 func (a *App) StartCrossSeedScan(ctx context.Context) {
+	if !crossSeedInjectionEnabled {
+		log.Print("grabber: cross-seed: turned off until the matching is rebuilt (#669)")
+		return
+	}
 	ticker := time.NewTicker(crossSeedScanInterval)
 	defer ticker.Stop()
 	for {
