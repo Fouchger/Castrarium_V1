@@ -11,6 +11,8 @@ name: Peeratiko
 description: "Peeratiko is a GREEK Private Torrent Tracker for MOVIES / TV / GENERAL"
 language: el-GR
 type: private
+certificates:
+  - cb5c4aa5cd3eb94bd999ecf5ee61e03e87e8fb2e # Expired 11 Aug 2026
 
 links:
   - https://peeratiko.org/
