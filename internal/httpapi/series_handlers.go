@@ -1,3 +1,8 @@
+// Add Series. The options and what applies them are ported from Sonarr
+// (GPL-3.0), commit f8e9c8e: src/NzbDrone.Core/Tv/AddSeriesService.cs and
+// frontend/src/Utilities/Series/getNewSeries.ts. See
+// THIRD_PARTY_LICENSES/sonarr/NOTICE.md.
+
 package httpapi
 
 import (
@@ -5,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
@@ -22,6 +28,39 @@ type addSeriesBody struct {
 	TmdbID           int    `json:"tmdbId"`
 	QualityProfileID int    `json:"qualityProfileId"`
 	RootFolder       string `json:"rootFolder"`
+	Monitor          string `json:"monitor"`
+	SeriesType       string `json:"seriesType"`
+	SeasonFolder     *bool  `json:"seasonFolder"`
+	Tags             []int  `json:"tags"`
+	SearchForMissing bool   `json:"searchForMissingEpisodes"`
+	SearchForCutoff  bool   `json:"searchForCutoffUnmetEpisodes"`
+}
+
+// applyDefaults fills in what the caller left out, and refuses what is not a
+// choice. A series without a root folder goes to a series one (#630).
+func (b *addSeriesBody) applyDefaults(ctx context.Context, pool *pgxpool.Pool) error {
+	if b.Monitor == "" {
+		b.Monitor = "all"
+	}
+	if !db.ValidEpisodeMonitor(b.Monitor) {
+		return errors.New("Invalid monitor.")
+	}
+	if b.SeriesType == "" {
+		b.SeriesType = "standard"
+	}
+	if !slices.Contains([]string{"standard", "daily", "anime"}, b.SeriesType) {
+		return errors.New("Invalid seriesType.")
+	}
+	var err error
+	if b.RootFolder == "" {
+		b.RootFolder, err = defaultRootFolder(ctx, pool, "tv")
+	} else {
+		b.RootFolder, err = resolveRootFolder(ctx, pool, b.RootFolder)
+	}
+	if err != nil {
+		return errors.New("Invalid rootFolder. Add one under Settings > Root Folders first.")
+	}
+	return nil
 }
 
 // handleAddSeries implements POST /api/v1/series: adds a title to the
@@ -33,6 +72,11 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 	var body addSeriesBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TmdbID == 0 {
 		writeError(w, http.StatusBadRequest, "A valid tmdbId is required.")
+		return
+	}
+
+	if err := body.applyDefaults(r.Context(), s.DB); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -55,13 +99,13 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rootFolder, err := resolveRootFolder(r.Context(), s.DB, body.RootFolder)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid rootFolder. Add one under Settings > Root Folders first.")
+	candidate := newSeries(body.TmdbID, year, details, body.RootFolder)
+	if err := s.checkNewSeriesFolder(r.Context(), candidate); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	entry, err := db.AddSeriesToLibrary(r.Context(), s.DB, body.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+	entry, err := db.AddSeriesToLibrary(r.Context(), s.DB, body.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, body.RootFolder)
 	if err != nil {
 		if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
 			writeError(w, http.StatusConflict, "This series is already in the library.")
@@ -70,12 +114,85 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
 		return
 	}
+	// The series is added now, so a dropped request must not leave it half set
+	// up, with every episode monitored.
+	ctx := context.WithoutCancel(r.Context())
+	entry, err = db.GetSeriesLibraryEntry(ctx, s.DB, entry.ID)
+	if err == nil {
+		// Sonarr monitors the series whatever is chosen for its episodes.
+		entry.SeriesType, entry.Monitored = body.SeriesType, true
+		if body.SeasonFolder != nil {
+			entry.SeasonFolder = *body.SeasonFolder
+		}
+		err = db.UpdateSeries(ctx, s.DB, entry)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "The series was added, but its options could not be saved.")
+		return
+	}
+	setSeriesExternalIDs(ctx, s.DB, &entry, details.TvdbID, details.ImdbID, true)
 	if mediamanage.Current().CreateEmptySeriesFolders {
 		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
-	syncSeriesEpisodes(r.Context(), s.DB, entry.ID, body.TmdbID, details)
-	publishSeriesAdded(r.Context(), s.DB, entry)
+	syncSeriesEpisodes(ctx, s.DB, entry.ID, body.TmdbID, details)
+	s.applyAddOptions(ctx, entry, body)
+	publishSeriesAdded(ctx, s.DB, entry)
 	writeJSON(w, http.StatusOK, entry)
+}
+
+// newSeries is a series as it will be once added: its folder name may use any of this.
+func newSeries(tmdbID, year int, details tmdb.TvDetails, root string) models.SeriesLibraryEntry {
+	return models.SeriesLibraryEntry{TmdbID: tmdbID, TvdbID: details.TvdbID, ImdbID: details.ImdbID,
+		Title: details.Name, Year: year, PosterPath: details.PosterPath, RootFolder: root}
+}
+
+// checkNewSeriesFolder refuses a new series whose folder another title uses.
+// One already in the library is left for the add to report as such.
+func (s *Server) checkNewSeriesFolder(ctx context.Context, series models.SeriesLibraryEntry) error {
+	if _, err := db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, series.TmdbID); err == nil {
+		return nil
+	}
+	return s.checkSeriesPath(ctx, 0, seriesDir(series))
+}
+
+// applyAddOptions applies the choices which need the episodes to exist, in
+// Sonarr's order: files already there, monitoring, then the searches.
+func (s *Server) applyAddOptions(ctx context.Context, series models.SeriesLibraryEntry, body addSeriesBody) {
+	if len(body.Tags) > 0 {
+		if err := db.ApplySeriesTags(ctx, s.DB, series.ID, body.Tags, "replace"); err != nil {
+			applog.Warnf("Series", "tagging series %d: %v", series.ID, err)
+		}
+	}
+	s.scanSeries(ctx, series)
+	if err := db.ApplyEpisodeMonitor(ctx, s.DB, series.ID, body.Monitor); err != nil {
+		applog.Warnf("Series", "monitoring the episodes of %d: %v", series.ID, err)
+		return // a search now could grab what was not asked for
+	}
+	if s.Queue == nil {
+		return
+	}
+	var wanted []models.Episode
+	for _, search := range []struct {
+		asked bool
+		list  func(context.Context, *pgxpool.Pool) ([]models.Episode, error)
+	}{{body.SearchForMissing, db.ListMissingEpisodes}, {body.SearchForCutoff, db.ListCutoffUnmetEpisodes}} {
+		if !search.asked {
+			continue
+		}
+		episodes, err := search.list(ctx, s.DB)
+		if err != nil {
+			applog.Warnf("Series", "listing the wanted episodes of %d: %v", series.ID, err)
+		}
+		wanted = append(wanted, episodes...)
+	}
+	for _, episode := range wanted {
+		if episode.SeriesID != series.ID {
+			continue
+		}
+		if err := autosearch.EnqueueUserEpisodeSearch(s.Queue, episode.ID); err != nil {
+			applog.Warnf("Series", "queueing search for episode %d: %v", episode.ID, err)
+		}
+	}
 }
 
 // syncSeriesEpisodes populates season/episode rows (see
@@ -161,6 +278,21 @@ func (s *Server) handleSetSeriesQualityProfile(w http.ResponseWriter, r *http.Re
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// addRequestedSeries returns the library entry for an approved request, adding
+// it if it is not there. As in handleAddSeries, a new series is not given a
+// folder which another title uses.
+func (s *Server) addRequestedSeries(ctx context.Context, series models.SeriesLibraryEntry, qualityProfileID int) (models.SeriesLibraryEntry, bool, error) {
+	if err := s.checkNewSeriesFolder(ctx, series); err != nil {
+		return models.SeriesLibraryEntry{}, false, err
+	}
+	entry, err := db.AddSeriesToLibrary(ctx, s.DB, series.TmdbID, series.Title, series.Year, series.PosterPath, qualityProfileID, series.RootFolder)
+	if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
+		entry, err = db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, series.TmdbID)
+		return entry, false, err
+	}
+	return entry, err == nil, err
+}
+
 // addApprovedSeriesToLibrary mirrors addApprovedMovieToLibrary
 // (movies_handlers.go) for the "tv" media type: approving a series request
 // hands it to Castrarium's own series library the same way an approved
@@ -197,19 +329,12 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no root folder registered: %v", err)
 			return
 		}
-		entry, err := db.AddSeriesToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
-		newlyAdded := err == nil
+		entry, newlyAdded, err := s.addRequestedSeries(context.Background(), newSeries(req.Media.TmdbID, year, details, rootFolder), qualityProfileID)
 		if err != nil {
-			if !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
-				applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
-				return
-			}
-			entry, err = db.GetSeriesLibraryEntryByTmdbID(context.Background(), s.DB, req.Media.TmdbID)
-			if err != nil {
-				applog.Warnf("Series", "addApprovedSeriesToLibrary: looking up existing entry for tmdbId %d: %v", req.Media.TmdbID, err)
-				return
-			}
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+			return
 		}
+		setSeriesExternalIDs(context.Background(), s.DB, &entry, details.TvdbID, details.ImdbID, newlyAdded)
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
 		if newlyAdded {
 			publishSeriesAdded(context.Background(), s.DB, entry)

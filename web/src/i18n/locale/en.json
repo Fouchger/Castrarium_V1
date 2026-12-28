@@ -1822,6 +1822,8 @@
   "components.SeriesLibrary.small": "Small",
   "components.SeriesLibrary.sort": "Sort",
   "components.SeriesLibrary.standard": "Standard",
+  "components.SeriesLibrary.startsearchcutoff": "Start search for cutoff unmet episodes",
+  "components.SeriesLibrary.startsearchmissing": "Start search for missing episodes",
   "components.SeriesLibrary.startswith": "starts with",
   "components.SeriesLibrary.status": "Status",
   "components.SeriesLibrary.stopselecting": "Stop Selecting",

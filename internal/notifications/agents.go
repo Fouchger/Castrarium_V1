@@ -421,10 +421,7 @@ func sendNtfy(opts settingsapi.NotificationNtfy, payload Payload) error {
 	return nil
 }
 
-// sendEmail sends a plain-text email to payload.NotifyUser's address only:
-// this rewrite has no admin-email-roster lookup, so admin-wide email
-// notifications (sent to every MANAGE_REQUESTS admin upstream) are not
-// delivered here, only the per-request "notify the requester" email.
+// sendEmail sends a plain-text email to payload.NotifyUser's address.
 func sendEmail(opts settingsapi.NotificationEmail, payload Payload) error {
 	if opts.SmtpHost == "" {
 		return errors.New("SMTP host is not configured")
@@ -574,8 +571,12 @@ func sendWebPush(_ settingsapi.NotificationWebPush, _ Payload) error {
 
 // Exported wrappers, one per agent, all with the signature (opts, Payload)
 // error so httpapi's generic test-send handler can call any of them.
-func SendDiscord(opts settingsapi.NotificationDiscord, payload Payload) error { return sendDiscord(opts, payload) }
-func SendSlack(opts settingsapi.NotificationSlack, payload Payload) error     { return sendSlack(opts, payload) }
+func SendDiscord(opts settingsapi.NotificationDiscord, payload Payload) error {
+	return sendDiscord(opts, payload)
+}
+func SendSlack(opts settingsapi.NotificationSlack, payload Payload) error {
+	return sendSlack(opts, payload)
+}
 func SendTelegram(opts settingsapi.NotificationTelegram, payload Payload) error {
 	return sendTelegram(opts, opts.ChatID, opts.MessageThreadID, opts.SendSilently, payload)
 }
@@ -585,11 +586,21 @@ func SendPushbullet(opts settingsapi.NotificationPushbullet, payload Payload) er
 func SendPushover(opts settingsapi.NotificationPushover, payload Payload) error {
 	return sendPushover(opts, opts.AccessToken, opts.UserToken, opts.Sound, payload)
 }
-func SendWebhook(opts settingsapi.NotificationWebhook, payload Payload) error { return sendWebhook(opts, payload) }
-func SendGotify(opts settingsapi.NotificationGotify, payload Payload) error   { return sendGotify(opts, payload) }
-func SendNtfy(opts settingsapi.NotificationNtfy, payload Payload) error       { return sendNtfy(opts, payload) }
-func SendEmail(opts settingsapi.NotificationEmail, payload Payload) error    { return sendEmail(opts, payload) }
-func SendWebPush(opts settingsapi.NotificationWebPush, payload Payload) error { return sendWebPush(opts, payload) }
+func SendWebhook(opts settingsapi.NotificationWebhook, payload Payload) error {
+	return sendWebhook(opts, payload)
+}
+func SendGotify(opts settingsapi.NotificationGotify, payload Payload) error {
+	return sendGotify(opts, payload)
+}
+func SendNtfy(opts settingsapi.NotificationNtfy, payload Payload) error {
+	return sendNtfy(opts, payload)
+}
+func SendEmail(opts settingsapi.NotificationEmail, payload Payload) error {
+	return sendEmail(opts, payload)
+}
+func SendWebPush(opts settingsapi.NotificationWebPush, payload Payload) error {
+	return sendWebPush(opts, payload)
+}
 
 func sendEmailTLS(addr, host string, auth smtp.Auth, from, to string, msg []byte, allowSelfSigned bool) error {
 	client, err := dialSMTP(addr, host, &tls.Config{ServerName: host, InsecureSkipVerify: allowSelfSigned})

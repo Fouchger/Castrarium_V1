@@ -33,4 +33,7 @@ type SeriesLibraryEntry struct {
 	Rating           float64  `json:"rating"`
 	MonitorNewItems  string   `json:"monitorNewItems"`
 	Language         string   `json:"language"`
+	// TvdbID and ImdbID are 0 and "" until the metadata has given them.
+	TvdbID int    `json:"tvdbId,omitempty"`
+	ImdbID string `json:"imdbId,omitempty"`
 }
