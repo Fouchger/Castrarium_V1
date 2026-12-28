@@ -78,6 +78,15 @@ func (s *Server) newMoviePath(ctx context.Context, movieID int, path string) (st
 		}
 	}
 	root, problem := moviePathProblem(path, roots, others)
+	shows, err := db.ListSeriesLibrary(ctx, s.DB)
+	if err != nil {
+		return "", "Unable to retrieve the series library."
+	}
+	for _, show := range shows {
+		if dir := seriesDir(show); problem == "" && (within(dir, path) || within(path, dir)) {
+			problem = fmt.Sprintf("Path '%s' is shared with the series %q", path, show.Title)
+		}
+	}
 	// Keep the root folder as it was written in Settings.
 	for _, f := range roots {
 		if filepath.Clean(f) == root {
