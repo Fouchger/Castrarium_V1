@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,6 +105,7 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		if !pickedByHand(history) && slices.ContainsFunc(held, func(quality string) bool { return !models.QualityKnown(quality) }) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: movie %d: %v", history.MovieID, errUnknownQualityFile)
 			publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectMovie(ctx, pool, movie), connect.Movie)
+			refuseDownload(ctx, pool, history, t.Hash)
 			continue
 		}
 		file := importedFile(ctx, t.ContentPath, history.Quality, history.SourceTitle, movie.Title, naming.Current().StandardMovieFormat)
@@ -209,9 +211,12 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: listing the episodes of %d: %v", series.ID, err)
 			continue
 		}
-		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality, history.SourceTitle, pickedByHand(history)); handled {
+		if handled, failed, refused := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality, history.SourceTitle, pickedByHand(history)); handled {
 			if failed {
 				publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectSeries(ctx, pool, series), connect.Series)
+				if refused {
+					refuseDownload(ctx, pool, history, t.Hash)
+				}
 				continue // left in sonarr-download, retried next run
 			}
 			importFailures.Delete(t.Hash)
@@ -230,6 +235,9 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
 			publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectSeries(ctx, pool, series), connect.Series)
+			if errors.Is(err, errUnknownQualityFile) {
+				refuseDownload(ctx, pool, history, t.Hash)
+			}
 			continue // left in sonarr-download, retried next run
 		}
 		// See CheckCompletedDownloads' own note: RefreshPath wants a
@@ -249,5 +257,26 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		if err := client.SetTorrentCategory(ctx, t.Hash, sonarrCompleteCategory); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: recategorizing torrent %s: %v", t.Hash, err)
 		}
+	}
+}
+
+// refuseDownload records that a finished download will never be imported
+// automatically, because it would replace a file of unknown quality (#635).
+// The torrent stays where it is; picking the release by hand imports it, and
+// picking another is not blocked by it. Without this it could later be
+// imported over the file picked instead.
+func refuseDownload(ctx context.Context, pool *pgxpool.Pool, grabbed models.DownloadHistoryEntry, hash string) {
+	data := grabbed.Data
+	data.Message = errUnknownQualityFile.Error()
+	var err error
+	if grabbed.MovieID != 0 {
+		err = db.AddMovieHistory(ctx, pool, grabbed.MovieID, models.DownloadEventFailed, grabbed.SourceTitle,
+			grabbed.Quality, hash, grabbed.IndexerName, data)
+	} else {
+		err = db.AddEpisodeDownloadHistory(ctx, pool, grabbed.EpisodeID, models.DownloadEventFailed, grabbed.SourceTitle,
+			grabbed.Quality, hash, grabbed.IndexerName, data)
+	}
+	if err != nil {
+		applog.Warnf("Downloads", "recording the refused download %q: %v", grabbed.SourceTitle, err)
 	}
 }

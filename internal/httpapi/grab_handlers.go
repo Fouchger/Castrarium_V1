@@ -8,11 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"slices"
 	"strconv"
 	"time"
 
-	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/cardigann"
 	"github.com/Fouchger/Castrarium/internal/connect"
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -264,15 +262,10 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, grab
 		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
 	}
 
-	var superseded models.DownloadHistoryEntry
 	if latest, err := db.FindLatestGrab(ctx, pool, movieID); err == nil && latest.EventType == models.DownloadEventGrabbed {
 		torrents, listErr := client.ListTorrents(ctx, radarrDownloadCategory)
 		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
-			unknown := movie.HasFile && !models.QualityKnown(movie.FileQuality)
-			if listErr != nil || !unknown || !refusedDownload(torrents, latest, grab.Data.ReleaseSource) {
-				return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
-			}
-			superseded = latest
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
 		}
 	}
 
@@ -296,7 +289,6 @@ func GrabMovieRelease(ctx context.Context, pool *pgxpool.Pool, movieID int, grab
 	if err := db.AddMovieHistory(ctx, pool, movieID, models.DownloadEventGrabbed, title, quality, hash, indexerName, data); err != nil {
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
-	setAside(ctx, client, superseded, hash, title, radarrCompleteCategory)
 	return nil
 }
 
@@ -339,15 +331,18 @@ func grabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloa
 		return fmt.Errorf("%w: %v", ErrQbittorrentUnreachable, err)
 	}
 
-	var superseded models.DownloadHistoryEntry
 	if latest, err := db.FindLatestEpisodeGrab(ctx, pool, episodeID); err == nil && latest.EventType == models.DownloadEventGrabbed {
 		torrents, listErr := client.ListTorrents(ctx, sonarrDownloadCategory)
 		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
-			unknown := episode.HasFile && !models.QualityKnown(episode.FileQuality)
-			if listErr != nil || !unknown || !refusedDownload(torrents, latest, source) {
-				return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
-			}
-			superseded = latest
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
+		}
+	}
+	if latest, err := db.FindLatestEpisodeGrab(ctx, pool, episodeID); err == nil && latest.EventType == models.DownloadEventFailed &&
+		source != models.ReleaseSourceInteractiveSearch && latest.SourceTitle == title {
+		// Refused at import (#635): taking it again would be refused again.
+		torrents, listErr := client.ListTorrents(ctx, sonarrDownloadCategory)
+		if listErr != nil || torrentStillActive(torrents, latest.TorrentHash, latest.SourceTitle) {
+			return fmt.Errorf("%w: %q", ErrDuplicateGrab, latest.SourceTitle)
 		}
 	}
 
@@ -363,7 +358,6 @@ func grabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloa
 	if err := db.AddEpisodeDownloadHistory(ctx, pool, episodeID, models.DownloadEventGrabbed, title, quality, hash, indexerName, models.HistoryData{ReleaseSource: source}); err != nil {
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
-	setAside(ctx, client, superseded, hash, title, sonarrCompleteCategory)
 	return nil
 }
 
@@ -489,28 +483,4 @@ func (s *Server) handleListDownloadHistory(w http.ResponseWriter, r *http.Reques
 		entries = []models.DownloadHistoryEntry{}
 	}
 	writeJSON(w, http.StatusOK, entries)
-}
-
-// refusedDownload reports whether latest is a finished download which the
-// automatic import refused, and a release picked by hand may take the place of
-// (#635). The caller knows the library file is of unknown quality.
-func refusedDownload(torrents []qbittorrent.Torrent, latest models.DownloadHistoryEntry, source string) bool {
-	if source != models.ReleaseSourceInteractiveSearch || pickedByHand(latest) {
-		return false
-	}
-	return slices.ContainsFunc(torrents, func(t qbittorrent.Torrent) bool {
-		return t.Hash == latest.TorrentHash && t.Progress >= 1 && completedTorrentStates[t.State]
-	})
-}
-
-// setAside takes a superseded download out of the import queue, so that it is
-// not later imported over its replacement. The torrent and its data are kept.
-func setAside(ctx context.Context, client *qbittorrent.Client, superseded models.DownloadHistoryEntry, hash, title, category string) {
-	// Picking the same release again imports the torrent already there.
-	if superseded.TorrentHash == "" || superseded.TorrentHash == hash || superseded.SourceTitle == title {
-		return
-	}
-	if err := client.SetTorrentCategory(ctx, superseded.TorrentHash, category); err != nil {
-		applog.Warnf("Downloads", "recategorizing the superseded torrent %s: %v", superseded.TorrentHash, err)
-	}
 }

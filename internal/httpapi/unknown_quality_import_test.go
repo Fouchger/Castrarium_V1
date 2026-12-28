@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -56,14 +57,14 @@ func TestSeasonPackAndUnknownQuality(t *testing.T) {
 	download(t, pack, "Show.S01E03.1080p.WEB-DL.mkv")
 	ctx := context.Background()
 
-	handled, failed := s.importSeasonPack(ctx, series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", false)
+	handled, failed, _ := s.importSeasonPack(ctx, series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", false)
 	if !handled || !failed {
 		t.Errorf("automatic: handled, failed = %v, %v; want true, true", handled, failed)
 	}
 	if _, err := os.Stat(held); err != nil {
 		t.Fatalf("the file of unknown quality: %v", err)
 	}
-	if _, failed := s.importSeasonPack(ctx, series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", true); failed {
+	if _, failed, _ := s.importSeasonPack(ctx, series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", true); failed {
 		t.Error("a pack picked by hand was not imported")
 	}
 }
@@ -88,7 +89,7 @@ func TestSeasonPackAlreadyImported(t *testing.T) {
 	download(t, pack, "Show.S01E03.1080p.WEB-DL.mkv")
 	ctx := context.Background()
 	for run := 1; run <= 2; run++ {
-		if _, failed := s.importSeasonPack(ctx, series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", false); failed {
+		if _, failed, _ := s.importSeasonPack(ctx, series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", false); failed {
 			t.Fatalf("run %d failed", run)
 		}
 	}
@@ -123,6 +124,7 @@ func monitorQbittorrent(t *testing.T, torrents *[]qbittorrent.Torrent) *[]string
 		switch r.URL.Path {
 		case "/api/v2/torrents/setCategory":
 			*recategorized = append(*recategorized, r.FormValue("hashes"))
+			*torrents = slices.DeleteFunc(*torrents, func(torrent qbittorrent.Torrent) bool { return torrent.Hash == r.FormValue("hashes") })
 		case "/api/v2/auth/login":
 			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test"})
 		case "/api/v2/torrents/info":
@@ -220,34 +222,108 @@ func TestMovieImportAndUnknownQuality(t *testing.T) {
 	}
 }
 
-// A download refused for a file of unknown quality does not stop its
-// replacement being picked by hand, and is not imported afterwards.
-func TestHandPickSupersedesRefusedDownload(t *testing.T) {
+// A two-episode release refused for the second episode's unknown file does not
+// stop either episode being picked by hand, and never replaces the pick.
+func TestRefusedDownloadNeverReplacesHandPick(t *testing.T) {
 	s, series, episodes, _ := multiEpisodeSeries(t)
 	ctx := context.Background()
-	unknownFile(t, s, series, episodes[2].ID)
-	if err := db.MarkEpisodeImported(ctx, s.DB, episodes[2].ID, models.QualityUnknown); err != nil {
+	for _, e := range episodes[:2] {
+		if err := db.ClearEpisodeFile(ctx, s.DB, e.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unknownFile(t, s, series, episodes[1].ID)
+	if err := db.MarkEpisodeImported(ctx, s.DB, episodes[1].ID, models.QualityUnknown); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AddEpisodeDownloadHistory(ctx, s.DB, episodes[2].ID, models.DownloadEventGrabbed, "Old", "WEBDL-1080p",
-		"old", "nobody", models.HistoryData{ReleaseSource: models.ReleaseSourceSearch}); err != nil {
+	downloads := t.TempDir()
+	old := qbittorrent.Torrent{Hash: "old", Name: "Show.S01E01E02.720p.WEB-DL", Progress: 1, State: "uploading",
+		ContentPath: download(t, downloads, "Show.S01E01E02.720p.WEB-DL.mkv")}
+	torrents := []qbittorrent.Torrent{old}
+	monitorQbittorrent(t, &torrents)
+	if err := db.AddEpisodeDownloadHistory(ctx, s.DB, episodes[0].ID, models.DownloadEventGrabbed, old.Name, "WEBDL-720p",
+		old.Hash, "nobody", models.HistoryData{ReleaseSource: models.ReleaseSourceSearch}); err != nil {
 		t.Fatal(err)
 	}
-	torrents := []qbittorrent.Torrent{
-		{Hash: "old", Name: "Old", Progress: 1, State: "uploading"},
-		{Hash: "new", Name: "New"},
-	}
-	recategorized := monitorQbittorrent(t, &torrents)
+	CheckCompletedEpisodeDownloads(ctx, s.DB)
 
-	err := GrabEpisodeRelease(ctx, s.DB, episodes[2].ID, "magnet:?xt=urn:btih:new", "New", "nobody")
-	if !errors.Is(err, ErrDuplicateGrab) {
-		t.Fatalf("automatic grab: err = %v, want ErrDuplicateGrab", err)
+	if err := GrabEpisodeRelease(ctx, s.DB, episodes[0].ID, "magnet:?xt=urn:btih:old", old.Name, "nobody"); !errors.Is(err, ErrDuplicateGrab) {
+		t.Errorf("automatic grab of the refused release: err = %v, want ErrDuplicateGrab", err)
 	}
-	err = grabEpisode(ctx, s.DB, episodes[2].ID, "magnet:?xt=urn:btih:new", "New", "nobody", models.ReleaseSourceInteractiveSearch)
+	grabByHand := func(episodeID int, hash, name string) {
+		t.Helper()
+		torrents = append(torrents, qbittorrent.Torrent{Hash: hash, Name: name})
+		err := grabEpisode(ctx, s.DB, episodeID, "magnet:?xt=urn:btih:"+hash, name, "nobody", models.ReleaseSourceInteractiveSearch)
+		if err != nil {
+			t.Errorf("picking %s by hand: %v", name, err)
+		}
+	}
+	grabByHand(episodes[0].ID, "one", "Show.S01E01.1080p.WEB-DL")
+	grabByHand(episodes[1].ID, "two", "Show.S01E02.1080p.WEB-DL")
+	torrents[len(torrents)-1].Progress = 1
+	torrents[len(torrents)-1].State = "uploading"
+	torrents[len(torrents)-1].ContentPath = download(t, downloads, "Show.S01E02.1080p.WEB-DL.mkv")
+	for range 2 {
+		CheckCompletedEpisodeDownloads(ctx, s.DB)
+	}
+
+	got, err := db.GetEpisodeByID(ctx, s.DB, episodes[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.FileQuality != "WEBDL-1080p" {
+		t.Errorf("quality of the hand-picked episode = %s, want WEBDL-1080p", got.FileQuality)
+	}
+}
+
+// The same for a movie: the refused download does not block the pick, and is
+// not imported over it.
+func TestHandPickOfMovieAfterRefusedDownload(t *testing.T) {
+	s := signInServer(t)
+	ctx := context.Background()
+	root := t.TempDir()
+	profile, err := db.DefaultQualityProfileID(ctx, s.DB, models.MediaMovie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	movie, err := db.AddMovieToLibrary(ctx, s.DB, 1, "Film", 2024, "", profile, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkMovieImported(ctx, s.DB, movie.ID, models.QualityUnknown); err != nil {
+		t.Fatal(err)
+	}
+	downloads := t.TempDir()
+	old := qbittorrent.Torrent{Hash: "old", Name: "Film.2024.720p.WEB-DL", Progress: 1, State: "uploading",
+		ContentPath: download(t, downloads, "Film.2024.720p.WEB-DL.mkv")}
+	torrents := []qbittorrent.Torrent{old}
+	monitorQbittorrent(t, &torrents)
+	if err := db.AddMovieHistory(ctx, s.DB, movie.ID, models.DownloadEventGrabbed, old.Name, "WEBDL-720p",
+		old.Hash, "nobody", models.HistoryData{ReleaseSource: models.ReleaseSourceSearch}); err != nil {
+		t.Fatal(err)
+	}
+	CheckCompletedDownloads(ctx, s.DB)
+
+	picked := qbittorrent.Torrent{Hash: "new", Name: "Film.2024.1080p.WEB-DL"}
+	torrents = append(torrents, picked)
+	err = GrabMovieRelease(ctx, s.DB, movie.ID, models.ReleaseGrab{
+		DownloadURL: "magnet:?xt=urn:btih:new", Title: picked.Name, IndexerName: "nobody", InfoHash: picked.Hash,
+		Data: models.HistoryData{ReleaseSource: models.ReleaseSourceInteractiveSearch},
+	})
 	if err != nil {
 		t.Fatalf("picked by hand: %v", err)
 	}
-	if len(*recategorized) != 1 || (*recategorized)[0] != "old" {
-		t.Errorf("recategorized %v, want [old]", *recategorized)
+	torrents[len(torrents)-1] = qbittorrent.Torrent{Hash: "new", Name: picked.Name, Progress: 1, State: "uploading",
+		ContentPath: download(t, downloads, "Film.2024.1080p.WEB-DL.mkv")}
+	for range 2 {
+		CheckCompletedDownloads(ctx, s.DB)
+	}
+
+	got, err := db.GetMovieLibraryEntry(ctx, s.DB, movie.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.FileQuality != "WEBDL-1080p" {
+		t.Errorf("quality = %s, want WEBDL-1080p", got.FileQuality)
 	}
 }
