@@ -11,7 +11,7 @@ import messages from './messages';
 import type { CustomFilter, FilterRule, Options, Series, Tag } from './types';
 import { COLUMNS, FILTER_FIELDS, OPERATORS, formatBytes } from './utils';
 
-const inputClass =
+export const inputClass =
   'w-full rounded-md border border-gray-500 bg-white px-2 py-1.5 text-sm text-gray-900 dark:bg-gray-700 dark:text-white';
 
 export const Dialog = (props: React.ComponentProps<typeof Modal>) => (
@@ -27,7 +27,7 @@ export const Dialog = (props: React.ComponentProps<typeof Modal>) => (
   </Transition>
 );
 
-const Row = ({
+export const Row = ({
   label,
   help,
   children,
@@ -45,7 +45,7 @@ const Row = ({
   </label>
 );
 
-const Check = ({
+export const Check = ({
   label,
   checked,
   onChange,
@@ -300,7 +300,7 @@ export const EditDialog = ({
   );
 };
 
-const TagPicker = ({
+export const TagPicker = ({
   tags,
   selected,
   onChange,
@@ -477,7 +477,7 @@ export const TagsDialog = ({ series, onClose, onDone }: Common) => {
   );
 };
 
-const monitorModes = [
+export const monitorModes = [
   'all',
   'future',
   'missing',

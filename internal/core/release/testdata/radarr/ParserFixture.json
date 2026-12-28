@@ -525,6 +525,7 @@
    "cases": [
     {
      "input": "L'hypothèse.du.movie.volé.AKA.The.Hypothesis.of.the.Movie.Title.1978.1080p.CINET.WEB-DL.AAC2.0.x264-Cinefeel.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "L'hypothèse du movie volé AKA The Hypothesis of the Movie Title",
@@ -535,6 +536,7 @@
     },
     {
      "input": "Skjegg.AKA.Rox.Beard.1965.CD1.CRiTERiON.DVDRip.XviD-KG.avi",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Skjegg AKA Rox Beard",
@@ -545,6 +547,7 @@
     },
     {
      "input": "Kjeller.chitai.AKA.Basement.of.Shame.1956.1080p.BluRay.x264.FLAC.1.0.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Kjeller chitai AKA Basement of Shame",
@@ -555,6 +558,7 @@
     },
     {
      "input": "Radarr.Under.Water.(aka.Beneath.the.Code.Freeze).1997.DVDRip.x264.CG-Grzechsin.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Radarr Under Water (aka Beneath the Code Freeze)",
@@ -565,6 +569,7 @@
     },
     {
      "input": "Radarr.prodavet. AKA.Radarr.Shift.2005.DVDRip.x264-HANDJOB.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Radarr prodavet  AKA Radarr Shift",
@@ -575,6 +580,7 @@
     },
     {
      "input": "AKA.2002.DVDRip.x264-HANDJOB.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "AKA"
@@ -583,6 +589,7 @@
     },
     {
      "input": "KillRoyWasHere.2000.BluRay.1080p.DTS.x264.dxva-EuReKA.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "KillRoyWasHere"
@@ -591,6 +598,7 @@
     },
     {
      "input": "Aka Rox (2008).avi",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Aka Rox"
@@ -599,6 +607,7 @@
     },
     {
      "input": "Return Earth to Normal 'em High aka World 2 (2022) 1080p.mp4",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Return Earth to Normal 'em High aka World 2",
@@ -609,6 +618,7 @@
     },
     {
      "input": "Енола Голмс / Enola Holmes (2020) UHD WEB-DL 2160p 4K HDR H.265 Ukr/Eng | Sub Ukr/Eng",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Енола Голмс / Enola Holmes",
@@ -619,6 +629,7 @@
     },
     {
      "input": "Mon cousin a.k.a. My Cousin 2020 1080p Blu-ray DD 5.1 x264.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Mon cousin AKA My Cousin",
@@ -629,6 +640,7 @@
     },
     {
      "input": "Sydney A.K.A. Hard Eight 1996 1080p AMZN WEB-DL DD+ 2.0 H.264.mkv",
+     "via": "movieFolder",
      "expect": {
       "titles": [
        "Sydney AKA Hard Eight",
@@ -645,6 +657,7 @@
    "cases": [
     {
      "input": "(1995) Movie Name",
+     "via": "movieFolder",
      "expect": {
       "title": "Movie Name"
      }
@@ -741,6 +754,7 @@
    "cases": [
     {
      "input": "The.Italian.Movie.2025.720p.BluRay.X264-AMIABLE",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -748,6 +762,7 @@
     },
     {
      "input": "The.French.Movie.2013.720p.BluRay.x264 - ROUGH[PublicHD]",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -755,6 +770,7 @@
     },
     {
      "input": "The.German.Doctor.2013.LIMITED.DVDRip.x264-RedBlade",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -762,6 +778,7 @@
     },
     {
      "input": "The.Good.German.2006.720p.HDTV.x264-TVP",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -769,6 +786,7 @@
     },
     {
      "input": "German.Lancers.2019.720p.BluRay.x264-UNiVERSUM",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -776,6 +794,7 @@
     },
     {
      "input": "The.German.2019.720p.BluRay.x264-UNiVERSUM",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -783,6 +802,7 @@
     },
     {
      "input": "Movie Name (2016) BluRay 1080p DTS-ES AC3 x264-3Li",
+     "via": "movieFolder",
      "expect": {
       "firstLanguage": "Unknown",
       "languageCount": 1
@@ -850,12 +870,14 @@
    "cases": [
     {
      "input": "That Italian Movie 2008 [tt1234567] 720p BluRay X264",
+     "via": "movieFolder",
      "expect": {
       "imdbId": "tt1234567"
      }
     },
     {
      "input": "That Italian Movie 2008 [tt12345678] 720p BluRay X264",
+     "via": "movieFolder",
      "expect": {
       "imdbId": "tt12345678"
      }

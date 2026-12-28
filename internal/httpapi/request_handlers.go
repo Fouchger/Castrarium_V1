@@ -58,6 +58,8 @@ func (s *Server) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		switch err {
 		case db.ErrDuplicateRequest:
 			writeError(w, http.StatusConflict, "Request for this media already exists.")
+		case db.ErrMediaAvailable:
+			writeError(w, http.StatusConflict, "This movie is already available.")
 		case db.ErrBlocklistedMedia:
 			writeError(w, http.StatusForbidden, "This media is blocklisted.")
 		default:

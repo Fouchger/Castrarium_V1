@@ -5,7 +5,6 @@ import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import SensitiveInput from '@app/components/Common/SensitiveInput';
-import NotificationTypeSelector from '@app/components/NotificationTypeSelector';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
 import globalMessages from '@app/i18n/globalMessages';
@@ -39,7 +38,6 @@ const messages = defineMessages('components.Settings.Notifications', {
   toastEmailTestSending: 'Sending email test notification…',
   toastEmailTestSuccess: 'Email test notification sent!',
   toastEmailTestFailed: 'Email test notification failed to send.',
-  validationTypes: 'You must select at least one notification type',
   emailSetupInstructions:
     'Use your email provider\u2019s own SMTP server and port (e.g. Gmail: smtp.gmail.com, port 587, with an app password instead of your regular account password \u2014 most providers require one for SMTP). Sender Address is the "From" address recipients will see.',
 });
@@ -123,7 +121,7 @@ const NotificationsEmail = () => {
         }
       }}
     >
-      {({ errors, touched, isSubmitting, values, isValid, setFieldValue, setFieldTouched }) => {
+      {({ errors, touched, isSubmitting, values, isValid }) => {
         const testSettings = async () => {
           setIsTesting(true);
           let toastId: string | undefined;
@@ -283,19 +281,6 @@ const NotificationsEmail = () => {
                 <Field type="checkbox" id="allowSelfSigned" name="allowSelfSigned" />
               </div>
             </div>
-            <NotificationTypeSelector
-              currentTypes={values.enabled ? values.types : 0}
-              onUpdate={(newTypes) => {
-                setFieldValue('types', newTypes);
-                setFieldTouched('types');
-                if (newTypes) setFieldValue('enabled', true);
-              }}
-              error={
-                values.enabled && !values.types && touched.types
-                  ? intl.formatMessage(messages.validationTypes)
-                  : undefined
-              }
-            />
             <div className="actions">
               <div className="flex justify-end">
                 <span className="ml-3 inline-flex rounded-md shadow-sm">
@@ -319,7 +304,7 @@ const NotificationsEmail = () => {
                   <Button
                     buttonType="primary"
                     type="submit"
-                    disabled={isSubmitting || !isValid || isTesting || (values.enabled && !values.types)}
+                    disabled={isSubmitting || !isValid || isTesting}
                   >
                     <ArrowDownOnSquareIcon />
                     <span>
