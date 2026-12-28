@@ -21,7 +21,7 @@ const messages = defineMessages('components.Settings.SettingsGrabber', {
   torznabApiKey: 'API Key',
   crossSeed: 'Cross-seed',
   crossSeedDescription:
-    'Checks every finished download against your other indexers and seeds it there too with no re-download, when a confident match is found. Runs automatically; nothing to configure.',
+    'Turned off for now: matching on size alone could overwrite existing files. It will return with file-by-file matching. Earlier attempts are listed below.',
   crossSeedEmpty: 'No cross-seed attempts yet.',
   crossSeedStatusGrabbed: 'Grabbed',
   crossSeedStatusNoMatch: 'No match',
