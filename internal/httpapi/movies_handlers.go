@@ -26,6 +26,8 @@ type addMovieBody struct {
 	// or "none".
 	Monitor             string `json:"monitor"`
 	MinimumAvailability string `json:"minimumAvailability"`
+	Tags                []int  `json:"tags"`
+	SearchForMovie      bool   `json:"searchForMovie"`
 }
 
 // handleAddMovie implements POST /api/v1/movies: adds a title to the
@@ -96,14 +98,22 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 	if err := db.SetMovieMetadata(r.Context(), s.DB, entry.ID, movieMetadata(details)); err != nil {
 		applog.Warnf("Movies", "storing the metadata of %q: %v", entry.Title, err)
 	}
+	if len(body.Tags) > 0 {
+		if err := db.ApplyMovieTags(r.Context(), s.DB, entry.ID, body.Tags, "add"); err != nil {
+			applog.Warnf("Movies", "tagging %q: %v", entry.Title, err)
+		}
+	}
 	if body.Monitor == "movieAndCollection" && details.Collection != nil {
 		if err := s.monitorCollection(r.Context(), models.MovieCollection{
 			TmdbID: details.Collection.ID, QualityProfileID: qualityProfileID,
-			RootFolder: rootFolder, MinimumAvailability: body.MinimumAvailability,
+			RootFolder: rootFolder, MinimumAvailability: body.MinimumAvailability, SearchOnAdd: body.SearchForMovie,
 		}); err != nil {
 			writeError(w, http.StatusInternalServerError, "Added, but its collection could not be monitored.")
 			return
 		}
+	}
+	if body.SearchForMovie && entry.Monitored {
+		s.searchMovies([]models.MovieLibraryEntry{entry}, false)
 	}
 	writeJSON(w, http.StatusOK, entry)
 }

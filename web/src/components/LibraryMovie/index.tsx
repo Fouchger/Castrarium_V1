@@ -546,7 +546,7 @@ const LibraryMovie = () => {
                     />
                   </button>
                   <Link
-                    href={`/collection/${movie.collection.tmdbId}`}
+                    href={`/movies/collections?collection=${movie.collection.tmdbId}`}
                     className="hover:underline"
                   >
                     {movie.collection.title}

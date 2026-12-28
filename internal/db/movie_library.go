@@ -191,7 +191,13 @@ func MarkMovieImported(ctx context.Context, pool *pgxpool.Pool, id int, fileQual
 // RemoveMovieFromLibrary deletes a library entry (does not touch any file on
 // disk — this phase has no file management, see issue #195).
 func RemoveMovieFromLibrary(ctx context.Context, pool *pgxpool.Pool, id int) error {
-	_, err := pool.Exec(ctx, `DELETE FROM movie_library WHERE id = $1`, id)
+	// A collection goes with its last library movie, as in Radarr. The other
+	// movies are read from before the delete, so it is excluded by id.
+	_, err := pool.Exec(ctx, `
+		WITH gone AS (DELETE FROM movie_library WHERE id = $1 RETURNING id, collection_tmdb_id)
+		DELETE FROM movie_collection c USING gone
+		WHERE c.tmdb_id = gone.collection_tmdb_id AND NOT EXISTS (
+			SELECT 1 FROM movie_library ml WHERE ml.collection_tmdb_id = c.tmdb_id AND ml.id <> gone.id)`, id)
 	return err
 }
 
