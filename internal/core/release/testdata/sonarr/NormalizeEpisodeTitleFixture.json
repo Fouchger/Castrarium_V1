@@ -1,0 +1,49 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/NormalizeEpisodeTitleFixture.cs",
+ "methods": [
+  {
+   "name": "should_normalize_episode_title",
+   "op": "episodeTitle",
+   "cases": [
+    {
+     "input": "Episode Title",
+     "expect": {
+      "value": "episode title"
+     }
+    },
+    {
+     "input": "A.B,C;",
+     "expect": {
+      "value": "a b c"
+     }
+    },
+    {
+     "input": "Episode  Title",
+     "expect": {
+      "value": "episode title"
+     }
+    },
+    {
+     "input": "French Title (1)",
+     "expect": {
+      "value": "french title"
+     }
+    },
+    {
+     "input": "Series.Title.S01.Special.Episode.Title.720p.HDTV.x264-Sonarr",
+     "expect": {
+      "value": "episode title"
+     }
+    },
+    {
+     "input": "Series.Title.S01E00.Episode.Title.720p.HDTV.x264-Sonarr",
+     "expect": {
+      "value": "episode title"
+     }
+    }
+   ]
+  }
+ ]
+}
