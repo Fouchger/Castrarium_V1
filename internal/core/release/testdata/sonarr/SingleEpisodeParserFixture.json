@@ -1,0 +1,2438 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/SingleEpisodeParserFixture.cs",
+ "methods": [
+  {
+   "name": "should_parse_single_episode",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.With.Title.S02E15",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 15,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series With Title"
+     }
+    },
+    {
+     "input": "Series.and.a.Title.103.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series and a Title"
+     }
+    },
+    {
+     "input": "Series.and.a.Title.113.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 13,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series and a Title"
+     }
+    },
+    {
+     "input": "Series.and.a.Title.1013.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 13,
+      "fullSeason": false,
+      "seasons": [
+       10
+      ],
+      "title": "Series and a Title"
+     }
+    },
+    {
+     "input": "Series.Title.4x05.HDTV.XviD-LOL",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       4
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S03E06.DVDRip.XviD-WiDE",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S10E27.WS.DSR.XviD-2HD",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 27,
+      "fullSeason": false,
+      "seasons": [
+       10
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.2010.S02E14.HDTV.XviD-LOL",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 14,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title 2010"
+     }
+    },
+    {
+     "input": "Series Title 0 S01E19 720p WEB DL DD5 1 H 264 NT",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 19,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title 0"
+     }
+    },
+    {
+     "input": "The Series Title S01E14 A Message Back 720p WEB DL DD5 1 H264 SURFER",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 14,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "The Series Title"
+     }
+    },
+    {
+     "input": "Series Title S01E07 WS PDTV XviD FUtV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 7,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S03E19.DVDRip.XviD-OSiTV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 19,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "S03E09 WS PDTV XviD FUtV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "5x10 WS PDTV XviD FUtV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       5
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Series.Title.2009.S01E14.HDTV.XviD-LOL",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 14,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title 2009"
+     }
+    },
+    {
+     "input": "Series.Title.1995.S03E20.HDTV.XviD-LOL",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 20,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series Title 1995"
+     }
+    },
+    {
+     "input": "Series.Title.S03E115.DVDRip.XviD-OSiTV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 115,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - S02E21 - 94 Meetings - 720p TV.mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 21,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "24-7 Series - Title - Road to the Sonarr - S01E03 - Episode 3.mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "24-7 Series - Title - Road to the Sonarr"
+     }
+    },
+    {
+     "input": "Series.Title.Inc.S03E19.DVDRip.\"XviD\"-OSiTV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 19,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series Title Inc"
+     }
+    },
+    {
+     "input": "Series Title-0 (2010) - 1x05 - Missing Title",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title-0 (2010)"
+     }
+    },
+    {
+     "input": "Series Title-0 (2010) - 1x05 - Title",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title-0 (2010)"
+     }
+    },
+    {
+     "input": "Series Title - S06E13 - 5 to 9 [DVD]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 13,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - S02E21 - 18-5-4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 21,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S01E07.21.0.Jump.Street.720p.WEB-DL.DD5.1.h.264-KiNGS",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 7,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.525",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 25,
+      "fullSeason": false,
+      "seasons": [
+       5
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - 10x12 - 24 Hour Propane People [SDTV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 12,
+      "fullSeason": false,
+      "seasons": [
+       10
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title S01E06 3 Beers For Batali DVDRip XviD SPRiNTER",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "24 7 Series-Title - Road to the Sonarr Part01 720p HDTV x264 ORENJI",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "24 7 Series-Title - Road to the Sonarr"
+     }
+    },
+    {
+     "input": "24 7 Series-Title - Road to the Sonarr Part 02 720p HDTV x264 ORENJI",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "24 7 Series-Title - Road to the Sonarr"
+     }
+    },
+    {
+     "input": "24-7 Series-Title - Road to the Sonarr - S01E01 - Part 1",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "24-7 Series-Title - Road to the Sonarr"
+     }
+    },
+    {
+     "input": "S6E02-Unwrapped-(Playing With Food) - [DarkData]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "S06E03-Unwrapped-(Number Ones Unwrapped) - [DarkData]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Series Title S02E21 18 5 4 720p WEB DL DD5 1 h 264 EbP",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 21,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "01x04 - Halloween, Part 1 - 720p WEB-DL",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "series.s03.e05.ws.dvdrip.xvid-m00tv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "series"
+     }
+    },
+    {
+     "input": "series.2009.416.hdtv-lol",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 16,
+      "fullSeason": false,
+      "seasons": [
+       4
+      ],
+      "title": "series 2009"
+     }
+    },
+    {
+     "input": "series.six-0.2010.217.hdtv-lol",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 17,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "series six-0 2010"
+     }
+    },
+    {
+     "input": "Series Title - S1936E18 - I Love to Singa",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 18,
+      "fullSeason": false,
+      "seasons": [
+       1936
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series_Title!_-_7x6_-_The_Scarlett_Getter_[SDTV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       7
+      ],
+      "title": "Series Title!"
+     }
+    },
+    {
+     "input": "Series_Title_-_1x1_-_Live_and_Learn_[HDTV-720p]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Top Series - 07x03 - 2005.11.70",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       7
+      ],
+      "title": "Top Series"
+     }
+    },
+    {
+     "input": "Series.S04E09.Swan.Song.1080p.WEB-DL.DD5.1.H.264-ECI",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       4
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "S08E20 50-50 Carla [DVD]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 20,
+      "fullSeason": false,
+      "seasons": [
+       8
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Series S08E20 50-50 Carla [DVD]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 20,
+      "fullSeason": false,
+      "seasons": [
+       8
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "S02E10 6-50 to SLC [SDTV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Developers & Coders S02E10 6-50 to SLC [SDTV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Developers & Coders"
+     }
+    },
+    {
+     "input": "The_Big_Series_Title_-_6x12_-_The_Code_Review_Equivalency_[HDTV-720p]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 12,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "The Big Series Title"
+     }
+    },
+    {
+     "input": "Series_Title.19x06.720p_HDTV_x264-FoV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       19
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.S03E10.Alexandra.720p.WEB-DL.AAC2.0.H.264-CROM.mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "(Series of Title s03 e - \"Series of Title Season 3 Episode 10\"",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series of Title"
+     }
+    },
+    {
+     "input": "Series.Hunters.Galatic.S05E607.720p.hdtv.x264",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 607,
+      "fullSeason": false,
+      "seasons": [
+       5
+      ],
+      "title": "Series Hunters Galatic"
+     }
+    },
+    {
+     "input": "Series.Time.With.Dev1.And.Dev2.S01E20.720p.BluRay.x264-DEiMOS",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 20,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Time With Dev1 And Dev2"
+     }
+    },
+    {
+     "input": "Series.S01E04.2-45.PM.[HDTV-720p].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "S01E04",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "1x04",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "10.Lines.You.Know.About.Code.S02E04.Prohibition.HDTV.XviD-AFG",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "10 Lines You Know About Code"
+     }
+    },
+    {
+     "input": "30 Series - S01E01 - Pilot.avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "30 Series"
+     }
+    },
+    {
+     "input": "666 Series Title - S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "666 Series Title"
+     }
+    },
+    {
+     "input": "Series 13 - S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series 13"
+     }
+    },
+    {
+     "input": "Don't Ever Trust The B---- in Code 23.S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Don't Ever Trust The B---- in Code 23"
+     }
+    },
+    {
+     "input": "Warehouse.13.S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Warehouse 13"
+     }
+    },
+    {
+     "input": "Never.Trust.The.B----.in.Code.23.S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Never Trust The B---- in Code 23"
+     }
+    },
+    {
+     "input": "42 S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "42"
+     }
+    },
+    {
+     "input": "69.S01E01",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "69"
+     }
+    },
+    {
+     "input": "Series - 2x12 - The Choice [HDTV-1080p].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 12,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series - 2x4 - New Car Smell [HDTV-1080p].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Top Series - 06x11 - 2005.08.07",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 11,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Top Series"
+     }
+    },
+    {
+     "input": "The_Series_US_s06e19_04.28.2014_hdtv.x264.Poke.mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 19,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "The Series US"
+     }
+    },
+    {
+     "input": "the.Series.110.hdtv-lol",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "the Series"
+     }
+    },
+    {
+     "input": "2009x09 [SDTV].avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       2009
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "S2009E09 [SDTV].avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       2009
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Series Week S2009E09 [SDTV].avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       2009
+      ],
+      "title": "Series Week"
+     }
+    },
+    {
+     "input": "St_Series_209_Aids_And_Comfort",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "St Series"
+     }
+    },
+    {
+     "input": "[Impatience] Series - 0x01 [720p][34073169].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       0
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series.Title.S15.E06.City.Sushi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       15
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - S15 E06 - City Code",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       15
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series S1-E1-WEB-DL-1080p-NZBgeek",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series S1E1-WEB-DL-1080p-NZBgeek",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series.S010E16.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 16,
+      "fullSeason": false,
+      "seasons": [
+       10
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "[ www.Torrenting.com ] - Series.2012.S02E17.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 17,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series 2012"
+     }
+    },
+    {
+     "input": "Series.2012.S02E18.720p.HDTV.X264-DIMENSION.mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 18,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series 2012"
+     }
+    },
+    {
+     "input": "Series - Season 1 - Episode 01 (Resolution).avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "5x09 - 100 [720p WEB-DL].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       5
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "1x03 - 274 [1080p BluRay].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "1x03 - The 112th Congress [1080p BluRay].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Series.2012.S02E14.720p.HDTV.X264-DIMENSION [PublicHD].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 14,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series 2012"
+     }
+    },
+    {
+     "input": "Series.2009.S06E03.720p.HDTV.X264-DIMENSION [PublicHD].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Series 2009"
+     }
+    },
+    {
+     "input": "20-1.2014.S02E01.720p.HDTV.x264-CROOKS",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "20-1 2014"
+     }
+    },
+    {
+     "input": "Series - S01E09 - Debate 109",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series - S02E02 - My Maserati Does 185",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "6x13 - The Series Show 100th Episode Special",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 13,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "The Series And the Show - S41 E10478 - 2014-08-15",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10478,
+      "fullSeason": false,
+      "seasons": [
+       41
+      ],
+      "title": "The Series And the Show"
+     }
+    },
+    {
+     "input": "The Series And the Show - S42 E10591 - 2015-01-27",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10591,
+      "fullSeason": false,
+      "seasons": [
+       42
+      ],
+      "title": "The Series And the Show"
+     }
+    },
+    {
+     "input": "Series Title [1x05] Episode Title",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title [S01E05] Episode Title",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title Season 01 Episode 05 720p",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "The Series And the Show - S42 E10713 - 2015-07-20.mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10713,
+      "fullSeason": false,
+      "seasons": [
+       42
+      ],
+      "title": "The Series And the Show"
+     }
+    },
+    {
+     "input": "Series.103.hdtv-lol[ettv].mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series - 01x02 - The Rooster Prince - [itz_theo]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series (2009) - [06x16] - Room 147.mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 16,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Series (2009)"
+     }
+    },
+    {
+     "input": "grp-zoos01e11-1080p",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 11,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "grp-zoo"
+     }
+    },
+    {
+     "input": "grp-zoo-s01e11-1080p",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 11,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "grp-zoo"
+     }
+    },
+    {
+     "input": "Series!.S2016E14.2016-01-20.avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 14,
+      "fullSeason": false,
+      "seasons": [
+       2016
+      ],
+      "title": "Series!"
+     }
+    },
+    {
+     "input": "John.Smith.The.Series.Title.5of9.The.Universe.Of.Development.1990.DVDRip.x264-HANDJOB",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "John Smith The Series Title"
+     }
+    },
+    {
+     "input": "Judge Developer 2016 02 25 S20E142",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 142,
+      "fullSeason": false,
+      "seasons": [
+       20
+      ],
+      "title": "Judge Developer"
+     }
+    },
+    {
+     "input": "Judge Developer 2016 02 25 S20E143",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 143,
+      "fullSeason": false,
+      "seasons": [
+       20
+      ],
+      "title": "Judge Developer"
+     }
+    },
+    {
+     "input": "Red Show - S02 - E06 - Parallel Series",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Red Show"
+     }
+    },
+    {
+     "input": "App.Sonarr.Made.in.Canada.Part.Two.720p.HDTV.x264-2HD",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "App Sonarr Made in Canada"
+     }
+    },
+    {
+     "input": "The.100000.Series.Title.2016.S01E05.720p.HDTV.x264-W4F",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "The 100000 Series Title 2016"
+     }
+    },
+    {
+     "input": "Series S01E02 (22 October 2016) HDTV 720p [Webrip]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "this.is.a.show.2015.0308-yestv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 8,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "this is a show 2015"
+     }
+    },
+    {
+     "input": "Series - S2016E231",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 231,
+      "fullSeason": false,
+      "seasons": [
+       2016
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series - 2016x231",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 231,
+      "fullSeason": false,
+      "seasons": [
+       2016
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Short.Series.S26E022.HDTV.x264-FiHTV",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 22,
+      "fullSeason": false,
+      "seasons": [
+       26
+      ],
+      "title": "Short Series"
+     }
+    },
+    {
+     "input": "Super.Series.S01.Ep06.1080p.BluRay.DTS.x264-MiR",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 6,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Super Series"
+     }
+    },
+    {
+     "input": "Series 104 - S01E07 The Developers [SDTV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 7,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series 104"
+     }
+    },
+    {
+     "input": "11-02 The Series Reaction (HD).m4v",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       11
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Plus Series la title - S14E3533 FRENCH WEBRIP H.264 AAC (09.05.2018)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3533,
+      "fullSeason": false,
+      "seasons": [
+       14
+      ],
+      "title": "Plus Series la title"
+     }
+    },
+    {
+     "input": "The Series - S01E02 - Earth Skills HDTV-1080p AVC DTS [EN+FR+ES+PT+DA+FI+NB+SV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "The Series"
+     }
+    },
+    {
+     "input": "Series Title - S01E01 - Day 100 [SDTV]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S01.Ep.01.English.AC3.DL.1080p.BluRay-Sonarr",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S01.E.01.English.AC3.DL.1080p.BluRay-Sonarr",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S01.Ep01.English.AC3.DL.1080p.BluRay-Sonarr",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S01.E01.English.AC3.DL.1080p.BluRay-Sonarr",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.S01EP01.English.AC3.DL.1080p.BluRay-Sonarr",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "tvs-amgo-dd51-dl-7p-azhd-x264-103",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "tvs-amgo-dd51-dl-7p-azhd"
+     }
+    },
+    {
+     "input": "Series Title - S01E01 [AC3 5.1 Castellano][www.descargas2020.org]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - [02x01] - Episode 1",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series.Title.Of.S01E01.xyz",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title Of"
+     }
+    },
+    {
+     "input": "[RlsGrp] Series Title - S01E27 - 24-Hour",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 27,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - S02E01 1920x910",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Anime Title - S2020E1527 [1527] [2020-10-11] - Episode Title",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1527,
+      "fullSeason": false,
+      "seasons": [
+       2020
+      ],
+      "title": "Anime Title"
+     }
+    },
+    {
+     "input": "Anime Title - S2010E994 [0994] [2010-02-28] - Episode Title [x264 720p][AAC 2ch][HS][Shion+GakiDave]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 994,
+      "fullSeason": false,
+      "seasons": [
+       2010
+      ],
+      "title": "Anime Title"
+     }
+    },
+    {
+     "input": "Series Title - Temporada 2 [HDTV 720p][Cap.201][AC3 5.1 Castellano][www.pctnew.com]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title - Temporada 2 [HDTV 720p][Cap.1901][AC3 5.1 Castellano][www.pctnew.com]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       19
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title 1x1",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "1x1",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "Series Title [2022] [S25E13] [PL] [720p] [WEB-DL-CZRG] [x264] ",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 13,
+      "fullSeason": false,
+      "seasons": [
+       25
+      ],
+      "title": "Series Title [2022]"
+     }
+    },
+    {
+     "input": "Series T Se.3 afl.3",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series T"
+     }
+    },
+    {
+     "input": "[Anime Chap] Anime Title! S01E09 [WEB 1080p] {OP & ED Lyrics} - Episode 9 (The Eminence in Shadow)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 9,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Anime Title!"
+     }
+    },
+    {
+     "input": "[Anime Chap] Anime Title! S01E12 [WEB 1080p] {OP & ED Lyrics} - Episode 12 (The Eminence in Shadow)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 12,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Anime Title!"
+     }
+    },
+    {
+     "input": "SeriesTitle-S16E08-10426008-0.mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 8,
+      "fullSeason": false,
+      "seasons": [
+       16
+      ],
+      "title": "SeriesTitle"
+     }
+    },
+    {
+     "input": "Series-S07E12-31st_Century_Fox-[Bluray-1080p].mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 12,
+      "fullSeason": false,
+      "seasons": [
+       7
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "TheTitle-S12E13-3_Acts_of_God.mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 13,
+      "fullSeason": false,
+      "seasons": [
+       12
+      ],
+      "title": "TheTitle"
+     }
+    },
+    {
+     "input": "Series Title - Temporada 2 [HDTV 720p][Cap.408]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 8,
+      "fullSeason": false,
+      "seasons": [
+       4
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title [HDTV][Cap.104](website.com).avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 4,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title [HDTV][Cap.402](website.com).avi",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 2,
+      "fullSeason": false,
+      "seasons": [
+       4
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Series Title [HDTV 720p][Cap.101](website.com).mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title"
+     }
+    },
+    {
+     "input": "Босх: Спадок (S2E1) / Series: Legacy (S2E1) (2023) WEB-DL 1080p Ukr/Eng | sub Eng",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series: Legacy"
+     }
+    },
+    {
+     "input": "Босх: Спадок / Series: Legacy / S2E1 of 10 (2023) WEB-DL 1080p Ukr/Eng | sub Eng",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series: Legacy"
+     }
+    },
+    {
+     "input": "Titles.s06e01.1999.BDRip.1080p.Ukr.Eng.AC3.Hurtom.TNU.Tenax555",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Titles"
+     }
+    },
+    {
+     "input": "Titles.s06.01.1999.BDRip.1080p.Ukr.Eng.AC3.Hurtom.TNU.Tenax555",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Titles"
+     }
+    },
+    {
+     "input": "[Judas] Series Title (2024) - S01E14",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 14,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title (2024)"
+     }
+    },
+    {
+     "input": "[ReleaseGroup] SeriesTitle S01E1 Webdl 1080p",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "SeriesTitle"
+     }
+    },
+    {
+     "input": "[SubsPlus+] Series no Chill - S02E01 (NF WEB 1080p AVC AAC)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series no Chill"
+     }
+    },
+    {
+     "input": "[SubsPlus+] Series no Chill - S02E01v2 (NF WEB 1080p AVC AAC)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       2
+      ],
+      "title": "Series no Chill"
+     }
+    },
+    {
+     "input": "Series - Temporada 1 - [HDTV 1080p][Cap.101](wolfmax4k.com)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series [HDTV 1080p][Cap.101](wolfmax4k.com)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series [HDTV 1080p][Cap. 101](wolfmax4k.com).mkv",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Amazing Title (2024/S01E07/DSNP/WEB-DL/1080p/ESP/EAC3 5.1/ING/EAC3 5.1 Atmos/SUBS) SPWEB",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 7,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Amazing Title (2024)"
+     }
+    },
+    {
+     "input": "Mini Title (Miniserie) (2024/S01E07/DSNP/WEB-DL/1080p/ESP/EAC3 5.1/ING/EAC3 5.1 Atmos/SUBS) SPWEB",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 7,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Mini Title (2024)"
+     }
+    },
+    {
+     "input": "Series.S006E18.Some.Title.Name-Part.1.1080p.WEB-DL.AAC2.0.H.264-Release",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 18,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series.2006.S006E18.Some.Title.Name-Part.1.1080p.WEB-DL.AAC2.0.H.264-Release",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 18,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "title": "Series 2006"
+     }
+    },
+    {
+     "input": "我的人间烟火.Fireworks.Series.S01E01.2023.V2.1080p.WEB-DL.H264.AAC-SeeWEB",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Fireworks Series"
+     }
+    },
+    {
+     "input": "Fireworks.Series.S01E01.2023.V2.1080p.WEB-DL.H264.AAC-SeeWEB",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Fireworks Series"
+     }
+    },
+    {
+     "input": "S3E3 - Seventeen Seconds [1080p]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "S3E3 - Part 3 Seventeen Seconds [1080p]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "S03E03 - Part 3 Seventeen Seconds [1080p]",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": ""
+     }
+    },
+    {
+     "input": "[VARYG] Series at Age 29 S01E03 Rirui and Anyango 1080p CR WEB-DL AAC2.0 H.264 (29-sai Dokushin Chuuken Boukensha no Nichijou, Multi-Subs)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 3,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series at Age 29"
+     }
+    },
+    {
+     "input": "Series S093E081 1080p ALL4 WEB-DL AAC2 0 H 264-JJUNAHJAMESON",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 81,
+      "fullSeason": false,
+      "seasons": [
+       93
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series S87E136 1080p WEB-DL x264-NGP",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 136,
+      "fullSeason": false,
+      "seasons": [
+       87
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series S092E001 1080p ALL4 WEB-DL AAC2 0 H 264-JJunahJameson",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       92
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series s90 e43 1080p HDTV AAC H264",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 43,
+      "fullSeason": false,
+      "seasons": [
+       90
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series - S3E10 - Episode #3.10 - rus 720p WEBDL (LostFilm)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series"
+     }
+    },
+    {
+     "input": "Series - S03E10 - Episode #3.10 - rus 720p WEBDL (LostFilm)",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 10,
+      "fullSeason": false,
+      "seasons": [
+       3
+      ],
+      "title": "Series"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_japanese_variety_show_format",
+   "op": "series",
+   "cases": [
+    {
+     "input": "221208 ABC123 Series Title Season 39 ep11.mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 11,
+      "fullSeason": false,
+      "seasons": [
+       39
+      ],
+      "title": "ABC123 Series Title"
+     }
+    },
+    {
+     "input": "221208 ABC123 Series Title ep34[1080p60 H264].mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 34,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "ABC123 Series Title"
+     }
+    },
+    {
+     "input": "221205 ABC123 17研究所！ #17.ts",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 17,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "ABC123 17研究所！"
+     }
+    },
+    {
+     "input": "221201 Series Title! ABC123 ep219[720p.h264].mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 219,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title! ABC123"
+     }
+    },
+    {
+     "input": "221206 Series Title! ep08(Tanaka Miku).ts",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 8,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "Series Title!"
+     }
+    },
+    {
+     "input": "210810 ABC123 Series Title ep05.mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 5,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "ABC123 Series Title"
+     }
+    },
+    {
+     "input": "221204 乃木坂工事中 ep389.mp4",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 389,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "title": "乃木坂工事中"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_decimal_number_as_special",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series Title S01E11.5 [SP]-The Poppies Bloom Red on the Battlefield",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 11,
+      "fullSeason": false,
+      "seasons": [
+       1
+      ],
+      "special": true,
+      "title": "Series Title"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_split_episode",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.Title.S06E01b.Fade.Out.Fade.in.Part.2.1080p.DSNP.WEB-DL.AAC2.0.H.264-FLUX",
+     "expect": {
+      "absoluteEpisodes": [],
+      "episodeCount": 1,
+      "firstEpisode": 1,
+      "fullSeason": false,
+      "seasons": [
+       6
+      ],
+      "splitEpisode": true,
+      "title": "Series Title"
+     }
+    }
+   ]
+  }
+ ]
+}
