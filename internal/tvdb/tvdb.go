@@ -20,8 +20,10 @@ import (
 	"time"
 )
 
+// baseURL is changed by tests.
+var baseURL = "https://api4.thetvdb.com/v4"
+
 const (
-	baseURL = "https://api4.thetvdb.com/v4"
 	// apiKey is TheTVDB's public v4 API key, the same one Seerr/Overseerr
 	// ship in their open-source client — not a secret credential.
 	apiKey          = "d00d9ecb-a9d0-4860-958a-74b14a041405"
@@ -129,6 +131,8 @@ type rawEpisode struct {
 	Overview     string `json:"overview"`
 	Aired        string `json:"aired"`
 	Image        string `json:"image"`
+	// AbsoluteNumber counts across seasons, 0 when TVDB has none.
+	AbsoluteNumber int `json:"absoluteNumber"`
 }
 
 type rawSeriesExtended struct {
@@ -186,12 +190,14 @@ func GetSeasons(tvdbID int) ([]Season, error) {
 
 // Episode mirrors tmdb.Episode's shape so callers can swap providers freely.
 type Episode struct {
-	ID            int
-	EpisodeNumber int
-	Name          string
-	Overview      string
-	AirDate       string
-	StillPath     string
+	ID             int
+	SeasonNumber   int
+	EpisodeNumber  int
+	AbsoluteNumber int
+	Name           string
+	Overview       string
+	AirDate        string
+	StillPath      string
 }
 
 type episodesPage struct {
@@ -203,13 +209,11 @@ type episodesPage struct {
 	} `json:"links"`
 }
 
-// GetSeasonEpisodes fetches every episode of one season by paginating
-// through TVDB's default-order episode list, the Go equivalent of
-// upstream's Tvdb.getSeasonWithTranslation — simplified to always request
-// English ("eng", TVDB's baseline language), since this rewrite's season
-// endpoint doesn't negotiate a per-request locale (see
-// tmdb.GetTvSeasonDetails).
-func GetSeasonEpisodes(tvdbID, seasonNumber int) ([]Episode, error) {
+// GetEpisodes fetches every episode of a series, in TVDB's default order, by paginating through its list, the Go
+// equivalent of upstream's Tvdb.getSeasonWithTranslation -- simplified to always request English ("eng", TVDB's
+// baseline language), since this rewrite's season endpoint doesn't negotiate a per-request locale (see
+// tmdb.GetTvSeasonDetails). Name is "" where TVDB has none.
+func GetEpisodes(tvdbID int) ([]Episode, error) {
 	var all []rawEpisode
 	// Limit to 50 pages (500 items each) to avoid an unbounded loop, same
 	// cap as upstream.
@@ -236,23 +240,35 @@ func GetSeasonEpisodes(tvdbID, seasonNumber int) ([]Episode, error) {
 		}
 	}
 
-	var episodes []Episode
-	for i, e := range all {
-		if e.SeasonNumber != seasonNumber {
-			continue
-		}
-		name := e.Name
-		if name == "" {
-			name = fmt.Sprintf("Episode %d", i+1)
-		}
+	episodes := make([]Episode, 0, len(all))
+	for _, e := range all {
 		stillPath := e.Image
 		if stillPath != "" && !strings.HasPrefix(stillPath, "https://") {
 			stillPath = "https://artworks.thetvdb.com" + stillPath
 		}
 		episodes = append(episodes, Episode{
-			ID: e.ID, EpisodeNumber: e.Number, Name: name, Overview: e.Overview,
-			AirDate: e.Aired, StillPath: stillPath,
+			ID: e.ID, SeasonNumber: e.SeasonNumber, EpisodeNumber: e.Number, AbsoluteNumber: e.AbsoluteNumber,
+			Name: e.Name, Overview: e.Overview, AirDate: e.Aired, StillPath: stillPath,
 		})
+	}
+	return episodes, nil
+}
+
+// GetSeasonEpisodes is one season of GetEpisodes, with a name for every episode.
+func GetSeasonEpisodes(tvdbID, seasonNumber int) ([]Episode, error) {
+	all, err := GetEpisodes(tvdbID)
+	if err != nil {
+		return nil, err
+	}
+	var episodes []Episode
+	for i, e := range all {
+		if e.SeasonNumber != seasonNumber {
+			continue
+		}
+		if e.Name == "" {
+			e.Name = fmt.Sprintf("Episode %d", i+1)
+		}
+		episodes = append(episodes, e)
 	}
 	return episodes, nil
 }
