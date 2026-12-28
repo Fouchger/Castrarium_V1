@@ -23,7 +23,7 @@ if grep -q -- '--- SKIP' "$log"; then
 fi
 
 total=$(go tool cover -func="$profile" | awk '/^total:/ { sub("%", "", $3); print $3 }')
-floor=$(cat test/coverage-floor)
+floor=$(tr -d '\r' < test/coverage-floor) # CRLF on a Windows checkout
 echo "Total coverage: $total% (floor $floor%)"
 if awk -v t="$total" -v f="$floor" 'BEGIN { exit !(t < f) }'; then
   echo "Coverage is below the floor in test/coverage-floor." >&2
