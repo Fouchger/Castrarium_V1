@@ -42,3 +42,12 @@ jobs:
       # lint, typecheck or test script" gap to fill with its own step.
       - working-directory: web
         run: pnpm run build
+
+  postgres-upgrade:
+    name: postgres major upgrade
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Root, as under install.sh: the data folders belong to the containers.
+      - run: sudo bash test/upgrade_postgres_test.sh
