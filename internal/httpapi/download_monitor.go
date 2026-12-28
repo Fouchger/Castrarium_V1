@@ -12,34 +12,8 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
-	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-// pointTorrentAtImportedFile is #392's fix for qbittorrent otherwise only
-// ever knowing about a finished download's *original* download-folder
-// file: once internal/mediaimport has hardlinked/copied it into the
-// library as destPath, this renames qbittorrent's own tracked file to
-// match (RenameTorrentFile, while still at its current location) and
-// moves its save path to the library folder (SetTorrentLocation), so it
-// seeds from there -- see those two methods' own doc comments for why
-// this is safe regardless of whether a hardlink or a cross-filesystem
-// copy was used. Single-file torrents only, matching mediaimport's own
-// assumption; a failure here is logged and otherwise ignored, since the
-// import itself has already succeeded.
-func pointTorrentAtImportedFile(ctx context.Context, client *qbittorrent.Client, hash, originalContentPath, destPath string) {
-	oldName := filepath.Base(originalContentPath)
-	newName := filepath.Base(destPath)
-	if oldName != newName {
-		if err := client.RenameTorrentFile(ctx, hash, oldName, newName); err != nil {
-			applog.Warnf("Grabber", "pointTorrentAtImportedFile: renaming torrent file for %s: %v", hash, err)
-			return
-		}
-	}
-	if err := client.SetTorrentLocation(ctx, hash, filepath.Dir(destPath)); err != nil {
-		applog.Warnf("Grabber", "pointTorrentAtImportedFile: setting torrent location for %s: %v", hash, err)
-	}
-}
 
 // qbittorrent's own "finished" states — any state ending in "UP" means it's
 // done downloading and is now seeding/queued-to-seed/paused-after-seeding.
@@ -79,6 +53,7 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 	if err != nil {
 		return // qbittorrent not reachable right now; try again next run
 	}
+	keepTorrentFiles(ctx, client)
 	torrents, err := client.ListTorrents(ctx, radarrDownloadCategory)
 	if err != nil {
 		applog.Warnf("Movies", "CheckCompletedDownloads: listing torrents: %v", err)
@@ -133,7 +108,6 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		event.SourcePath, event.DownloadID, event.DeletedFiles, event.IsUpgrade = t.ContentPath, t.Hash, old, len(old) > 0
 		event.Media, event.Release = connectMovie(ctx, pool, movie), &connect.Release{Title: history.SourceTitle, Quality: history.Quality, Indexer: history.IndexerName}
 		refreshUnlessConnected(ctx, pool, "movie", filepath.Dir(destPath), event)
-		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
 		if err := db.SetMovieFolderPath(ctx, pool, history.MovieID, filepath.Dir(destPath)); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: recording the folder of movie %d: %v", history.MovieID, err)
 		}
@@ -247,7 +221,6 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		importFailures.Delete(t.Hash)
 		refreshUnlessConnected(ctx, pool, "tv", filepath.Dir(destPath), seriesImportRefresh(ctx, pool, series))
 		publishImportComplete(ctx, pool, series, before, t.ContentPath, history.Quality, t.Hash)
-		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: marking episode %d imported: %v", history.EpisodeID, err)
