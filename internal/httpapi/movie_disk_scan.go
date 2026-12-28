@@ -12,6 +12,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -79,7 +80,10 @@ func scanMovie(ctx context.Context, pool *pgxpool.Pool, m models.MovieLibraryEnt
 	}
 	folder := m.FolderPath
 	if folder == "" {
-		folder = mediaimport.MovieFolder(m.RootFolder, m.Title, m.Year)
+		folder = mediaimport.MovieFolder(m.RootFolder, db.MovieNaming(ctx, pool, m))
+	}
+	if mediamanage.Current().CreateEmptyMovieFolders {
+		createEmptyFolder(m.RootFolder, folder)
 	}
 	state, _ := inspectMovieFolder(m.RootFolder, folder, m.FolderPath != "")
 	if state == diskUnknown {
@@ -97,6 +101,11 @@ func scanMovie(ctx context.Context, pool *pgxpool.Pool, m models.MovieLibraryEnt
 	}
 	if err := applyMovieFiles(ctx, pool, m, files); err != nil {
 		return err
+	}
+	if len(files) > 0 {
+		if main := mainMovieFile(ctx, pool, m, folder); main != "" {
+			setMovieFileDate(ctx, pool, m.ID, main)
+		}
 	}
 	switch {
 	case len(files) > 0 && !m.HasFile:

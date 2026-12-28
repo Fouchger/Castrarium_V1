@@ -28,6 +28,8 @@ type EpisodeContext struct {
 	FirstAired string
 	// UserInvoked skips delay profiles, as a search the user asked for does.
 	UserInvoked bool
+	// FreeSpace of the series' root folder in bytes, or 0 when unknown.
+	FreeSpace int64
 }
 
 // runtime is Sonarr's runtime of an episode: its own, else the series', else
@@ -138,6 +140,12 @@ func (m EpisodeContext) rejections(d Decision, now time.Time) []string {
 		if reason := fullSeasonProblem(profiles, episodes, now); reason != "" {
 			reject("%s", reason)
 		}
+		if reason := seasonPackProblem(profile, episodes, next); reason != "" {
+			reject("%s", reason)
+		}
+	}
+	if reason := freeSpaceProblem(m.FreeSpace, d.Release.Size); reason != "" {
+		reject("%s", reason)
 	}
 	if len(out) == 0 && !m.UserInvoked {
 		revision := m.Episode.HasFile && revisionUpgrade(profile, FileState{Quality: m.Episode.FileQuality}, next)

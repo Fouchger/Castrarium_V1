@@ -116,6 +116,9 @@ func main() {
 	if err := db.Migrate(ctx, pool); err != nil {
 		applog.Fatalf("Database", "migration failed: %v", err)
 	}
+	if err := db.LoadMediaManagement(ctx, pool); err != nil {
+		applog.Warnf("Settings", "loading media management settings: %v", err)
+	}
 
 	if err := db.BootstrapDiscoverSliders(ctx, pool); err != nil {
 		applog.Fatalf("Database", "discover slider bootstrap failed: %v", err)
@@ -259,6 +262,9 @@ func main() {
 				applog.Warnf("AutoSearch", "enqueueing %s S%02dE%02d: %v", e.SeriesTitle, e.SeasonNumber, e.EpisodeNumber, err)
 			}
 		}
+	})
+	jobs.Register("recycle-bin-cleanup", "Clean Up Recycle Bin", 24*time.Hour, func(ctx context.Context) {
+		httpapi.CleanRecycleBin(ctx, pool)
 	})
 	jobs.Register(seriesRefreshJobID, "Series Refresh", seriesRefreshInterval, func(ctx context.Context) {
 		httpapi.RefreshMonitoredSeries(ctx, pool)

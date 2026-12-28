@@ -103,7 +103,7 @@ func seriesDir(s models.SeriesLibraryEntry) string {
 	if s.FolderPath != "" {
 		return s.FolderPath
 	}
-	return mediaimport.SeriesDir(s.RootFolder, s.Title, s.Year)
+	return mediaimport.SeriesDir(s.RootFolder, namingSeries(s))
 }
 
 // seriesRootFolders returns the Settings > Folders entries of type Series.
