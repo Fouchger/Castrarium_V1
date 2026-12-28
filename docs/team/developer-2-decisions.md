@@ -26,6 +26,7 @@ Also agree with Developer 1 the types passed to the grab service. Done when ever
 | Issue | Priority | Task |
 |---|---|---|
 | #733 | P0 | Step 2: upstream parser test cases, then the release parser |
+| #753 | P0 | Step 2b: port the release parser from Sonarr and Radarr |
 
 ### Phase B: series identity (step 3)
 
