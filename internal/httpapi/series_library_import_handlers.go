@@ -103,7 +103,7 @@ func seriesDir(s models.SeriesLibraryEntry) string {
 	if s.FolderPath != "" {
 		return s.FolderPath
 	}
-	return mediaimport.SeriesDir(s.RootFolder, s.Title, s.Year)
+	return mediaimport.SeriesDir(s.RootFolder, namingSeries(s))
 }
 
 // seriesRootFolders returns the Settings > Folders entries of type Series.
@@ -333,6 +333,9 @@ func (s *Server) importSeriesFolder(ctx context.Context, rootPath string, item s
 		!db.ValidEpisodeMonitor(item.Monitor) || !seriesTypes[item.SeriesType] || !languagePattern.MatchString(item.Language) {
 		return none, "Invalid request."
 	}
+	if _, err := db.GetLibraryQualityProfile(ctx, s.DB, item.QualityProfileID, models.MediaSeries); err != nil {
+		return none, "Invalid quality profile."
+	}
 	path := filepath.Join(rootPath, name)
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return none, "That folder no longer exists."
@@ -353,6 +356,8 @@ func (s *Server) importSeriesFolder(ctx context.Context, rootPath string, item s
 		applog.Warnf("LibraryImport", "Saving import options for tmdbId %d failed: %v", item.TmdbID, err)
 		return none, "Added, but its import options could not be saved."
 	}
+	entry.FolderPath, entry.SeriesType = path, item.SeriesType
+	publishSeriesAdded(ctx, s.DB, entry)
 	return addedSeries{id: entry.ID, details: details, monitor: item.Monitor}, ""
 }
 

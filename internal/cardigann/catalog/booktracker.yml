@@ -54,7 +54,11 @@ caps:
 
 search:
   paths:
-    - path: "tracker.php?nm={{ .Keywords }}&o=1&s=2&tm=-1&sns=-1"
+    # o=10 is seeders on this site's own Sort setting; its Order setting's
+    # own values are "desc"/"asc" text, not new-team.yml's numeric 2/1,
+    # despite the same TorrentPier engine -- s=2 here was always wrong
+    # (#530, confirmed against Jackett's own definition for this site).
+    - path: "tracker.php?nm={{ .Keywords }}&o=10&s=desc&tm=-1&sns=-1"
   rows:
     selector: 'tr[id^="tor_"]:has(a[href^="./download.php?id="])'
   fields:

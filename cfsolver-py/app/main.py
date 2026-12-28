@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from app import interactive
 from app.browser import solve
+from app.errors import friendly_message
 
 app = FastAPI(title="cfsolver-py")
 
@@ -33,6 +34,17 @@ class V1Request(BaseModel):
     cmd: str = "request.get"
     url: str
     maxTimeout: int = 60000
+    # Playwright's own {server, username, password} proxy shape (#211/
+    # #349) -- see indexerproxy.PlaywrightProxy on the Go side, which
+    # builds this.
+    proxy: dict | None = None
+    # SHA-1 fingerprints of certificates to accept for this request even
+    # if they don't otherwise validate (#468) -- see
+    # cardigann.Definition.Certificates on the Go side.
+    certificates: list[str] = []
+    # Extra request headers to send on the navigation (#465) -- a
+    # definition's own rendered search.headers.
+    headers: dict[str, str] = {}
 
 
 class Solution(BaseModel):
@@ -60,11 +72,13 @@ async def health() -> dict:
 async def v1(req: V1Request) -> V1Response:
     start = int(time.time() * 1000)
     try:
-        result = await solve(req.url, req.maxTimeout)
+        result = await solve(
+            req.url, req.maxTimeout, req.proxy, req.certificates, req.headers
+        )
     except Exception as exc:  # noqa: BLE001 - reported back as a solver failure, not a 500
         return V1Response(
             status="error",
-            message=str(exc),
+            message=friendly_message(exc, req.url),
             startTimestamp=start,
             endTimestamp=int(time.time() * 1000),
         )

@@ -10,7 +10,8 @@
 # already supports `range` natively, as the issue itself suspected; the
 # actual missing piece was `$raw` support in the engine, not `range`.
 # Upstream's sort/order .Config toggles and its Cyrillic-unit size
-# replace filters are dropped for a fixed sort order and a plain size
+# replace filters are dropped for a fixed sort order (seeders/descending
+# rather than upstream's own defaults, #550) and a plain size
 # selector. #352 batch 41 (#442).
 id: opensharing
 name: OpenSharing
@@ -36,7 +37,9 @@ search:
     sc: 1
     sf: titleonly
     sr: topics
-    sk: t
+    # sk=ts is seeders on this site's own Sort setting (sd=d is already
+    # descending) -- #550, confirmed against Jackett's own definition.
+    sk: ts
     sd: d
     st: 0
     ch: 300

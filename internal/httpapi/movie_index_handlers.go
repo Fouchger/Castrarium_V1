@@ -10,6 +10,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -25,7 +26,9 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -40,7 +43,7 @@ func movieDir(m models.MovieLibraryEntry) string {
 	if m.FolderPath != "" {
 		return m.FolderPath
 	}
-	return mediaimport.MovieFolder(m.RootFolder, m.Title, m.Year)
+	return mediaimport.MovieFolder(m.RootFolder, naming.Movie{Title: m.Title, Year: m.Year, TmdbID: m.TmdbID, Version: m.Version})
 }
 
 // movieStatus is Radarr's release status, from TMDB's dates.
@@ -144,7 +147,7 @@ func movieMetadata(d tmdb.MovieDetails) models.MovieMetadata {
 		PosterPath: d.PosterPath, OriginalTitle: d.OriginalTitle, Overview: d.Overview,
 		Certification: d.Certification, OriginalLanguage: d.OriginalLanguage, Runtime: d.Runtime,
 		Popularity: d.Popularity, TmdbRating: d.VoteAverage, TmdbVotes: d.VoteCount,
-		// The cinema date availability searches use (autosearch.searchAndGrab).
+		// The cinema date availability searches use (autosearch.wantedUnasked).
 		InCinemas: dateOnly(d.TheatricalDate), DigitalRelease: dateOnly(d.DigitalDate),
 		PhysicalRelease: dateOnly(d.PhysicalDate), ImdbID: d.ImdbID, YoutubeTrailerID: d.TrailerKey,
 	}
@@ -167,7 +170,7 @@ func movieMetadata(d tmdb.MovieDetails) models.MovieMetadata {
 }
 
 // refreshMovie re-reads a movie from TMDB.
-func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) {
+func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) error {
 	details, err := tmdb.GetMovieDetails(tmdbID)
 	if err == nil {
 		err = db.SetMovieMetadata(ctx, pool, id, movieMetadata(details))
@@ -175,15 +178,36 @@ func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) {
 	if err != nil {
 		applog.Warnf("Movies", "refreshing movie %d: %v", id, err)
 	}
+	return err
 }
 
-// refreshAndScanMovie is Radarr's RefreshMovie: metadata, then the disk.
-func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry) {
-	refreshMovie(ctx, pool, movie.ID, movie.TmdbID)
+// refreshAndScanMovie is Radarr's RefreshMovie: metadata, then the disk. It
+// reports each step to progress, and returns why the disk was left unscanned
+// (warning) or what failed, in Radarr's words.
+func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry, manual bool, progress func(string)) (warning string, failed error) {
+	progress("Updating info for " + movie.Title)
+	if err := refreshMovie(ctx, pool, movie.ID, movie.TmdbID); err != nil {
+		if strings.HasSuffix(err.Error(), "status 404") {
+			return "", fmt.Errorf("Movie '%s' (TMDb %d) was not found, it may have been removed from The Movie Database.", movie.Title, movie.TmdbID)
+		}
+		failed = fmt.Errorf("Couldn't refresh info for %s", movie.Title)
+	}
+	if movie.RootFolder != "" && !isDir(movieDir(movie)) {
+		if warning = rootFolderProblem(movie.RootFolder); warning != "" {
+			return warning, failed
+		}
+	}
+	// "Rescan Movie Folder after Refresh".
+	if rescan := mediamanage.Current().RescanAfterRefresh; rescan == "never" || rescan == "afterManual" && !manual {
+		return "", failed
+	}
+	progress("Scanning disk for " + movie.Title)
 	var result diskScanResult
 	if err := scanMovie(ctx, pool, movie, &result); err != nil {
 		applog.Warnf("DiskScan", "scanning %q: %v", movie.Title, err)
+		failed = errors.Join(failed, fmt.Errorf("Couldn't rescan movie %s", movie.Title))
 	}
+	return "", failed
 }
 
 // RefreshMovies is Radarr's scheduled Refresh Movie: every movie, or only
@@ -207,49 +231,99 @@ func RefreshMovies(ctx context.Context, pool *pgxpool.Pool, unrefreshedOnly bool
 	}
 	for _, m := range movies {
 		if !unrefreshedOnly || only[m.ID] {
-			refreshAndScanMovie(ctx, pool, m)
+			// Failures are logged where they happen.
+			_, _ = refreshAndScanMovie(ctx, pool, m, false, func(string) {})
 		}
 	}
 }
 
-// movieCommands counts the commands in progress, by name.
+// movieCommand is a command run for the Movies pages, as Radarr reports one.
+type movieCommand struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	MovieIDs []int  `json:"movieIds"`
+	// Status is "started", "completed" or "failed".
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	ended   time.Time
+}
+
+// commandKept is how long a finished command's result can still be read.
+const commandKept = 5 * time.Minute
+
 var movieCommands = struct {
 	sync.Mutex
-	running map[string]int
-}{running: map[string]int{}}
+	next int
+	list []*movieCommand
+}{}
 
-func runMovieCommand(name string, run func(context.Context)) {
+// runMovieCommand runs a command in the background and returns its id. run
+// reports progress and returns the message to finish with.
+func runMovieCommand(name string, movieIDs []int, run func(context.Context, func(string)) (string, error)) int {
 	movieCommands.Lock()
-	movieCommands.running[name]++
+	movieCommands.next++
+	command := &movieCommand{ID: movieCommands.next, Name: name, MovieIDs: movieIDs, Status: "started"}
+	movieCommands.list = append(slices.DeleteFunc(movieCommands.list, func(c *movieCommand) bool {
+		return c.Status != "started" && time.Since(c.ended) > commandKept
+	}), command)
 	movieCommands.Unlock()
+
+	update := func(apply func()) {
+		movieCommands.Lock()
+		defer movieCommands.Unlock()
+		apply()
+	}
 	go func() {
+		message, err := "", error(nil)
 		defer func() {
 			if r := recover(); r != nil {
 				applog.Errorf("Movies", "%s: recovered from panic: %v", name, r)
+				err = errors.New("Failed")
 			}
-			movieCommands.Lock()
-			if movieCommands.running[name]--; movieCommands.running[name] <= 0 {
-				delete(movieCommands.running, name)
-			}
-			movieCommands.Unlock()
+			update(func() {
+				command.Status, command.Message, command.ended = "completed", message, time.Now()
+				if err != nil {
+					command.Status, command.Message = "failed", strings.TrimSpace(err.Error()+" "+message)
+				} else if message == "" {
+					command.Message = "Completed"
+				}
+			})
 		}()
-		run(context.Background())
+		message, err = run(context.Background(), func(step string) { update(func() { command.Message = step }) })
 	}()
+	return command.ID
+}
+
+// movieCommandList copies the commands still known.
+func movieCommandList() []movieCommand {
+	movieCommands.Lock()
+	defer movieCommands.Unlock()
+	out := []movieCommand{}
+	for _, c := range movieCommands.list {
+		out = append(out, *c)
+	}
+	return out
 }
 
 // handleListMovieCommands implements GET /api/v1/movies/commands, what the
 // toolbar spins on.
 func (s *Server) handleListMovieCommands(w http.ResponseWriter, _ *http.Request) {
-	movieCommands.Lock()
 	running := []string{}
-	for name := range movieCommands.running {
-		running = append(running, name)
+	for _, c := range movieCommandList() {
+		if c.Status == "started" && !slices.Contains(running, c.Name) {
+			running = append(running, c.Name)
+		}
 	}
-	movieCommands.Unlock()
 	if job := jobs.ByID(movieRssSyncJobID); job != nil && job.Status().Running {
 		running = append(running, "RssSync")
 	}
 	writeJSON(w, http.StatusOK, running)
+}
+
+// handleMovieCommandStatus implements GET /api/v1/movies/commands/status:
+// each recent command with its movies, progress and result.
+func (s *Server) handleMovieCommandStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, movieCommandList())
 }
 
 func (s *Server) moviesByIDs(ctx context.Context, ids []int) ([]models.MovieLibraryEntry, error) {
@@ -265,11 +339,16 @@ func (s *Server) moviesByIDs(ctx context.Context, ids []int) ([]models.MovieLibr
 }
 
 // handleMovieCommand implements POST /api/v1/movies/commands: Radarr's
-// RefreshMovie, MoviesSearch, RssSync and DeleteMovieFiles.
+// RefreshMovie, MoviesSearch, RenameFiles, RssSync, DeleteMovieFiles
+// and RefreshCollections.
 func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name     string `json:"name"`
 		MovieIDs []int  `json:"movieIds"`
+		// CollectionIDs limits RefreshCollections; none means all.
+		CollectionIDs []int `json:"collectionIds"`
+		// Files are the movie file ids RenameFiles renames.
+		Files []int `json:"files"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid request.")
@@ -286,6 +365,11 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.Name == refreshCollectionsName {
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": startCollectionRefresh(s.DB, body.CollectionIDs, true)})
+		return
+	}
+
 	library, err := s.moviesByIDs(r.Context(), body.MovieIDs)
 	if err != nil || len(library) == 0 {
 		writeError(w, http.StatusBadRequest, "A valid movieIds is required.")
@@ -293,28 +377,42 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	switch body.Name {
 	case "RefreshMovie":
-		runMovieCommand(body.Name, func(ctx context.Context) {
+		id := runMovieCommand(body.Name, body.MovieIDs, func(ctx context.Context, progress func(string)) (string, error) {
+			var messages []string
+			var failed error
 			for _, movie := range library {
-				refreshAndScanMovie(ctx, s.DB, movie)
+				warning, err := refreshAndScanMovie(ctx, s.DB, movie, true, progress)
+				if warning != "" {
+					messages = append(messages, warning)
+				}
+				if err != nil {
+					failed = errors.Join(failed, err)
+				}
 			}
+			return strings.Join(messages, " "), failed
 		})
-	case "MoviesSearch":
-		if s.Queue == nil {
-			writeError(w, http.StatusServiceUnavailable, "Search is not ready yet.")
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": id})
+		return
+	case "RenameFiles":
+		if len(library) != 1 || len(body.Files) == 0 {
+			writeError(w, http.StatusBadRequest, "One movie and the files to rename are required.")
 			return
 		}
-		for _, movie := range library {
-			if err := autosearch.EnqueueMovieManual(s.Queue, movie.ID); err != nil {
-				applog.Warnf("Movies", "queueing search for %q: %v", movie.Title, err)
-			}
-		}
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": s.renameFilesCommand(library[0], body.Files)})
+		return
+	case "MoviesSearch":
+		writeJSON(w, http.StatusAccepted, map[string]int{"id": s.searchMovies(library, true)})
+		return
 	case "DeleteMovieFiles":
-		runMovieCommand(body.Name, func(ctx context.Context) {
+		runMovieCommand(body.Name, body.MovieIDs, func(ctx context.Context, _ func(string)) (string, error) {
+			var failed error
 			for _, movie := range library {
 				if err := s.deleteMovieFiles(ctx, movie); err != nil {
 					applog.Warnf("Movies", "deleting files of %q: %v", movie.Title, err)
+					failed = errors.Join(failed, fmt.Errorf("Unable to delete the files of %s", movie.Title))
 				}
 			}
+			return "", failed
 		})
 	default:
 		writeError(w, http.StatusBadRequest, "Unknown command.")
@@ -366,15 +464,26 @@ func (s *Server) deleteMovieFiles(ctx context.Context, movie models.MovieLibrary
 		return err
 	}
 	for file := findMovieFile(dir); file != ""; file = findMovieFile(dir) {
-		if err := os.Remove(file); err != nil {
+		info, statErr := os.Stat(file)
+		if err := mediamanage.Current().Delete(file); err != nil {
 			return err
+		}
+		if statErr == nil {
+			name := filepath.Base(file)
+			recordFileDeleted(ctx, s.DB, movie.ID, name, models.ParseQuality(name), info.Size())
+			publishMovieFileDeleted(ctx, s.DB, movie, connectFile(dir, file, models.ParseQuality(name), info.Size()), false)
 		}
 	}
 	if movie.HasFile && isDir(dir) {
-		return db.MarkMovieFileMissing(ctx, s.DB, movie.ID)
+		mediamanage.Current().RemoveEmptyFolders(dir, true)
+		return markMovieFileMissing(ctx, s.DB, movie.ID)
 	}
 	return nil
 }
+
+// errSharedFolder is why nothing in a folder that is not the movie's alone is
+// deleted, moved or renamed.
+var errSharedFolder = errors.New("This movie's folder is not its own")
 
 // deleteMovie removes a movie from the library and, if asked, its folder.
 func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclusion bool) error {
@@ -385,9 +494,9 @@ func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclus
 	if deleteFiles {
 		dir, err := s.ownMovieDir(ctx, movie)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %v", errSharedFolder, err)
 		}
-		if err := os.RemoveAll(dir); err != nil {
+		if err := mediamanage.Current().Delete(dir); err != nil {
 			return err
 		}
 		if movie.HasFile {
@@ -401,7 +510,12 @@ func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclus
 			return err
 		}
 	}
-	return db.RemoveMovieFromLibrary(ctx, s.DB, id)
+	media := connectMovie(ctx, s.DB, movie)
+	if err := db.RemoveMovieFromLibrary(ctx, s.DB, id); err != nil {
+		return err
+	}
+	publishMovieDeleted(media, s.DB, deleteFiles)
+	return nil
 }
 
 // handleRemoveMovie implements DELETE
@@ -415,7 +529,7 @@ func (s *Server) handleRemoveMovie(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if err := s.deleteMovie(r.Context(), id, q.Get("deleteFiles") == "true", q.Get("addImportExclusion") == "true"); err != nil {
 		applog.Warnf("Movies", "deleting movie %d: %v", id, err)
-		writeError(w, http.StatusInternalServerError, "Unable to remove this movie.")
+		writeDeleteError(w, err, "Unable to remove this movie.")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -435,11 +549,19 @@ func (s *Server) handleDeleteMoviesBulk(w http.ResponseWriter, r *http.Request) 
 	for _, id := range body.MovieIDs {
 		if err := s.deleteMovie(r.Context(), id, body.DeleteFiles, body.AddImportExclusion); err != nil {
 			applog.Warnf("Movies", "deleting movie %d: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "Unable to delete every selected movie.")
+			writeDeleteError(w, err, "Unable to delete every selected movie.")
 			return
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func writeDeleteError(w http.ResponseWriter, err error, otherwise string) {
+	if errors.Is(err, errSharedFolder) {
+		writeError(w, http.StatusBadRequest, errSharedFolder.Error()+", so it was not deleted. Untick Delete Movie Files to remove it from the library only.")
+		return
+	}
+	writeError(w, http.StatusInternalServerError, otherwise)
 }
 
 type movieEditorBody struct {
@@ -465,7 +587,7 @@ func (b movieEditorBody) valid(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("Invalid applyTags.")
 	}
 	if b.QualityProfileID != nil {
-		if _, err := db.GetQualityProfile(ctx, pool, *b.QualityProfileID); err != nil {
+		if _, err := db.GetLibraryQualityProfile(ctx, pool, *b.QualityProfileID, models.MediaMovie); err != nil {
 			return fmt.Errorf("Invalid qualityProfileId.")
 		}
 	}
@@ -494,6 +616,7 @@ func (s *Server) handleEditMovies(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, movie := range library {
+		original := movie
 		from := movieDir(movie)
 		set(&movie.Monitored, body.Monitored)
 		set(&movie.QualityProfileID, body.QualityProfileID)
@@ -511,18 +634,26 @@ func (s *Server) handleEditMovies(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Path != nil && filepath.Clean(*body.Path) != filepath.Clean(from) {
 			to = filepath.Clean(*body.Path)
-			if !s.insideRootFolder(ctx, to) {
-				writeError(w, http.StatusBadRequest, "The path must be inside a folder from Settings > Folders.")
+			root, problem := s.newMoviePath(ctx, movie.ID, to)
+			if problem != "" {
+				writeError(w, http.StatusBadRequest, problem)
 				return
 			}
-			movie.FolderPath = to
+			movie.RootFolder, movie.FolderPath = root, to
 		}
+		moveAcross := false
 		if to != from && body.MoveFiles {
-			if err := s.moveSeriesFolder(ctx, from, to); err != nil {
+			var err error
+			if moveAcross, err = s.moveMovieFolder(ctx, original, to); err != nil {
 				applog.Warnf("Movies", "moving %q: %v", movie.Title, err)
 				writeError(w, http.StatusBadRequest, "Unable to move the movie folder: "+err.Error())
 				return
 			}
+		}
+		// A folder on another drive is copied in the background, and the new
+		// path recorded once everything is there.
+		if moveAcross {
+			movie.RootFolder, movie.FolderPath = original.RootFolder, original.FolderPath
 		}
 		if err := db.UpdateMovie(ctx, s.DB, movie); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to update this movie.")
@@ -534,40 +665,9 @@ func (s *Server) handleEditMovies(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if moveAcross {
+			s.moveMovieCommand(original, to)
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type movieRename struct {
-	MovieID      int    `json:"movieId"`
-	ExistingPath string `json:"existingPath"`
-	NewPath      string `json:"newPath"`
-}
-
-// handlePreviewMovieRename implements GET /api/v1/movies/rename?ids=1,2: the
-// files Organize would rename.
-func (s *Server) handlePreviewMovieRename(w http.ResponseWriter, r *http.Request) {
-	var ids []int
-	for _, raw := range strings.Split(r.URL.Query().Get("ids"), ",") {
-		if id, err := strconv.Atoi(raw); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	library, err := s.moviesByIDs(r.Context(), ids)
-	if err != nil || len(library) == 0 {
-		writeError(w, http.StatusBadRequest, "A valid ids is required.")
-		return
-	}
-	out := []movieRename{}
-	for _, movie := range library {
-		existing := findMovieFile(movieDir(movie))
-		if existing == "" {
-			continue
-		}
-		renamed := mediaimport.MovieRenamePath(existing, movieDir(movie), movie.Title, movie.Year)
-		if renamed != existing {
-			out = append(out, movieRename{movie.ID, existing, renamed})
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
 }

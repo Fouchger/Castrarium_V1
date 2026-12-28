@@ -51,6 +51,15 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		r.With(auth.RequirePermission(0)).Get("/settings/discover", s.handleListDiscoverSliders)
 
 		r.Route("/settings", func(r chi.Router) {
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/connect", s.handleListConnections)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect", s.handleCreateConnection)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/connect/schema", s.handleConnectionSchema)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/test", s.handleTestConnection)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/auth/start", s.handleStartConnectionAuth)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/auth/finish", s.handleFinishConnectionAuth)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/connect/plex/servers", s.handleConnectionPlexServers)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/connect/{id}", s.handleUpdateConnection)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/connect/{id}", s.handleDeleteConnection)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/main", s.handleGetMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/main", s.handleSaveMainSettings)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/users", s.handleSaveUsersSettings)
@@ -145,6 +154,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Delete("/{id}", s.handleRemoveExternalMount)
 			})
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/folders", s.handleListFolders)
+			r.Route("/mediamanagement", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleGetMediaManagement)
+				r.Put("/", s.handleSaveMediaManagement)
+			})
+			r.Route("/naming", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleGetNaming)
+				r.Put("/", s.handleSaveNaming)
+				r.Get("/examples", s.handleNamingExamples)
+			})
 
 			r.Route("/notifications", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
@@ -269,11 +289,20 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/editor", s.handleDeleteMoviesBulk)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/commands", s.handleListMovieCommands)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/commands", s.handleMovieCommand)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/commands/status", s.handleMovieCommandStatus)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/fileoptions", s.handleMovieFileOptions)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewMovieRename)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/files", s.handleListMovieFiles)
-			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}/files", s.handleDeleteMovieFile)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/folder", s.handleMovieFolderName)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/moviefiles", s.handleListMovieFileRecords)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/moviefiles", s.handleEditMovieFiles)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}/moviefiles", s.handleDeleteMovieFiles)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/manualimport", s.handleListManualImport)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/manualimport", s.handleManualImport)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/history", s.handleMovieHistory)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/releases", s.handleSearchMovieReleases)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/releases", s.handleGrabFoundRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/monitor", s.handleSetMovieMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetMovieQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/grab", s.handleGrabMovieRelease)
@@ -281,7 +310,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
 		})
-		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
+		s.profileRoutes(r)
 		r.Route("/wanted", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/missing", s.handleListMissingMovies)
 			r.With(auth.RequirePermission(0)).Get("/cutoffunmet", s.handleListCutoffUnmetMovies)
@@ -290,9 +319,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		})
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/queue", s.handleListQueue)
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/history", s.handleListDownloadHistory)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/history/failed/{id}", s.handleMarkHistoryFailed)
 		r.With(auth.RequirePermission(0)).Get("/calendar", s.handleGetCalendar)
 		r.With(auth.RequirePermission(0)).Get("/collections", s.handleListCollections)
 		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections/{id}/monitor", s.handleSetCollectionMonitored)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections", s.handleUpdateCollections)
+		r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/collections/{id}", s.handleUpdateCollection)
 		r.Route("/rootfolder", func(r chi.Router) {
 			r.Use(auth.RequirePermission(models.PermissionAdmin))
 			r.Get("/", s.handleListRootFolders)
@@ -305,6 +337,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Get("/folders", s.handleListLibraryImportFolders)
 			r.Get("/lookup", s.handleLookupLibraryImport)
 			r.Post("/rescan", s.handleScanMovieDisk)
+			r.Post("/copies", s.handleListMovieCopies)
+			r.Delete("/copies", s.handleDeleteMovieCopy)
 			r.Post("/", s.handleRunLibraryImport)
 			r.Get("/series/folders", s.handleListSeriesImportFolders)
 			r.Get("/series/lookup", s.handleLookupSeriesImport)
@@ -326,6 +360,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/rename", s.handlePreviewSeriesRename)
 			r.With(auth.RequirePermission(0)).Get("/{id}", s.handleGetSeries)
 			r.With(auth.RequirePermission(0)).Get("/{id}/episodes", s.handleListSeriesEpisodes)
+			r.With(auth.RequirePermission(0)).Get("/{id}/episodes/{episodeId}/file", s.handleGetEpisodeFile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/history", s.handleSeriesHistory)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/season/{season}/monitor", s.handleSetSeasonMonitored)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}/episodefiles", s.handleDeleteEpisodeFiles)
@@ -334,6 +369,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/releases", s.handleSearchEpisodeReleases)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/grab", s.handleGrabEpisodeRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/search", s.handleAutoSearchEpisode)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/rename", s.handleRenameEpisode)
@@ -358,6 +394,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Get("/categories", s.handleListIndexerCategories)
 				r.Post("/test", s.handleTestIndexerSettings)
 				r.Post("/testall", s.handleTestAllIndexers)
+				// Add Indexer's "add every public indexer that passes a
+				// test" action (#465) -- a background job, polled for
+				// progress, since testing ~28 sites in sequence would make
+				// a single blocking request time out.
+				r.Post("/bulk-add/start", s.handleStartBulkAddIndexers)
+				r.Get("/bulk-add/{jobId}", s.handleGetBulkAddIndexersJob)
 				r.Put("/editor", s.handleBulkEditIndexers)
 				r.Delete("/editor", s.handleBulkDeleteIndexers)
 				r.Get("/{id}", s.handleGetIndexer)
@@ -373,6 +415,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Post("/interactive-login/{sessionId}/finish", s.handleFinishInteractiveLogin)
 				r.Delete("/interactive-login/{sessionId}", s.handleCancelInteractiveLogin)
 			})
+		})
+
+		// Indexer Proxies (#349/#211): Prowlarr's Settings > Indexers >
+		// Proxies, a named proxy an indexer opts into by sharing a tag.
+		r.Route("/indexerproxy", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListIndexerProxies)
+			r.Post("/", s.handleCreateIndexerProxy)
+			r.Get("/{id}", s.handleGetIndexerProxy)
+			r.Put("/{id}", s.handleUpdateIndexerProxy)
+			r.Delete("/{id}", s.handleDeleteIndexerProxy)
 		})
 	})
 

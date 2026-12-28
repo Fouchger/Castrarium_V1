@@ -13,7 +13,7 @@ MOVIES_TEST_ROOT_FOLDER_PATH="/data"
 
 test_movies() {
   section "Movies: Quality Profiles & Root Folders"
-  api_call GET "/qualityprofile"
+  api_call GET "/qualityprofile?type=movie"
   local quality_profiles_file="$LAST_BODY_FILE"
 
   api_call GET "/rootfolder"
@@ -34,6 +34,36 @@ test_movies() {
   if [[ -z "$root_folder_id" ]]; then
     skip_test "Movies: could not resolve a usable root folder, skipping the whole Movies module"
     return
+  fi
+
+  section "Movies: profiles"
+  api_call GET "/qualityprofile/schema?type=movie"
+  api_call GET "/qualityprofile/schema?type=nothing" "" '^400$'
+  local schema
+  schema="$(cat "$LAST_BODY_FILE" 2>/dev/null)"
+  api_call POST "/qualityprofile" '{"mediaType":"movie","name":"apitest-empty","items":[]}' '^400$'
+  local items='' q
+  for q in Unknown SDTV DVD HDTV-720p WEBRip-720p WEBDL-720p Bluray-720p HDTV-1080p WEBRip-1080p WEBDL-1080p Bluray-1080p Remux-1080p HDTV-2160p WEBRip-2160p WEBDL-2160p Bluray-2160p Remux-2160p; do
+    items+="{\"quality\":\"$q\",\"allowed\":true,\"minSize\":1,\"preferredSize\":20,\"maxSize\":100},"
+  done
+  local profile="{\"mediaType\":\"movie\",\"name\":\"apitest-profile\",\"upgradeAllowed\":true,\"cutoff\":\"Bluray-1080p\",\"items\":[${items%,}]}"
+  api_call POST "/qualityprofile" "$profile" '^201$'
+  local new_profile
+  new_profile="$(grep -o '"id":[0-9]*' "$LAST_BODY_FILE" | grep -o '[0-9]*')"
+  if [[ -n "$new_profile" ]]; then
+    api_call POST "/qualityprofile" "$profile" '^409$'
+    api_call PUT "/qualityprofile/$new_profile" "${profile/apitest-profile/apitest-renamed}"
+    api_call DELETE "/qualityprofile/$new_profile" "" '^204$'
+  fi
+
+  api_call GET "/delayprofile?type=movie"
+  api_call POST "/delayprofile" '{"mediaType":"movie","enableUsenet":true,"enableTorrent":true,"preferredProtocol":"torrent","torrentDelay":60,"tags":[]}' '^400$'
+  api_call POST "/releaseprofile" '{"mediaType":"movie","name":"apitest","enabled":false,"required":[],"ignored":["/x26[45]/i"]}' '^201$'
+  local release_profile
+  release_profile="$(grep -o '"id":[0-9]*' "$LAST_BODY_FILE" | grep -o '[0-9]*')"
+  if [[ -n "$release_profile" ]]; then
+    api_call GET "/releaseprofile?type=movie"
+    api_call DELETE "/releaseprofile/$release_profile" "" '^204$'
   fi
 
   section "Movies: library"
@@ -72,6 +102,9 @@ test_movies() {
   api_call PUT "/movies/editor" '{"movieIds":[]}' '^400$'
   api_call DELETE "/movies/editor" '{"movieIds":[]}' '^400$'
   api_call GET "/movies/999999" '' '^404$'
+  api_call GET "/movies/999999/releases" '' '^404$'
+  api_call POST "/history/failed/999999" '' '^404$'
+  api_call POST "/history/failed/abc" '' '^400$'
   if [[ -n "$movie_id" ]]; then
     local ids="{\"movieIds\":[$movie_id]"
     api_call POST "/movies/commands" "{\"name\":\"RefreshMovie\",\"movieIds\":[$movie_id]}" '^202$'
@@ -79,10 +112,23 @@ test_movies() {
     api_call PUT "/movies/editor" "$ids,\"minimumAvailability\":\"released\"}" '^204$'
     api_call PUT "/movies/editor" "$ids,\"path\":\"/etc\",\"moveFiles\":true}" '^400$'
     api_call GET "/movies/rename?ids=$movie_id"
+    api_call GET "/movies/$movie_id/folder"
+    api_call GET "/settings/filesystem/browse?root=movies"
+    api_call GET "/settings/filesystem/browse?root=movies&path=/etc" '' '^400$'
+    api_call POST "/movies/commands" "{\"name\":\"RenameFiles\",\"movieIds\":[$movie_id]}" '^400$'
+    api_call PUT "/movies/editor" "$ids,\"path\":\"/data\"}" '^400$'
     api_call GET "/movies/$movie_id"
     api_call GET "/movies/$movie_id/files"
     api_call GET "/movies/$movie_id/history"
-    api_call DELETE "/movies/$movie_id/files" '{"paths":["../../etc/passwd"]}' '^400$'
+    api_call GET "/movies/$movie_id/moviefiles"
+    api_call GET "/movies/$movie_id/manualimport"
+    api_call DELETE "/movies/$movie_id/moviefiles" '{"ids":[]}' '^400$'
+    api_call POST "/movies/$movie_id/manualimport" '{"files":[{"relativePath":"../../etc/passwd"}]}' '^400$'
+    api_call GET "/movies/fileoptions"
+    api_call GET "/movies/commands/status"
+    api_call GET "/movies/$movie_id/releases"
+    api_call POST "/movies/$movie_id/releases" '{"guid":"none","indexerId":1}' '^404$'
+    api_call POST "/movies/$movie_id/releases" '{}' '^400$'
   fi
 
   section "Movies: Wanted, Activity, Calendar, Collections"
@@ -92,6 +138,9 @@ test_movies() {
   api_call GET "/history"
   api_call GET "/calendar"
   api_call GET "/collections"
+  api_call PUT "/collections" '{}' '^400$'
+  api_call PUT "/collections/999999" '{"monitored":false}' '^404$'
+  api_call POST "/movies/commands" '{"name":"RefreshCollections"}' '^202$'
 
   section "Movies: Library Import"
   api_call GET "/libraryimport/folders"

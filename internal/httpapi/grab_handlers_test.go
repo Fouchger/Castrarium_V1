@@ -74,7 +74,7 @@ func TestSendReleaseToQbittorrentForIndexerNonCardigannFallsBackToURL(t *testing
 	client := qbittorrent.NewClient(server.URL)
 
 	ix := db.Indexer{Implementation: models.IndexerImplementationTorznab}
-	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, "https://example.invalid/some.torrent", "radarr-download"); err != nil {
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), nil, client, ix, "https://example.invalid/some.torrent", "radarr-download"); err != nil {
 		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
 	}
 	if !*gotURL || *gotFile {
@@ -89,7 +89,7 @@ func TestSendReleaseToQbittorrentForIndexerUnknownCatalogFallsBackToURL(t *testi
 
 	settings, _ := json.Marshal(cardigannSettings{CatalogID: "not-a-real-catalog-id"})
 	ix := db.Indexer{Implementation: models.IndexerImplementationCardigann, Settings: settings}
-	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, "https://example.invalid/some.torrent", "radarr-download"); err != nil {
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), nil, client, ix, "https://example.invalid/some.torrent", "radarr-download"); err != nil {
 		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
 	}
 	if !*gotURL || *gotFile {
@@ -106,7 +106,7 @@ func TestSendReleaseToQbittorrentForIndexerLoginlessCardigannFallsBackToURL(t *t
 	// plain Torznab indexer: hand qbittorrent the URL to fetch itself.
 	settings, _ := json.Marshal(cardigannSettings{CatalogID: "1337x"})
 	ix := db.Indexer{Implementation: models.IndexerImplementationCardigann, Settings: settings}
-	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, "https://1337x.to/torrent/123/x/", "radarr-download"); err != nil {
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), nil, client, ix, "https://1337x.to/torrent/123/x/", "radarr-download"); err != nil {
 		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
 	}
 	if !*gotURL || *gotFile {
@@ -132,7 +132,7 @@ func TestSendReleaseToQbittorrentForIndexerTwoStepDownloadResolvesMagnet(t *test
 
 	settings, _ := json.Marshal(cardigannSettings{CatalogID: "torrentdownload"})
 	ix := db.Indexer{Implementation: models.IndexerImplementationCardigann, Settings: settings}
-	if err := sendReleaseToQbittorrentForIndexer(context.Background(), client, ix, detailsServer.URL+"/t/123", "radarr-download"); err != nil {
+	if err := sendReleaseToQbittorrentForIndexer(context.Background(), nil, client, ix, detailsServer.URL+"/t/123", "radarr-download"); err != nil {
 		t.Fatalf("sendReleaseToQbittorrentForIndexer: %v", err)
 	}
 	if !*gotURL || *gotFile {

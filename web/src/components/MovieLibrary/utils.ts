@@ -237,7 +237,7 @@ const fieldValue = (
 const day = (offset: number) =>
   new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 
-const matches = (
+export const matches = (
   actual: Value | string[],
   rule: FilterRule,
   type: FieldType
@@ -423,3 +423,7 @@ export const useMovieOptions = () => {
     });
   return [options, update] as const;
 };
+
+// An extra copy of a movie is told apart by its version.
+export const versionTitle = (m: { title: string; version?: number }) =>
+  m.version && m.version > 1 ? `${m.title} (Version ${m.version})` : m.title;

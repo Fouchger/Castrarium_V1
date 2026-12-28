@@ -57,7 +57,9 @@ search:
     category: 0
     options: 0
     active: 0
-    order: 3
+    # order is the sort column here (5=seeders, by=2 is already
+    # descending) -- #550, confirmed against Jackett's own definition.
+    order: 5
     by: 2
   rows:
     selector: "table.tl-list > tbody > tr:not(:first-child)"

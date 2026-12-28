@@ -11,10 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
-	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
@@ -36,6 +37,9 @@ func (s *Server) handleGetSeries(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid id.")
 		return
+	}
+	if series, err := db.GetSeriesLibraryEntry(r.Context(), s.DB, id); err == nil {
+		s.reconcileSeriesFiles(r.Context(), series)
 	}
 	items, err := db.ListSeriesIndex(r.Context(), s.DB)
 	if err != nil {
@@ -63,6 +67,9 @@ func (s *Server) handleListSeriesEpisodes(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid id.")
 		return
+	}
+	if series, err := db.GetSeriesLibraryEntry(r.Context(), s.DB, id); err == nil {
+		s.reconcileSeriesFiles(r.Context(), series)
 	}
 	episodes, err := db.ListSeriesEpisodes(r.Context(), s.DB, id)
 	if err != nil {
@@ -130,21 +137,27 @@ func (s *Server) handleDeleteEpisodeFiles(w http.ResponseWriter, r *http.Request
 	for _, id := range body.EpisodeIDs {
 		wanted[id] = true
 	}
+	deleted := map[string]bool{}
+	defer func() {
+		s.deletedEpisodeFiles(r.Context(), series, episodes, func(path string) bool { return deleted[path] })
+	}()
 	for _, e := range episodes {
-		if !wanted[e.ID] || e.Path == "" {
+		if !wanted[e.ID] || e.Path == "" || deleted[e.Path] {
 			continue
 		}
 		if !s.insideRootFolder(r.Context(), e.Path) {
 			writeError(w, http.StatusBadRequest, "The file is not inside a folder from Settings > Folders.")
 			return
 		}
-		if err := os.Remove(e.Path); err != nil && !os.IsNotExist(err) {
+		if err := mediamanage.Current().Delete(e.Path); err != nil {
 			applog.Warnf("Series", "deleting %s: %v", e.Path, err)
 			writeError(w, http.StatusInternalServerError, "Unable to delete the file.")
 			return
 		}
+		deleted[e.Path] = true
 	}
 	s.scanSeries(r.Context(), series)
+	mediamanage.Current().RemoveEmptyFolders(seriesDir(series), true)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -177,7 +190,7 @@ func queryInt(r *http.Request, name string) *int {
 // importSeasonPack imports the episodes in a finished download that is a
 // folder, which a season pack is. handled is false for anything else, leaving
 // it to the single-file import; failed means it should be retried.
-func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality string) (handled, failed bool) {
+func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality, release string) (handled, failed bool) {
 	info, err := os.Stat(contentPath)
 	if err != nil || !info.IsDir() {
 		return false, false
@@ -204,10 +217,12 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	imported := false
 	for _, m := range matches {
 		episode, err := db.FindEpisode(ctx, s.DB, series.ID, m.season, m.number)
-		if err != nil || (episode.HasFile && !models.IsCutoffUnmet(episode.FileQuality, episode.QualityCutoff)) {
+		if err != nil || (episode.HasFile && !episode.Profile.CutoffUnmet(episode.FileQuality)) {
 			continue
 		}
-		if _, err := mediaimport.EpisodeInto(m.file, seriesDir(series), series.Title, series.Year, m.season, m.number, series.SeasonFolder); err != nil {
+		// Each file of a pack is named after itself, not the pack.
+		scene := strings.TrimSuffix(filepath.Base(m.file), filepath.Ext(m.file))
+		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene); err != nil {
 			applog.Warnf("Series", "importing %s: %v", m.file, err)
 			failed = true
 			continue

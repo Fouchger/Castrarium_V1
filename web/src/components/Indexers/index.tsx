@@ -1,11 +1,26 @@
 // Indexers list page, following Prowlarr's (frontend/src/Indexer/Index in
 // https://github.com/Prowlarr/Prowlarr, GPL-3.0 -- see
 // THIRD_PARTY_LICENSES/prowlarr/NOTICE.md) over Castrarium's own
-// /api/v1/indexer backend. Prowlarr's app sync and Sync Profile (#347),
-// custom filters (#348) and per-indexer download settings (#349) have
-// nothing behind them here, so their controls are left out.
+// /api/v1/indexer backend. Prowlarr's app sync and Sync Profile (#347,
+// not applicable -- Castrarium has no separate managed apps to sync to)
+// have nothing behind them here, so their controls are left out. Custom
+// filters (#348) are implemented below via customFilter.ts/
+// CustomFilterModal. #349's per-indexer settings are split across the
+// Add/Edit Indexer modal's advanced section (Seed Ratio/Seed Time, and
+// Minimum Seeders as of #528) and the Indexer Proxies page
+// (web/src/components/Indexers/Proxies.tsx) -- Download Client is left
+// out: see #349's own comment thread for why it doesn't apply to
+// Castrarium's single-download-client architecture.
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import { CustomFilterModal } from '@app/components/Indexers/CustomFilterModal';
+import type { FilterField } from '@app/components/Indexers/customFilter';
+import {
+  customFilterKey,
+  evaluateFilter,
+  isCustomFilterKey,
+  type CustomFilter,
+} from '@app/components/Indexers/customFilter';
 import {
   AddIndexerModal,
   ConfirmModal,
@@ -61,6 +76,7 @@ import {
   ExclamationTriangleIcon,
   FunnelIcon,
   NoSymbolIcon,
+  PencilIcon,
   PlusIcon,
   RssIcon,
   TableCellsIcon,
@@ -82,6 +98,9 @@ const messages = defineMessages('components.Indexers', {
   options: 'Options',
   sort: 'Sort',
   filter: 'Filter',
+  newCustomFilter: 'New Custom Filter…',
+  editFilter: 'Edit Filter',
+  hasError: 'Has Error',
   status: 'Status',
   id: 'Id',
   indexerName: 'Indexer Name',
@@ -175,6 +194,8 @@ const sortValue = (ix: Indexer, key: string) => {
   }
 };
 
+const NEW_CUSTOM_FILTER = '__newCustomFilter__';
+
 const filterPredicates: Record<string, (ix: Indexer) => boolean> = {
   all: () => true,
   enabled: (ix) => ix.enabled,
@@ -187,6 +208,7 @@ const filterPredicates: Record<string, (ix: Indexer) => boolean> = {
 type Dialog =
   | { type: 'add' | 'options' | 'bulkEdit' | 'tags' | 'bulkDelete' }
   | { type: 'info' | 'edit' | 'delete'; id: number }
+  | { type: 'customFilter'; filter?: CustomFilter }
   | null;
 
 const BulkEditModal = ({
@@ -347,6 +369,10 @@ const Indexers = () => {
     ascending: true,
   });
   const [filter, setFilter] = useStored('filter', 'all');
+  const [customFilters, setCustomFilters] = useStored<CustomFilter[]>(
+    'customFilters',
+    []
+  );
   const [dialog, setDialog] = useState<Dialog>(null);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
@@ -354,9 +380,27 @@ const Indexers = () => {
   const lastSelected = useRef<number | null>(null);
   const rows = useRef<Record<number, HTMLTableRowElement | null>>({});
 
+  const customFilterFields: FilterField<Indexer>[] = [
+    { name: 'name', label: intl.formatMessage(messages.name), type: 'string', value: (ix) => ix.name },
+    { name: 'enabled', label: intl.formatMessage(messages.enabled), type: 'boolean', value: (ix) => ix.enabled },
+    { name: 'protocol', label: intl.formatMessage(messages.protocol), type: 'string', value: (ix) => ix.protocol },
+    { name: 'privacy', label: intl.formatMessage(messages.privacy), type: 'string', value: (ix) => ix.privacy },
+    { name: 'priority', label: intl.formatMessage(messages.priority), type: 'number', value: (ix) => ix.priority },
+    { name: 'added', label: intl.formatMessage(messages.added), type: 'date', value: (ix) => ix.createdAt },
+    { name: 'tags', label: intl.formatMessage(messages.tags), type: 'string', value: (ix) => ix.tags.join(', ') },
+    { name: 'hasError', label: intl.formatMessage(messages.hasError), type: 'boolean', value: (ix) => !!ix.status },
+  ];
+  const activeCustomFilter = isCustomFilterKey(filter)
+    ? customFilters.find((f) => customFilterKey(f.id) === filter)
+    : undefined;
+
   const all = data ?? [];
   const items = all
-    .filter(filterPredicates[filter] ?? filterPredicates.all)
+    .filter((ix) =>
+      activeCustomFilter
+        ? evaluateFilter(ix, customFilterFields, activeCustomFilter)
+        : (filterPredicates[filter] ?? filterPredicates.all)(ix)
+    )
     .sort(
       (a, b) =>
         (compare(sortValue(a, sort.key), sortValue(b, sort.key)) ||
@@ -656,21 +700,34 @@ const Indexers = () => {
             icon={FunnelIcon}
             disabled={!all.length}
             selected={filter}
-            onSelect={setFilter}
-            options={(
-              [
-                'all',
-                'enabled',
-                'disabled',
-                'torrent',
-                'usenet',
-                'error',
-              ] as const
-            ).map((key) => ({
-              key,
-              label: intl.formatMessage(messages[key]),
-            }))}
+            onSelect={(key) =>
+              key === NEW_CUSTOM_FILTER
+                ? setDialog({ type: 'customFilter' })
+                : setFilter(key)
+            }
+            options={[
+              ...(
+                ['all', 'enabled', 'disabled', 'torrent', 'usenet', 'error'] as const
+              ).map((key) => ({
+                key,
+                label: intl.formatMessage(messages[key]),
+              })),
+              ...customFilters.map((f) => ({
+                key: customFilterKey(f.id),
+                label: f.name,
+              })),
+              { key: NEW_CUSTOM_FILTER, label: intl.formatMessage(messages.newCustomFilter) },
+            ]}
           />
+          {activeCustomFilter && (
+            <ToolbarButton
+              label={intl.formatMessage(messages.editFilter)}
+              icon={PencilIcon}
+              onClick={() =>
+                setDialog({ type: 'customFilter', filter: activeCustomFilter })
+              }
+            />
+          )}
         </ToolbarSection>
       </Toolbar>
 
@@ -898,6 +955,32 @@ const Indexers = () => {
           indexer={current}
           onClose={close}
           onDeleted={close}
+        />
+      )}
+      {dialog?.type === 'customFilter' && (
+        <CustomFilterModal
+          fields={customFilterFields}
+          filter={dialog.filter}
+          onClose={close}
+          onSave={(saved) => {
+            setCustomFilters([
+              ...customFilters.filter((f) => f.id !== saved.id),
+              saved,
+            ]);
+            setFilter(customFilterKey(saved.id));
+            close();
+          }}
+          onDelete={
+            dialog.filter
+              ? () => {
+                  setCustomFilters(
+                    customFilters.filter((f) => f.id !== dialog.filter?.id)
+                  );
+                  setFilter('all');
+                  close();
+                }
+              : undefined
+          }
         />
       )}
     </IndexersLayout>

@@ -21,7 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/jobs"
-	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
@@ -191,7 +191,9 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 				if err := refreshSeries(ctx, s.DB, series); err != nil {
 					applog.Warnf("Series", "refreshing %q: %v", series.Title, err)
 				}
-				s.scanSeries(ctx, series)
+				if mediamanage.Current().RescanAfterRefresh != "never" {
+					s.scanSeries(ctx, series)
+				}
 			}
 		})
 	case "SeriesSearch":
@@ -209,7 +211,7 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 				(body.SeasonNumber != nil && *body.SeasonNumber != episode.SeasonNumber) {
 				continue
 			}
-			if err := autosearch.EnqueueEpisode(s.Queue, episode.ID); err != nil {
+			if err := autosearch.EnqueueUserEpisodeSearch(s.Queue, episode.ID); err != nil {
 				applog.Warnf("Series", "queueing search for episode %d: %v", episode.ID, err)
 			}
 		}
@@ -254,12 +256,18 @@ func (s *Server) deleteEpisodeFiles(ctx context.Context, series models.SeriesLib
 		applog.Warnf("Series", "listing files of %q: %v", series.Title, err)
 		return
 	}
+	before, _ := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+	deleted := map[string]bool{}
 	for _, file := range files {
-		if err := os.Remove(file); err != nil {
+		if err := mediamanage.Current().Delete(file); err != nil {
 			applog.Warnf("Series", "deleting %s: %v", file, err)
+			continue
 		}
+		deleted[file] = true
 	}
+	s.deletedEpisodeFiles(ctx, series, before, func(path string) bool { return deleted[path] })
 	s.scanSeries(ctx, series)
+	mediamanage.Current().RemoveEmptyFolders(dir, true)
 }
 
 // deleteSeries removes a series from the library and, if asked, its folder.
@@ -273,11 +281,16 @@ func (s *Server) deleteSeries(ctx context.Context, id int, deleteFiles bool) err
 		if !s.insideRootFolder(ctx, dir) {
 			return fmt.Errorf("%s is not inside a root folder", dir)
 		}
-		if err := os.RemoveAll(dir); err != nil {
+		if err := mediamanage.Current().Delete(dir); err != nil {
 			return err
 		}
 	}
-	return db.RemoveSeriesFromLibrary(ctx, s.DB, id)
+	media := connectSeries(ctx, s.DB, series)
+	if err := db.RemoveSeriesFromLibrary(ctx, s.DB, id); err != nil {
+		return err
+	}
+	publishSeriesDeleted(media, s.DB, deleteFiles)
+	return nil
 }
 
 // handleRemoveSeries implements DELETE /api/v1/series/{id}?deleteFiles=true.
@@ -344,7 +357,7 @@ func (b seriesEditorBody) valid(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("Invalid applyTags.")
 	}
 	if b.QualityProfileID != nil {
-		if _, err := db.GetQualityProfile(ctx, pool, *b.QualityProfileID); err != nil {
+		if _, err := db.GetLibraryQualityProfile(ctx, pool, *b.QualityProfileID, models.MediaSeries); err != nil {
 			return fmt.Errorf("Invalid qualityProfileId.")
 		}
 	}
@@ -486,28 +499,13 @@ func (s *Server) handlePreviewSeriesRename(w http.ResponseWriter, r *http.Reques
 	}
 	out := []seriesRename{}
 	for _, series := range library {
-		episodes, err := db.ListEpisodesWithFilesForSeries(r.Context(), s.DB, series.ID)
+		plan, err := s.episodeRenames(r.Context(), series, queryInt(r, "season"), 0)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to list episodes.")
 			return
 		}
-		root := seriesDir(series)
-		for _, episode := range episodes {
-			if season := queryInt(r, "season"); season != nil && *season != episode.SeasonNumber {
-				continue
-			}
-			dir := root
-			if series.SeasonFolder {
-				dir = filepath.Join(root, "Season "+pad2(episode.SeasonNumber))
-			}
-			existing, err := findEpisodeVideoFile(dir, episode.SeasonNumber, episode.EpisodeNumber)
-			if err != nil {
-				continue
-			}
-			renamed := mediaimport.EpisodeRenamePath(existing, root, series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber, series.SeasonFolder)
-			if renamed != existing {
-				out = append(out, seriesRename{series.ID, episode.SeasonNumber, episode.EpisodeNumber, existing, renamed})
-			}
+		for _, p := range plan {
+			out = append(out, seriesRename{series.ID, p.episodes[0].SeasonNumber, p.episodes[0].EpisodeNumber, p.existing, p.renamed})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

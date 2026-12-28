@@ -59,7 +59,9 @@ search:
     search: "{{ .Keywords }}"
     active: 0
     options: 0
-    order: data
+    # order is the sort column here (seeds=seeders, by=desc is already
+    # descending) -- #550, confirmed against Jackett's own definition.
+    order: seeds
     by: desc
   rows:
     selector: "table.mainblockcontenttt > tbody > tr:has(td.mainblockcontent):not(:first-of-type)"

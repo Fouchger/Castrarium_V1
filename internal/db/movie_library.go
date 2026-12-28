@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -15,8 +16,9 @@ var ErrAlreadyInLibrary = errors.New("movie already in library")
 
 const movieLibraryColumns = `
 	ml.id, ml.tmdb_id, ml.title, ml.year, ml.poster_path, ml.monitored,
-	ml.quality_profile_id, qp.name, qp.cutoff, ml.root_folder, ml.has_file,
-	ml.file_quality, ml.added_at, ml.folder_path, ml.minimum_availability
+	ml.quality_profile_id, qp.name, qp.cutoff, qp.upgrade_allowed, qp.items, ml.root_folder, ml.has_file,
+	ml.file_quality, ml.added_at, ml.folder_path, ml.minimum_availability,
+	ml.version
 `
 
 const movieLibraryFrom = `FROM movie_library ml JOIN quality_profile qp ON qp.id = ml.quality_profile_id`
@@ -45,6 +47,36 @@ func AddMovieToLibrary(ctx context.Context, pool *pgxpool.Pool, tmdbID int, titl
 	return GetMovieLibraryEntry(ctx, pool, id)
 }
 
+// AddMovieVersion adds another copy of a movie already in the library.
+func AddMovieVersion(ctx context.Context, pool *pgxpool.Pool, tmdbID, version int, title string, year int, posterPath string, qualityProfileID int, rootFolder string) (models.MovieLibraryEntry, error) {
+	var id int
+	err := pool.QueryRow(ctx, `
+		INSERT INTO movie_library (tmdb_id, version, title, year, poster_path, quality_profile_id, root_folder)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		RETURNING id
+	`, tmdbID, version, title, nullableInt(year), posterPath, qualityProfileID, rootFolder).Scan(&id)
+	if err != nil {
+		return models.MovieLibraryEntry{}, err
+	}
+	return GetMovieLibraryEntry(ctx, pool, id)
+}
+
+// ListMovieVersions returns every library entry of a movie, the first one
+// first.
+func ListMovieVersions(ctx context.Context, pool *pgxpool.Pool, tmdbID int) ([]models.MovieLibraryEntry, error) {
+	all, err := queryMovieLibrary(ctx, pool, "1 = 1", "ml.version ASC")
+	if err != nil {
+		return nil, err
+	}
+	var out []models.MovieLibraryEntry
+	for _, m := range all {
+		if m.TmdbID == tmdbID {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
 // GetMovieLibraryEntry looks up a single library entry by id.
 func GetMovieLibraryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (models.MovieLibraryEntry, error) {
 	row := pool.QueryRow(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE ml.id = $1`, id)
@@ -60,7 +92,7 @@ func GetMovieLibraryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (mode
 // for an already-library movie (e.g. re-requested after being removed and
 // re-added) still finds the right entry.
 func GetMovieLibraryEntryByTmdbID(ctx context.Context, pool *pgxpool.Pool, tmdbID int) (models.MovieLibraryEntry, error) {
-	row := pool.QueryRow(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE ml.tmdb_id = $1`, tmdbID)
+	row := pool.QueryRow(ctx, `SELECT `+movieLibraryColumns+` `+movieLibraryFrom+` WHERE ml.tmdb_id = $1 ORDER BY ml.version LIMIT 1`, tmdbID)
 	entry, err := scanMovieLibraryEntry(row)
 	if err == pgx.ErrNoRows {
 		return models.MovieLibraryEntry{}, ErrNotFound
@@ -82,8 +114,8 @@ func ListMissingMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieL
 
 // ListCutoffUnmetMovies returns monitored library movies that have a file
 // but whose quality ranks below their profile's cutoff, mirroring Radarr's
-// Wanted > Cutoff Unmet. Rank comparison happens in Go (models.QualityRank)
-// since it isn't expressible as a SQL ordering over the fixed ladder.
+// Wanted > Cutoff Unmet. The comparison happens in Go (models.QualityProfile)
+// since each profile orders the qualities itself.
 func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {
 	all, err := queryMovieLibrary(ctx, pool, "ml.monitored AND ml.has_file", "ml.title ASC")
 	if err != nil {
@@ -91,7 +123,7 @@ func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.Mo
 	}
 	var out []models.MovieLibraryEntry
 	for _, m := range all {
-		if models.IsCutoffUnmet(m.FileQuality, m.QualityCutoff) {
+		if m.Profile.CutoffUnmet(m.FileQuality) {
 			m.CutoffUnmet = true
 			out = append(out, m)
 		}
@@ -160,7 +192,13 @@ func MarkMovieImported(ctx context.Context, pool *pgxpool.Pool, id int, fileQual
 // RemoveMovieFromLibrary deletes a library entry (does not touch any file on
 // disk — this phase has no file management, see issue #195).
 func RemoveMovieFromLibrary(ctx context.Context, pool *pgxpool.Pool, id int) error {
-	_, err := pool.Exec(ctx, `DELETE FROM movie_library WHERE id = $1`, id)
+	// A collection goes with its last library movie, as in Radarr. The other
+	// movies are read from before the delete, so it is excluded by id.
+	_, err := pool.Exec(ctx, `
+		WITH gone AS (DELETE FROM movie_library WHERE id = $1 RETURNING id, collection_tmdb_id)
+		DELETE FROM movie_collection c USING gone
+		WHERE c.tmdb_id = gone.collection_tmdb_id AND NOT EXISTS (
+			SELECT 1 FROM movie_library ml WHERE ml.collection_tmdb_id = c.tmdb_id AND ml.id <> gone.id)`, id)
 	return err
 }
 
@@ -168,10 +206,11 @@ func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
 	var e models.MovieLibraryEntry
 	var year *int
 	var posterPath, fileQuality, cutoff, folderPath *string
+	var items []byte
 	if err := row.Scan(
 		&e.ID, &e.TmdbID, &e.Title, &year, &posterPath, &e.Monitored,
-		&e.QualityProfileID, &e.QualityProfile, &cutoff, &e.RootFolder, &e.HasFile,
-		&fileQuality, &e.AddedAt, &folderPath, &e.MinimumAvailability,
+		&e.QualityProfileID, &e.QualityProfile, &cutoff, &e.Profile.UpgradeAllowed, &items, &e.RootFolder, &e.HasFile,
+		&fileQuality, &e.AddedAt, &folderPath, &e.MinimumAvailability, &e.Version,
 	); err != nil {
 		return models.MovieLibraryEntry{}, err
 	}
@@ -188,7 +227,10 @@ func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
 		e.FolderPath = *folderPath
 	}
 	if cutoff != nil {
-		e.QualityCutoff = *cutoff
+		e.Profile.Cutoff = *cutoff
+	}
+	if err := json.Unmarshal(items, &e.Profile.Items); err != nil {
+		return models.MovieLibraryEntry{}, err
 	}
 	return e, nil
 }
@@ -229,9 +271,24 @@ func SetMovieImportOptions(ctx context.Context, pool *pgxpool.Pool, id int, fold
 	return err
 }
 
+// AdoptMovie gives an entry that has no file the folder settings of an
+// import.
+func AdoptMovie(ctx context.Context, pool *pgxpool.Pool, id int, rootFolder string, qualityProfileID int) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET root_folder = $1, quality_profile_id = $2 WHERE id = $3`,
+		rootFolder, qualityProfileID, id)
+	return err
+}
+
 // SetMovieFolderPath records which folder holds a movie.
 func SetMovieFolderPath(ctx context.Context, pool *pgxpool.Pool, id int, folderPath string) error {
 	_, err := pool.Exec(ctx, `UPDATE movie_library SET folder_path = $1 WHERE id = $2`, folderPath, id)
+	return err
+}
+
+// SetMovieLocation records where a movie's folder now is.
+func SetMovieLocation(ctx context.Context, pool *pgxpool.Pool, id int, rootFolder, folderPath string) error {
+	_, err := pool.Exec(ctx, `UPDATE movie_library SET root_folder = $1, folder_path = $2 WHERE id = $3`,
+		rootFolder, folderPath, id)
 	return err
 }
 
@@ -247,8 +304,12 @@ func MarkMovieFileMissing(ctx context.Context, pool *pgxpool.Pool, id int) error
 	if err != nil {
 		return err
 	}
+	if err := DeleteMovieFileRecords(ctx, pool, id); err != nil {
+		return err
+	}
 	_, err = pool.Exec(ctx,
-		`UPDATE media SET status = $1, updated_at = now() WHERE media_type = 'movie' AND tmdb_id = $2 AND status = $3`,
+		`UPDATE media SET status = $1, updated_at = now() WHERE media_type = 'movie' AND tmdb_id = $2 AND status = $3
+		 AND NOT EXISTS (SELECT 1 FROM movie_library WHERE tmdb_id = $2 AND has_file)`,
 		models.MediaStatusDeleted, tmdbID, models.MediaStatusAvailable)
 	return err
 }

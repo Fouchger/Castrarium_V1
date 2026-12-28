@@ -258,7 +258,7 @@ func TestFetchDownloadPage(t *testing.T) {
 	defer server.Close()
 
 	def := &Definition{ID: "testsite"}
-	body, err := FetchDownloadPage(context.Background(), def, server.URL+"/details/1")
+	body, err := FetchDownloadPage(context.Background(), def, server.URL+"/details/1", nil)
 	if err != nil {
 		t.Fatalf("FetchDownloadPage: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestSearchWithLoginViaCfsolver(t *testing.T) {
 		},
 	}
 
-	results, err := SearchWithLoginViaCfsolver(context.Background(), def, Query{Keywords: "x"}, map[string]string{"username": "gooduser", "password": "goodpass"})
+	results, err := SearchWithLoginViaCfsolver(context.Background(), def, Query{Keywords: "x"}, map[string]string{"username": "gooduser", "password": "goodpass"}, nil)
 	if err != nil {
 		t.Fatalf("SearchWithLoginViaCfsolver: %v", err)
 	}
@@ -632,6 +632,27 @@ func TestSearchSendsRawInputInPostBody(t *testing.T) {
 	}
 	if form.Get("c[]") != "5" {
 		t.Errorf("posted c[] = %q, want 5 (body: %q)", form.Get("c[]"), gotQuery)
+	}
+}
+
+// #531: a field's own Default fills in config only when the caller's own
+// config has nothing (not even "") for that name; a plain text field with
+// no Default at all is left alone, same as before DefaultedConfig existed.
+func TestDefaultedConfig(t *testing.T) {
+	def := &Definition{Settings: []SettingField{
+		{Name: "sort", Default: "seeders"},
+		{Name: "order", Default: "desc"},
+		{Name: "username"},
+	}}
+	got := DefaultedConfig(def, map[string]string{"sort": "size", "username": "bob"})
+	want := map[string]string{"sort": "size", "order": "desc", "username": "bob"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("got[%q] = %q, want %q", k, got[k], v)
+		}
 	}
 }
 

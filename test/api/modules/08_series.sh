@@ -13,7 +13,7 @@ SERIES_TEST_ROOT_FOLDER_PATH="/data"
 
 test_series() {
   section "Series: Quality Profiles & Root Folders"
-  api_call GET "/qualityprofile"
+  api_call GET "/qualityprofile?type=series"
   local quality_profiles_file="$LAST_BODY_FILE"
 
   api_call GET "/rootfolder"
@@ -104,6 +104,7 @@ test_series() {
     api_call GET "/series/rename?ids=$series_id"
     api_call GET "/series/$series_id"
     api_call GET "/series/$series_id/episodes"
+    api_call GET "/series/$series_id/episodes/999999/file" '' '^404$'
     api_call GET "/series/$series_id/history"
     api_call GET "/series/rename?ids=$series_id&season=1"
     api_call PUT "/series/$series_id/season/1/monitor" '{"monitored":true}' '^204$'

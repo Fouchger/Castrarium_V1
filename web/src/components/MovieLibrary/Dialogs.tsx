@@ -4,15 +4,17 @@ import { Dialog } from '@app/components/SeriesLibrary/Dialogs';
 import type { Tag } from '@app/components/SeriesLibrary/types';
 import { formatBytes } from '@app/components/SeriesLibrary/utils';
 import useToasts from '@app/hooks/useToasts';
+import { FolderIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
 import { useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
+import { EditMovieDialog } from './EditMovie';
 import messages from './messages';
 import type { CustomFilter, FilterRule, Movie, Options } from './types';
 import { COLUMNS, FILTER_FIELDS, OPERATORS } from './utils';
 
-const inputClass =
+export const inputClass =
   'w-full rounded-md border border-gray-500 bg-white px-2 py-1.5 text-sm text-gray-900 dark:bg-gray-700 dark:text-white';
 
 export interface RootFolder {
@@ -65,7 +67,7 @@ const Check = ({
   </Row>
 );
 
-const useT = () => {
+export const useT = () => {
   const intl = useIntl();
   return (
     m: keyof typeof messages,
@@ -73,7 +75,7 @@ const useT = () => {
   ) => intl.formatMessage(messages[m], values);
 };
 
-const useAction = (onDone: () => void) => {
+export const useAction = (onDone: () => void) => {
   const t = useT();
   const { addToast } = useToasts();
   const [busy, setBusy] = useState(false);
@@ -101,7 +103,7 @@ interface Common {
   onDone: () => void;
 }
 
-const TagPicker = ({
+export const TagPicker = ({
   selected,
   onChange,
 }: {
@@ -167,37 +169,39 @@ export const EditDialog = ({
   onClose,
   onDone,
   onDelete,
-}: Common & { onDelete: () => void }) => {
+}: Common & { onDelete: () => void }) =>
+  movies.length === 1 ? (
+    <EditMovieDialog
+      movie={movies[0]}
+      onClose={onClose}
+      onDone={onDone}
+      onDelete={onDelete}
+    />
+  ) : (
+    <EditMoviesDialog movies={movies} onClose={onClose} onDone={onDone} />
+  );
+
+const EditMoviesDialog = ({ movies, onClose, onDone }: Common) => {
   const t = useT();
-  const bulk = movies.length > 1;
-  const first = movies[0];
   const { data: profiles } =
-    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile');
+    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile?type=movie');
   const { data: roots } = useSWR<RootFolder[]>('/api/v1/rootfolder');
 
-  // '' is "No Change", used when editing several.
-  const initial = (value: unknown) => (bulk ? '' : String(value));
+  // '' is "No Change".
   const [form, setForm] = useState({
-    monitored: initial(first.monitored),
-    minimumAvailability: initial(first.minimumAvailability),
-    qualityProfileId: initial(first.qualityProfileId),
-    rootFolderPath: initial(first.rootFolder),
-    path: bulk ? '' : first.path,
+    monitored: '',
+    minimumAvailability: '',
+    qualityProfileId: '',
+    rootFolderPath: '',
   });
-  const [movieTags, setMovieTags] = useState<number[]>(bulk ? [] : first.tags);
   const [askMove, setAskMove] = useState(false);
   const field = (name: keyof typeof form) => ({
     className: inputClass,
     value: form[name],
-    onChange: (
-      e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-    ) => setForm({ ...form, [name]: e.target.value }),
+    onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+      setForm({ ...form, [name]: e.target.value }),
   });
   const { busy, run } = useAction(onDone);
-
-  const moved = bulk
-    ? form.rootFolderPath !== ''
-    : form.path !== first.path || form.rootFolderPath !== first.rootFolder;
 
   const save = (moveFiles: boolean) =>
     run(() => {
@@ -210,28 +214,13 @@ export const EditDialog = ({
         body.minimumAvailability = form.minimumAvailability;
       if (form.qualityProfileId)
         body.qualityProfileId = Number(form.qualityProfileId);
-      if (
-        form.rootFolderPath &&
-        (bulk || form.rootFolderPath !== first.rootFolder)
-      ) {
-        body.rootFolderPath = form.rootFolderPath;
-      } else if (!bulk && form.path !== first.path) {
-        body.path = form.path;
-      }
-      if (!bulk) {
-        body.tags = movieTags;
-        body.applyTags = 'replace';
-      }
+      if (form.rootFolderPath) body.rootFolderPath = form.rootFolderPath;
       return axios.put('/api/v1/movies/editor', body);
     });
 
-  const noChange = bulk && <option value="">{t('nochange')}</option>;
+  const noChange = <option value="">{t('nochange')}</option>;
 
   if (askMove) {
-    const to =
-      bulk || form.rootFolderPath !== first.rootFolder
-        ? form.rootFolderPath
-        : form.path;
     return (
       <Dialog
         title={t('movefilestitle')}
@@ -244,34 +233,21 @@ export const EditDialog = ({
         okButtonType="danger"
         okDisabled={busy}
       >
-        {bulk
-          ? t('movefolders', { to })
-          : t('movefiles', { from: first.path, to })}
+        {t('movefolders', { to: form.rootFolderPath })}
       </Dialog>
     );
   }
 
   return (
     <Dialog
-      title={
-        bulk
-          ? t('editselected')
-          : t('editmodalheader', { title: first.title })
-      }
+      title={t('editselected')}
       onCancel={onClose}
       cancelText={t('cancel')}
-      onOk={() => (moved ? setAskMove(true) : save(false))}
+      onOk={() => (form.rootFolderPath ? setAskMove(true) : save(false))}
       okText={t('save')}
       okDisabled={busy}
-      {...(bulk
-        ? {}
-        : {
-            onTertiary: onDelete,
-            tertiaryText: t('delete'),
-            tertiaryButtonType: 'danger' as const,
-          })}
     >
-      <Row label={t('monitored')} help={bulk ? undefined : t('monitoredhelp')}>
+      <Row label={t('monitored')}>
         <select {...field('monitored')}>
           {noChange}
           <option value="true">{t('yes')}</option>
@@ -301,20 +277,9 @@ export const EditDialog = ({
           ))}
         </select>
       </Row>
-      {!bulk && (
-        <Row label={t('path')}>
-          <input type="text" {...field('path')} />
-        </Row>
-      )}
-      <Row
-        label={t('rootfolder')}
-        help={bulk ? t('rootfolderhelp') : undefined}
-      >
+      <Row label={t('rootfolder')} help={t('rootfolderhelp')}>
         <select {...field('rootFolderPath')}>
           {noChange}
-          {!bulk && !roots?.some((r) => r.path === first.rootFolder) && (
-            <option value={first.rootFolder}>{first.rootFolder}</option>
-          )}
           {roots
             ?.filter((r) => r.mediaType === 'movie')
             .map((r) => (
@@ -324,11 +289,6 @@ export const EditDialog = ({
             ))}
         </select>
       </Row>
-      {!bulk && (
-        <Row label={t('tags')}>
-          <TagPicker selected={movieTags} onChange={setMovieTags} />
-        </Row>
-      )}
     </Dialog>
   );
 };
@@ -337,6 +297,7 @@ const exclusionKey = 'movie_delete_add_exclusion';
 
 export const DeleteDialog = ({ movies, onClose, onDone }: Common) => {
   const t = useT();
+  const intl = useIntl();
   const [deleteFiles, setDeleteFiles] = useState(false);
   // Remembered between deletions, as Radarr does.
   const [exclude, setExclude] = useState(
@@ -344,8 +305,16 @@ export const DeleteDialog = ({ movies, onClose, onDone }: Common) => {
   );
   const { busy, run } = useAction(onDone);
   const bulk = movies.length > 1;
-  const files = movies.filter((m) => m.hasFile).length;
-  const size = movies.reduce((n, m) => n + m.sizeOnDisk, 0);
+  // Every file of one movie is counted, as the folder goes with all of them.
+  const { data: records, error } = useSWR<{ size: number }[]>(
+    bulk ? null : `/api/v1/movies/${movies[0].id}/moviefiles`
+  );
+  const files = records
+    ? records.length
+    : movies.filter((m) => m.hasFile).length;
+  const size = records
+    ? records.reduce((n, f) => n + f.size, 0)
+    : movies.reduce((n, m) => n + m.sizeOnDisk, 0);
   return (
     <Dialog
       title={
@@ -358,6 +327,7 @@ export const DeleteDialog = ({ movies, onClose, onDone }: Common) => {
       okText={t('delete')}
       okButtonType="danger"
       okDisabled={busy}
+      loading={!bulk && !records && !error}
       onOk={() =>
         run(() => {
           localStorage.setItem(exclusionKey, String(exclude));
@@ -373,7 +343,10 @@ export const DeleteDialog = ({ movies, onClose, onDone }: Common) => {
     >
       <ul className="mb-3 max-h-40 overflow-y-auto font-mono text-sm">
         {movies.map((m) => (
-          <li key={m.id}>{m.path}</li>
+          <li key={m.id} className="flex items-center gap-2 break-all">
+            <FolderIcon className="h-4 w-4 shrink-0 text-indigo-400" />
+            {m.path}
+          </li>
         ))}
       </ul>
       <Check
@@ -403,7 +376,11 @@ export const DeleteDialog = ({ movies, onClose, onDone }: Common) => {
       {deleteFiles && (
         <div className="text-sm text-red-500">
           {movies.map((m) => (
-            <p key={m.id}>{t('deleteconfirmation', { path: m.path })}</p>
+            <p key={m.id}>
+              {intl.formatMessage(messages.deleteconfirmation, {
+                path: <code className="break-all">{m.path}</code>,
+              })}
+            </p>
           ))}
           {files > 0 && (
             <p>
@@ -458,6 +435,8 @@ export const TagsDialog = ({ movies, onClose, onDone }: Common) => {
 
 interface Rename {
   movieId: number;
+  movieFileId: number;
+  path: string;
   existingPath: string;
   newPath: string;
 }
@@ -479,8 +458,8 @@ export const OrganizeDialog = ({ movies, onClose, onDone }: Common) => {
       loading={!data}
       onOk={() =>
         run(async () => {
-          for (const r of data ?? []) {
-            await axios.post(`/api/v1/movies/${r.movieId}/rename`);
+          for (const id of new Set(data?.map((r) => r.movieId))) {
+            await axios.post(`/api/v1/movies/${id}/rename`);
           }
         })
       }
@@ -492,9 +471,13 @@ export const OrganizeDialog = ({ movies, onClose, onDone }: Common) => {
           <p className="mb-2">{t('renameintro')}</p>
           <ul className="max-h-80 space-y-2 overflow-y-auto font-mono text-xs">
             {data?.map((r) => (
-              <li key={r.existingPath}>
-                <div className="text-red-500">- {r.existingPath}</div>
-                <div className="text-green-500">+ {r.newPath}</div>
+              <li key={r.movieFileId}>
+                <div className="text-red-500">
+                  - {r.path}/{r.existingPath}
+                </div>
+                <div className="text-green-500">
+                  + {r.path}/{r.newPath}
+                </div>
               </li>
             ))}
           </ul>
@@ -668,11 +651,16 @@ export const OptionsDialog = ({
 /** Radarr's custom filter builder. */
 export const CustomFilterDialog = ({
   filter,
+  fields = FILTER_FIELDS,
+  fieldChoices,
   onSave,
   onRemove,
   onClose,
 }: {
   filter?: CustomFilter;
+  /** Another page's fields; their labels are this component's messages. */
+  fields?: typeof FILTER_FIELDS;
+  fieldChoices?: Record<string, string[][]>;
   onSave: (filter: CustomFilter) => void;
   onRemove: (key: string) => void;
   onClose: () => void;
@@ -684,7 +672,7 @@ export const CustomFilterDialog = ({
   const setRule = (i: number, patch: Partial<FilterRule>) =>
     setRules(rules.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const typeOf = (field: string) =>
-    FILTER_FIELDS.find(([f]) => f === field)?.[2] ?? 'string';
+    fields.find(([f]) => f === field)?.[2] ?? 'string';
   const choices: Record<string, [string, string][]> = {
     bool: [
       ['true', t('yes')],
@@ -726,7 +714,7 @@ export const CustomFilterDialog = ({
       <h4 className="mb-2 font-semibold">{t('filters')}</h4>
       {rules.map((rule, i) => {
         const type = typeOf(rule.field);
-        const options = choices[type];
+        const options = fieldChoices?.[rule.field] ?? choices[type];
         return (
           <div key={i} className="mb-2 flex gap-2">
             <select
@@ -738,11 +726,14 @@ export const CustomFilterDialog = ({
                 setRule(i, {
                   field: e.target.value,
                   op: OPERATORS[next][0],
-                  value: choices[next]?.[0][0] ?? '',
+                  value:
+                    fieldChoices?.[e.target.value]?.[0]?.[0] ??
+                    choices[next]?.[0][0] ??
+                    '',
                 });
               }}
             >
-              {FILTER_FIELDS.map(([field, message]) => (
+              {fields.map(([field, message]) => (
                 <option key={field} value={field}>
                   {t(message as keyof typeof messages)}
                 </option>

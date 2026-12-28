@@ -11,6 +11,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
@@ -26,6 +27,8 @@ type addMovieBody struct {
 	// or "none".
 	Monitor             string `json:"monitor"`
 	MinimumAvailability string `json:"minimumAvailability"`
+	Tags                []int  `json:"tags"`
+	SearchForMovie      bool   `json:"searchForMovie"`
 }
 
 // handleAddMovie implements POST /api/v1/movies: adds a title to the
@@ -63,7 +66,7 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID)
+	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID, models.MediaMovie)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
 		return
@@ -84,11 +87,15 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to add this movie.")
 		return
 	}
+	if mediamanage.Current().CreateEmptyMovieFolders {
+		createEmptyFolder(entry.RootFolder, movieDir(entry))
+	}
 	if err := db.SetMovieImportOptions(r.Context(), s.DB, entry.ID, "", body.Monitor != "none", body.MinimumAvailability); err != nil {
 		writeError(w, http.StatusInternalServerError, "Added, but its options could not be saved.")
 		return
 	}
 	entry.Monitored, entry.MinimumAvailability = body.Monitor != "none", body.MinimumAvailability
+	publishMovieAdded(r.Context(), s.DB, entry)
 	// Adding a movie by hand lifts its list exclusion.
 	if err := db.RemoveImportExclusion(r.Context(), s.DB, body.TmdbID); err != nil {
 		applog.Warnf("Movies", "removing the exclusion of %q: %v", entry.Title, err)
@@ -96,25 +103,33 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 	if err := db.SetMovieMetadata(r.Context(), s.DB, entry.ID, movieMetadata(details)); err != nil {
 		applog.Warnf("Movies", "storing the metadata of %q: %v", entry.Title, err)
 	}
+	if len(body.Tags) > 0 {
+		if err := db.ApplyMovieTags(r.Context(), s.DB, entry.ID, body.Tags, "add"); err != nil {
+			applog.Warnf("Movies", "tagging %q: %v", entry.Title, err)
+		}
+	}
 	if body.Monitor == "movieAndCollection" && details.Collection != nil {
 		if err := s.monitorCollection(r.Context(), models.MovieCollection{
 			TmdbID: details.Collection.ID, QualityProfileID: qualityProfileID,
-			RootFolder: rootFolder, MinimumAvailability: body.MinimumAvailability,
+			RootFolder: rootFolder, MinimumAvailability: body.MinimumAvailability, SearchOnAdd: body.SearchForMovie,
 		}); err != nil {
 			writeError(w, http.StatusInternalServerError, "Added, but its collection could not be monitored.")
 			return
 		}
+	}
+	if body.SearchForMovie && entry.Monitored {
+		s.searchMovies([]models.MovieLibraryEntry{entry}, false)
 	}
 	writeJSON(w, http.StatusOK, entry)
 }
 
 // resolveQualityProfileID returns requested if it names a real profile, or
 // the default profile if requested is 0.
-func resolveQualityProfileID(ctx context.Context, pool *pgxpool.Pool, requested int) (int, error) {
+func resolveQualityProfileID(ctx context.Context, pool *pgxpool.Pool, requested int, mediaType string) (int, error) {
 	if requested == 0 {
-		return db.DefaultQualityProfileID(ctx, pool)
+		return db.DefaultQualityProfileID(ctx, pool, mediaType)
 	}
-	if _, err := db.GetQualityProfile(ctx, pool, requested); err != nil {
+	if _, err := db.GetLibraryQualityProfile(ctx, pool, requested, mediaType); err != nil {
 		return 0, err
 	}
 	return requested, nil
@@ -166,19 +181,6 @@ func (s *Server) handleSetMovieMonitored(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleListQualityProfiles implements GET /api/v1/qualityprofile.
-func (s *Server) handleListQualityProfiles(w http.ResponseWriter, r *http.Request) {
-	profiles, err := db.ListQualityProfiles(r.Context(), s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to retrieve quality profiles.")
-		return
-	}
-	if profiles == nil {
-		profiles = []models.QualityProfile{}
-	}
-	writeJSON(w, http.StatusOK, profiles)
-}
-
 type setQualityProfileBody struct {
 	QualityProfileID int `json:"qualityProfileId"`
 }
@@ -195,7 +197,7 @@ func (s *Server) handleSetMovieQualityProfile(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "Invalid request.")
 		return
 	}
-	if _, err := db.GetQualityProfile(r.Context(), s.DB, body.QualityProfileID); err != nil {
+	if _, err := db.GetLibraryQualityProfile(r.Context(), s.DB, body.QualityProfileID, models.MediaMovie); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
 		return
 	}
@@ -261,7 +263,7 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 				year = y
 			}
 		}
-		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB)
+		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB, models.MediaMovie)
 		if err != nil {
 			applog.Warnf("Movies", "addApprovedMovieToLibrary: no default quality profile: %v", err)
 			return
@@ -282,6 +284,8 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 				applog.Warnf("Movies", "addApprovedMovieToLibrary: looking up existing entry for tmdbId %d: %v", req.Media.TmdbID, err)
 				return
 			}
+		} else {
+			publishMovieAdded(context.Background(), s.DB, entry)
 		}
 
 		refreshMovie(context.Background(), s.DB, entry.ID, entry.TmdbID)

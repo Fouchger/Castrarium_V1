@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 )
 
 // Result is what a caller needs to retry its own plain HTTP request as if
@@ -56,9 +57,31 @@ const (
 // the sidecar stays swappable for any other FlareSolverr-compatible
 // solver if that's ever wanted later.
 type v1Request struct {
-	Cmd        string `json:"cmd"`
-	URL        string `json:"url"`
-	MaxTimeout int64  `json:"maxTimeout"`
+	Cmd        string                       `json:"cmd"`
+	URL        string                       `json:"url"`
+	MaxTimeout int64                        `json:"maxTimeout"`
+	Proxy      *indexerproxy.PlaywrightProxy `json:"proxy,omitempty"`
+	// Certificates (#468) lists SHA-1 fingerprints of TLS certificates
+	// the sidecar's browser should accept for this request even if they
+	// don't otherwise validate -- see cardigann.Definition.Certificates.
+	Certificates []string `json:"certificates,omitempty"`
+	// Headers (#465) are extra request headers the sidecar's browser
+	// context should send on this navigation -- a definition's own
+	// search.headers, rendered the same way the plain-HTTP path's
+	// headerTransport applies them.
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// Options are Solve's optional extras: a definition using the sidecar
+// has no stake in most searches ever needing more than the plain (ctx,
+// url, proxy) call, so these stay opt-in rather than growing Solve's own
+// parameter list.
+type Options struct {
+	// Certificates (#468) are SHA-1 fingerprints of certificates to
+	// accept for targetURL's host even if they don't otherwise validate.
+	Certificates []string
+	// Headers (#465) are extra request headers to send on the navigation.
+	Headers map[string]string
 }
 
 type v1Cookie struct {
@@ -93,11 +116,30 @@ func solverURL() string {
 // headless Firefox, wait out a Cloudflare challenge if one appears, and
 // returns the resulting cookies (notably cf_clearance), the user agent
 // the browser presented, and the final page HTML.
-func Solve(ctx context.Context, targetURL string) (*Result, error) {
+//
+// proxy (#211/#349), when non-nil, routes the solving browser itself
+// through that proxy -- not just the plain-HTTP follow-up request a
+// caller makes with the result -- since Cloudflare's cf_clearance cookie
+// is bound to the IP that earned it: solving through a different egress
+// than the real request defeats the point. nil means "no proxy", the
+// same direct connection as before #349.
+func Solve(ctx context.Context, targetURL string, proxy *indexerproxy.Config, opts ...Options) (*Result, error) {
+	var pwProxy *indexerproxy.PlaywrightProxy
+	if proxy != nil {
+		p := proxy.PlaywrightProxy()
+		pwProxy = &p
+	}
+	var opt Options
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
 	body, err := json.Marshal(v1Request{
-		Cmd:        "request.get",
-		URL:        targetURL,
-		MaxTimeout: maxTimeout.Milliseconds(),
+		Cmd:          "request.get",
+		URL:          targetURL,
+		MaxTimeout:   maxTimeout.Milliseconds(),
+		Proxy:        pwProxy,
+		Certificates: opt.Certificates,
+		Headers:      opt.Headers,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cfsolver: marshal request: %w", err)

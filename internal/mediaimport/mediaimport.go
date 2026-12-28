@@ -1,25 +1,28 @@
 // Package mediaimport is Castrarium's explicit import step: it hardlinks a
 // finished download from qBittorrent's save path into the right root
-// folder, using a fixed naming convention, instead of relying on
-// qBittorrent's own save-path configuration already pointing at the final
-// location (see issue #260 and docs/flowdiagrams/01-current-state.md).
+// folder, under the names and by the rules of Settings > Media Management,
+// instead of relying on qBittorrent's own save-path configuration already
+// pointing at the final location (see issue #260 and
+// docs/flowdiagrams/01-current-state.md).
 //
 // A hardlink keeps the file on disk exactly once (no duplicate space, and
 // qBittorrent can keep seeding the original path) as long as the source and
 // destination are on the same filesystem, which they normally are: the app
 // and qbittorrent containers both mount the same host directory at /data
-// (see docker-compose.yml). When they aren't, Movie/Episode fall back to a
-// full copy rather than failing the import.
+// (see docker-compose.yml). When they aren't, the file is copied rather than
+// failing the import.
 package mediaimport
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
+	"github.com/Fouchger/Castrarium/internal/naming"
 )
 
 // ErrMultiFileTorrent is returned when contentPath is a directory rather
@@ -29,7 +32,11 @@ import (
 // already documents for grabs.
 var ErrMultiFileTorrent = errors.New("mediaimport: multi-file torrents are not supported yet")
 
-var invalidFilenameChars = regexp.MustCompile(`[<>:"/\\|?*]`)
+// ErrNoFreeSpace is why nothing is imported onto a nearly full disk.
+var ErrNoFreeSpace = errors.New("mediaimport: not enough free space to import")
+
+// ErrRejectedExtension is why a file of a type the user refuses is left alone.
+var ErrRejectedExtension = errors.New("mediaimport: the file's extension is rejected")
 
 // videoExtensions are the files an import is allowed to delete as the
 // superseded copy of a title. Everything else sharing the title's name --
@@ -40,124 +47,158 @@ var videoExtensions = map[string]bool{
 	".ts": true, ".webm": true, ".wmv": true,
 }
 
-// linkFile is os.Link, replaceable so tests can force the copy fallback.
-var linkFile = os.Link
-
-// sanitize strips characters that aren't valid in a filename on common
-// filesystems (Windows' restrictions are the strictest, so this also covers
-// Linux/macOS hosts).
-func sanitize(name string) string {
-	return strings.TrimSpace(invalidFilenameChars.ReplaceAllString(name, ""))
+// MovieFolder is the folder a movie is imported into.
+func MovieFolder(rootFolder string, m naming.Movie) string {
+	return filepath.Join(rootFolder, naming.Current().MovieFolder(m))
 }
 
-// Movie imports contentPath (qBittorrent's reported content_path for a
-// finished torrent) into rootFolder as "Title (Year)/Title (Year).ext". A
-// quality-upgrade re-import (see issue #263) replaces whatever movie file
-// is already in that folder, even one with a different container
-// extension (a higher-quality release often carries one). If the import
-// fails, the existing movie file is left as it was.
-func Movie(contentPath, rootFolder, title string, year int) (string, error) {
-	return MovieInto(contentPath, MovieFolder(rootFolder, title, year), title, year)
+// SeriesDir is the folder a series is imported into.
+func SeriesDir(rootFolder string, s naming.Series) string {
+	return filepath.Join(rootFolder, naming.Current().SeriesFolder(s))
 }
 
-// MovieInto is Movie for a movie whose folder is already known.
-func MovieInto(contentPath, folder, title string, year int) (string, error) {
+// MovieInto imports contentPath (qBittorrent's reported content_path for a
+// finished torrent) into a movie's folder and returns the new path. An
+// existing file of the same name is replaced; if the import fails, it is left
+// as it was. Files of another name which the import replaces are for the
+// caller to remove, with RemoveReplaced.
+func MovieInto(contentPath, folder string, m naming.Movie, f naming.File) (string, error) {
 	ext, err := singleFileExt(contentPath)
 	if err != nil {
 		return "", err
 	}
-	name := sanitize(fmt.Sprintf("%s (%d)", title, year))
-	return place(contentPath, folder, name, ext)
+	if f.Path == "" {
+		f.Path = contentPath
+	}
+	return place(contentPath, folder, naming.Current().MovieFileName(m, f), ext)
 }
 
-// Episode imports contentPath into rootFolder as
-// "Series (Year)/Season NN/Series (Year) - SxxEyy.ext", the per-episode
-// equivalent of Movie (including Movie's own upgrade-replace behavior).
-func Episode(contentPath, rootFolder, seriesTitle string, year, season, episode int) (string, error) {
-	return EpisodeInto(contentPath, SeriesDir(rootFolder, seriesTitle, year), seriesTitle, year, season, episode, true)
-}
-
-// SeriesDir is the folder this package's naming gives a series.
-func SeriesDir(rootFolder, seriesTitle string, year int) string {
-	return filepath.Join(rootFolder, sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year)))
-}
-
-// episodePath returns where an episode file goes under seriesDir, and its
-// name without extension.
-func episodePath(seriesDir, seriesTitle string, year, season, episode int, seasonFolder bool) (dir, baseName string) {
+// episodeBase is where an episode file goes under seriesDir, and its name
+// without extension.
+func episodeBase(seriesDir string, s naming.Series, episodes []naming.Episode, f naming.File, seasonFolder bool) (dir, baseName string) {
+	config := naming.Current()
 	dir = seriesDir
-	if seasonFolder {
-		dir = filepath.Join(seriesDir, fmt.Sprintf("Season %02d", season))
+	if seasonFolder && len(episodes) > 0 {
+		dir = filepath.Join(dir, config.SeasonFolder(s, episodes[0].Season))
 	}
-	seriesName := sanitize(fmt.Sprintf("%s (%d)", seriesTitle, year))
-	return dir, sanitize(fmt.Sprintf("%s - S%02dE%02d", seriesName, season, episode))
+	name := config.EpisodeFileName(s, episodes, f)
+	return filepath.Join(dir, filepath.Dir(name)), filepath.Base(name)
 }
 
-// EpisodeInto is Episode for a series whose folder and Season Folder setting
-// are already known.
-func EpisodeInto(contentPath, seriesDir, seriesTitle string, year, season, episode int, seasonFolder bool) (string, error) {
+// EpisodeInto is MovieInto for the file holding episodes of a series.
+func EpisodeInto(contentPath, seriesDir string, s naming.Series, episodes []naming.Episode, f naming.File, seasonFolder bool) (string, error) {
 	ext, err := singleFileExt(contentPath)
 	if err != nil {
 		return "", err
 	}
-	dir, baseName := episodePath(seriesDir, seriesTitle, year, season, episode, seasonFolder)
+	if f.Path == "" {
+		f.Path = contentPath
+	}
+	dir, baseName := episodeBase(seriesDir, s, episodes, f, seasonFolder)
 	return place(contentPath, dir, baseName, ext)
 }
 
-// MovieRenamePath is where RenameMovie would put existingPath.
-func MovieRenamePath(existingPath, movieDir, title string, year int) string {
-	return filepath.Join(movieDir, sanitize(fmt.Sprintf("%s (%d)", title, year))+filepath.Ext(existingPath))
+// MovieRenamePath is where the naming puts a movie's existing file.
+func MovieRenamePath(existingPath, movieDir string, m naming.Movie, f naming.File) string {
+	f.Path = existingPath
+	name := naming.Current().MovieFileName(m, f)
+	return filepath.Join(movieDir, name+filepath.Ext(existingPath))
 }
 
-// RenameMovie recomputes a movie's canonical filename from title/year and,
-// if existingPath doesn't already match it, renames the file on disk within
-// the movie's folder -- the manual "Rename Files" action (#392). As in
-// Radarr, the folder itself keeps its name. Unlike Movie, this renames in
-// place rather than importing from a download folder: src and dest are the
-// same file, no hardlink/copy involved.
-func RenameMovie(existingPath, movieDir, title string, year int) (string, error) {
-	ext := filepath.Ext(existingPath)
-	name := sanitize(fmt.Sprintf("%s (%d)", title, year))
-	return renamePlace(existingPath, movieDir, name, ext)
+// EpisodeRenamePath is where the naming puts an existing episode file.
+func EpisodeRenamePath(existingPath, seriesDir string, s naming.Series, episodes []naming.Episode, f naming.File, seasonFolder bool) string {
+	f.Path = existingPath
+	dir, baseName := episodeBase(seriesDir, s, episodes, f, seasonFolder)
+	return filepath.Join(dir, baseName+filepath.Ext(existingPath))
 }
 
-// RenameEpisode is RenameMovie's per-episode counterpart, using Episode's
-// own naming convention.
-func RenameEpisode(existingPath, seriesDir, seriesTitle string, year, season, episode int, seasonFolder bool) (string, error) {
-	ext := filepath.Ext(existingPath)
-	dir, baseName := episodePath(seriesDir, seriesTitle, year, season, episode, seasonFolder)
-	return renamePlace(existingPath, dir, baseName, ext)
+// ErrDestinationExists is why a file is not renamed onto another.
+var ErrDestinationExists = errors.New("there is already a file at the destination")
+
+// Rename moves a file to its new name -- "Preview Rename" and "Organize"
+// (#392, #495). No existing file is ever replaced.
+func Rename(existingPath, dest string) error {
+	if dest == existingPath {
+		return nil
+	}
+	from, err := os.Stat(existingPath)
+	if err != nil {
+		return fmt.Errorf("mediaimport: statting %s: %w", existingPath, err)
+	}
+	// The same file is a change of case only, on a filesystem that ignores it.
+	if to, err := os.Lstat(dest); err == nil && !os.SameFile(from, to) {
+		return fmt.Errorf("mediaimport: %s: %w", dest, ErrDestinationExists)
+	} else if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("mediaimport: statting %s: %w", dest, err)
+	}
+	if err := makeDirs(filepath.Dir(dest)); err != nil {
+		return err
+	}
+	if err := os.Rename(existingPath, dest); err != nil {
+		return fmt.Errorf("mediaimport: renaming %s to %s: %w", existingPath, dest, err)
+	}
+	return nil
 }
 
-// renamePlace is place's in-place-rename counterpart: it moves src to
-// dir/baseName+ext (creating dir first) instead of linking/copying a
-// separate source file in. A no-op when src is already at that path.
-func renamePlace(src, dir, baseName, ext string) (string, error) {
-	dest := filepath.Join(dir, baseName+ext)
-	if dest == src {
-		return dest, nil
+// RemoveReplaced removes the files an import at dest took the place of.
+func RemoveReplaced(dest string, replaced ...string) error {
+	destInfo, err := os.Stat(dest)
+	if err != nil {
+		return fmt.Errorf("mediaimport: statting %s: %w", dest, err)
+	}
+	settings := mediamanage.Current()
+	var failed error
+	for _, path := range replaced {
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() || os.SameFile(info, destInfo) {
+			continue
+		}
+		failed = errors.Join(failed, settings.Delete(path))
+	}
+	return failed
+}
+
+// makeDirs creates dir and gives the folders it had to create the configured
+// permissions.
+func makeDirs(dir string) error {
+	var created []string
+	for d := dir; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(d); err == nil || filepath.Dir(d) == d {
+			break
+		}
+		created = append(created, d)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("mediaimport: creating %s: %w", dir, err)
+		return fmt.Errorf("mediaimport: creating %s: %w", dir, err)
 	}
-	if err := os.Rename(src, dest); err != nil {
-		return "", fmt.Errorf("mediaimport: renaming %s to %s: %w", src, dest, err)
+	for _, d := range created {
+		if err := mediamanage.Current().ApplyPermissions(d); err != nil {
+			return fmt.Errorf("mediaimport: permissions of %s: %w", d, err)
+		}
 	}
-	if err := removeOtherVideos(dest, baseName); err != nil {
-		return "", err
-	}
-	return dest, nil
+	return nil
 }
 
 // place puts src at dir/baseName+ext, then removes any superseded video of
 // the same name. The order matters: nothing existing is touched until the
 // new file is completely in place.
 func place(src, dir, baseName, ext string) (string, error) {
+	if baseName == "" || strings.ContainsRune(baseName, filepath.Separator) {
+		return "", fmt.Errorf("mediaimport: the naming format gives no usable name for %s", src)
+	}
+	settings := mediamanage.Current()
 	dest := filepath.Join(dir, baseName+ext)
-	if err := linkOrCopy(src, dest); err != nil {
+	if !settings.SkipFreeSpaceCheckWhenImporting {
+		if info, err := os.Stat(src); err == nil && !settings.HasRoom(dir, info.Size()) {
+			return "", ErrNoFreeSpace
+		}
+	}
+	if err := transfer(settings, src, dest); err != nil {
 		return "", err
 	}
-	if err := removeOtherVideos(dest, baseName); err != nil {
+	// The import has happened; what follows only tidies it.
+	err := errors.Join(settings.ApplyPermissions(dest), settings.ImportExtras(src, dest), removeOtherVideos(dest, baseName))
+	if err != nil {
 		return "", err
 	}
 	return dest, nil
@@ -165,44 +206,31 @@ func place(src, dir, baseName, ext string) (string, error) {
 
 // removeOtherVideos removes the video files beside dest that are named
 // baseName with a different extension, so that a quality-upgrade import
-// (#263) doesn't leave the file it replaces behind as an orphan --
-// mediaimport keeps no separate record of a title's previous file, only the
-// naming convention itself. Names are compared literally rather than by
-// glob, as titles may contain "[" and "]". It does nothing when dest itself
-// isn't a video, which would otherwise delete the only playable copy.
+// (#263) doesn't leave the file it replaces behind as an orphan. Names are
+// compared literally rather than by glob, as titles may contain "[" and "]".
+// It does nothing when dest itself isn't a video, which would otherwise
+// delete the only playable copy.
 func removeOtherVideos(dest, baseName string) error {
 	if !videoExtensions[strings.ToLower(filepath.Ext(dest))] {
 		return nil
-	}
-	destInfo, err := os.Stat(dest)
-	if err != nil {
-		return fmt.Errorf("mediaimport: statting %s: %w", dest, err)
 	}
 	dir := filepath.Dir(dest)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("mediaimport: checking %s for an existing file: %w", dir, err)
 	}
+	var others []string
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
-		if e.IsDir() || !videoExtensions[strings.ToLower(ext)] || strings.TrimSuffix(e.Name(), ext) != baseName {
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
-		// Skip dest itself, including under another spelling on a
-		// case-insensitive filesystem.
-		if info, err := os.Stat(path); err == nil && os.SameFile(info, destInfo) {
-			continue
-		}
-		if err := os.Remove(path); err != nil {
-			return fmt.Errorf("mediaimport: removing existing %s: %w", path, err)
+		if !e.IsDir() && videoExtensions[strings.ToLower(ext)] && strings.TrimSuffix(e.Name(), ext) == baseName {
+			others = append(others, filepath.Join(dir, e.Name()))
 		}
 	}
-	return nil
+	return RemoveReplaced(dest, others...)
 }
 
 // singleFileExt confirms contentPath is a single file (not a season-pack
-// directory) and returns its extension.
+// directory) of a wanted type and returns its extension.
 func singleFileExt(contentPath string) (string, error) {
 	info, err := os.Stat(contentPath)
 	if err != nil {
@@ -211,21 +239,21 @@ func singleFileExt(contentPath string) (string, error) {
 	if info.IsDir() {
 		return "", ErrMultiFileTorrent
 	}
+	if mediamanage.Current().Rejected([]string{contentPath}) != "" {
+		return "", ErrRejectedExtension
+	}
 	return filepath.Ext(contentPath), nil
 }
 
-// linkOrCopy hardlinks src to dest, creating dest's parent directories
-// first. It falls back to a full copy when src and dest aren't on the same
-// filesystem, since a hardlink can't span filesystems. The file is built
-// under a temporary name and renamed over dest, so an existing dest is
-// either replaced whole or, on failure, left untouched. dest is derived
-// entirely from the title/year/season/episode being imported, so anything
-// already there is either this same import retried or an older file for the
-// same title.
-func linkOrCopy(src, dest string) error {
+// transfer puts src at dest, creating dest's parent directories first. The
+// file is built under a temporary name and renamed over dest, so an existing
+// dest is either replaced whole or, on failure, left untouched. dest is
+// derived from what is being imported, so anything already there is either
+// this same import retried or an older file for the same title.
+func transfer(settings mediamanage.Settings, src, dest string) error {
 	dir := filepath.Dir(dest)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("mediaimport: creating %s: %w", dir, err)
+	if err := makeDirs(dir); err != nil {
+		return err
 	}
 	tmp, err := tempName(dir)
 	if err != nil {
@@ -235,9 +263,22 @@ func linkOrCopy(src, dest string) error {
 	// onto another (a repeated import) succeeds but leaves tmp in place.
 	defer os.Remove(tmp)
 
-	if err := linkFile(src, tmp); err != nil {
-		if err := copyFile(src, tmp); err != nil {
+	if settings.UseScriptImport {
+		if err := settings.RunImportScript(context.Background(), src, tmp); err != nil {
 			return err
+		}
+		if _, err := os.Stat(tmp); err != nil {
+			return fmt.Errorf("mediaimport: the import script made no file: %w", err)
+		}
+	} else if err := settings.Transfer(src, tmp); err != nil {
+		return err
+	}
+	// A file being replaced goes to the recycle bin, if there is one.
+	if old, err := os.Stat(dest); err == nil && settings.RecycleBin != "" {
+		if fresh, err := os.Stat(tmp); err == nil && !os.SameFile(old, fresh) {
+			if err := settings.Delete(dest); err != nil {
+				return err
+			}
 		}
 	}
 	if err := os.Rename(tmp, dest); err != nil {
@@ -259,32 +300,4 @@ func tempName(dir string) (string, error) {
 		return "", fmt.Errorf("mediaimport: removing %s: %w", f.Name(), err)
 	}
 	return f.Name(), nil
-}
-
-func copyFile(src, dest string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return fmt.Errorf("mediaimport: opening %s: %w", src, err)
-	}
-	defer in.Close()
-
-	out, err := os.Create(dest)
-	if err != nil {
-		return fmt.Errorf("mediaimport: creating %s: %w", dest, err)
-	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, in); err != nil {
-		return fmt.Errorf("mediaimport: copying %s to %s: %w", src, dest, err)
-	}
-	// Flush before the rename replaces the old file with this copy.
-	if err := out.Sync(); err != nil {
-		return fmt.Errorf("mediaimport: flushing %s: %w", dest, err)
-	}
-	return out.Close()
-}
-
-// MovieFolder is the folder Movie imports a title into.
-func MovieFolder(rootFolder, title string, year int) string {
-	return filepath.Join(rootFolder, sanitize(fmt.Sprintf("%s (%d)", title, year)))
 }

@@ -18,7 +18,7 @@ func ListMovieIndex(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieInde
 	items := make([]models.MovieIndexItem, len(library))
 	byID := make(map[int]*models.MovieIndexItem, len(library))
 	for i, entry := range library {
-		entry.CutoffUnmet = entry.HasFile && models.IsCutoffUnmet(entry.FileQuality, entry.QualityCutoff)
+		entry.CutoffUnmet = entry.HasFile && entry.Profile.CutoffUnmet(entry.FileQuality)
 		items[i] = models.MovieIndexItem{MovieLibraryEntry: entry, Tags: []int{}}
 		items[i].Genres, items[i].Keywords = []string{}, []string{}
 		byID[entry.ID] = &items[i]
@@ -77,8 +77,10 @@ func ListMovieIndex(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieInde
 // its movie.
 func ListGrabbedMovieHashes(ctx context.Context, pool *pgxpool.Pool) (map[string]int, error) {
 	rows, err := pool.Query(ctx, `
-		SELECT lower(torrent_hash), movie_id FROM download_history
-		WHERE event_type = 'grabbed' AND movie_id IS NOT NULL AND torrent_hash IS NOT NULL`)
+		SELECT lower(torrent_hash), movie_id FROM download_history g
+		WHERE event_type = 'grabbed' AND movie_id IS NOT NULL AND torrent_hash IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM download_history f
+		                  WHERE f.torrent_hash = g.torrent_hash AND f.event_type = 'failed' AND f.id > g.id)`)
 	if err != nil {
 		return nil, err
 	}
@@ -163,12 +165,6 @@ func ApplyMovieTags(ctx context.Context, pool *pgxpool.Pool, movieID int, tags [
 		INSERT INTO movie_tag (movie_id, tag_id)
 		SELECT $1, id FROM tag WHERE id = ANY($2)
 		ON CONFLICT DO NOTHING`, movieID, tags)
-	return err
-}
-
-// SetMovieFileSize records the size of a movie's file.
-func SetMovieFileSize(ctx context.Context, pool *pgxpool.Pool, movieID int, size int64) error {
-	_, err := pool.Exec(ctx, `UPDATE movie_library SET file_size = $1 WHERE id = $2`, size, movieID)
 	return err
 }
 

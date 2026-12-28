@@ -6,8 +6,10 @@ import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
+  FolderOpenIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
+  BellAlertIcon,
   BellIcon,
   BoltIcon,
   ChartBarIcon,
@@ -21,6 +23,7 @@ import {
   EyeSlashIcon,
   FilmIcon,
   FolderIcon,
+  GlobeAltIcon,
   InformationCircleIcon,
   KeyIcon,
   MagnifyingGlassIcon,
@@ -61,6 +64,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   indexersstats: 'Stats',
   indexerssearch: 'Search',
   indexershistory: 'History',
+  indexersproxies: 'Proxies',
   docker: 'Docker',
   settingsgeneral: 'General',
   settingsusers: 'Users',
@@ -77,18 +81,20 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   movieslibrary: 'Library',
   movieslibraryimport: 'Library Import',
   moviescollections: 'Collections',
-  moviescalendar: 'Calendar',
   moviesqueue: 'Queue',
   movieshistory: 'History',
   movieswantedmissing: 'Missing',
   movieswantedcutoffunmet: 'Cutoff Unmet',
   series: 'Series',
+  calendar: 'Calendar',
   serieslibrary: 'Library',
   serieslibraryimport: 'Library Import',
-  seriescalendar: 'Calendar',
   serieswantedmissing: 'Missing',
   serieswantedcutoffunmet: 'Cutoff Unmet',
   settingsrootfolders: 'Folders',
+  settingsprofiles: 'Profiles',
+  settingsmediamanagement: 'Media Management',
+  settingsconnect: 'Connect',
 });
 
 interface SidebarProps {
@@ -148,7 +154,7 @@ const discoverGroupLinks: SidebarLinkProps[] = [
 // Castrarium's own Radarr-equivalent library (see issues #195/#200) — a
 // separate module from Discover & Request's browsemovies (TMDB discovery
 // for filing a request). Grouped the same way Radarr's own left nav groups
-// Movies/Calendar/Activity/Wanted, just folded under one "Movies" group
+// Movies/Activity/Wanted, just folded under one "Movies" group
 // here instead of four separate top-level entries.
 const moviesGroupLinks: SidebarLinkProps[] = [
   {
@@ -169,12 +175,6 @@ const moviesGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'moviescollections',
     svgIcon: <RectangleGroupIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/movies\/collections/,
-  },
-  {
-    href: '/calendar',
-    messagesKey: 'moviescalendar',
-    svgIcon: <CalendarIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/calendar/,
   },
   {
     href: '/activity/queue',
@@ -206,10 +206,8 @@ const moviesGroupLinks: SidebarLinkProps[] = [
 
 // Castrarium's own Sonarr-equivalent library (see issue #250), the TV
 // counterpart to moviesGroupLinks above. Episode-level pages added by
-// issue #251: Library Import, Wanted > Missing/Cutoff Unmet. Calendar is
-// the same shared /calendar page movies links to (it already shows
-// episode air dates alongside movie release dates, see
-// internal/httpapi/calendar_handlers.go). No Queue/History yet -- those
+// issue #251: Library Import, Wanted > Missing/Cutoff Unmet.
+// No Queue/History yet -- those
 // need automation (#252), not just library/episode data.
 const seriesGroupLinks: SidebarLinkProps[] = [
   {
@@ -224,12 +222,6 @@ const seriesGroupLinks: SidebarLinkProps[] = [
     svgIcon: <ArrowUpTrayIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/series\/libraryimport/,
     requiredPermission: Permission.ADMIN,
-  },
-  {
-    href: '/calendar',
-    messagesKey: 'seriescalendar',
-    svgIcon: <CalendarIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/calendar/,
   },
   {
     href: '/wanted/episodes-missing',
@@ -349,6 +341,27 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     requiredPermission: Permission.ADMIN,
   },
   {
+    href: '/settings/mediamanagement',
+    messagesKey: 'settingsmediamanagement',
+    svgIcon: <FolderOpenIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/mediamanagement/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/connect',
+    messagesKey: 'settingsconnect',
+    svgIcon: <BellAlertIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/connect/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/profiles',
+    messagesKey: 'settingsprofiles',
+    svgIcon: <AdjustmentsHorizontalIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/profiles/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
     href: '/settings/rootfolders',
     messagesKey: 'settingsrootfolders',
     svgIcon: <FolderIcon className="mr-3 h-6 w-6" />,
@@ -418,9 +431,23 @@ const indexersGroupLinks: SidebarLinkProps[] = [
     activeRegExp: /^\/indexers\/history/,
     requiredPermission: Permission.ADMIN,
   },
+  {
+    href: '/indexers/proxies',
+    messagesKey: 'indexersproxies',
+    svgIcon: <GlobeAltIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/indexers\/proxies/,
+    requiredPermission: Permission.ADMIN,
+  },
 ];
 
 const topLevelLinks: SidebarLinkProps[] = [
+  // Movies and series share one calendar (#508).
+  {
+    href: '/calendar',
+    messagesKey: 'calendar',
+    svgIcon: <CalendarIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/calendar/,
+  },
   {
     href: '/users',
     messagesKey: 'users',
@@ -509,11 +536,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
   };
 
   // The sidebar's actual top-to-bottom order (#324): Discover & Request,
-  // Indexers, Downloaders, Movies, Series, Users, Settings, Docker.
+  // Indexers, Downloaders, Calendar, Movies, Series, Users, Settings, Docker.
   const navItems: NavItem[] = [
     groupItem(discoverGroup),
     groupItem(indexersGroup),
     groupItem(downloadersGroup),
+    linkItem('calendar'),
     groupItem(moviesGroup),
     groupItem(seriesGroup),
     linkItem('users'),

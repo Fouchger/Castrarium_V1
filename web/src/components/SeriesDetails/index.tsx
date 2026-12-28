@@ -518,7 +518,6 @@ const SeriesDetails = () => {
           <InteractiveSearch
             series={series}
             season={open.season}
-            episodes={episodes}
             onGrabbed={reload}
           />
         </Dialog>
@@ -526,9 +525,10 @@ const SeriesDetails = () => {
       {open?.name === 'episode' && (
         <EpisodeDialog
           series={series}
-          episode={open.episode}
+          episode={
+            episodes.find((e) => e.id === open.episode.id) ?? open.episode
+          }
           initialTab={open.tab}
-          episodes={episodes}
           onClose={close}
           onChanged={reload}
         />

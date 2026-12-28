@@ -2,12 +2,15 @@ package httpapi
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/connect"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/qbittorrent"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -99,18 +102,37 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		// Import into the movie's own folder, as Radarr does; it may have been
 		// edited or found under another name.
+		named := db.MovieNaming(ctx, pool, movie)
 		folder := movie.FolderPath
 		if folder == "" {
-			folder = mediaimport.MovieFolder(movie.RootFolder, movie.Title, movie.Year)
+			folder = mediaimport.MovieFolder(movie.RootFolder, named)
 		}
-		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, movie.Title, movie.Year)
+		var replaced []string
+		var old []connect.File
+		if records, err := db.ListMovieFiles(ctx, pool, movie.ID); err == nil {
+			for _, f := range records {
+				old = append(old, connectFile(folder, relativeVideoPath(folder, f), f.Quality, f.Size))
+				replaced = append(replaced, relativeVideoPath(folder, f))
+			}
+		}
+		file := importedFile(ctx, t.ContentPath, history.Quality, history.SourceTitle, movie.Title, naming.Current().StandardMovieFormat)
+		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, named, file)
 		if err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: importing %q for movie %d: %v", t.ContentPath, history.MovieID, err)
+			publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectMovie(ctx, pool, movie), connect.Movie)
 			continue // left in radarr-download, retried next run
 		}
+		if err := mediaimport.RemoveReplaced(destPath, replaced...); err != nil {
+			applog.Warnf("Movies", "removing the replaced file of movie %d: %v", history.MovieID, err)
+		}
+		setMovieFileDate(ctx, pool, movie.ID, destPath)
 		// Plex's partial-scan API rescans a directory, not a single file
 		// (#289) -- RefreshPath's own doc comment already says "folder".
-		refreshMediaServerPath(ctx, pool, "movie", filepath.Dir(destPath))
+		movie.FolderPath = filepath.Dir(destPath)
+		event := importEvent(connect.Media{Title: movie.Title, Year: movie.Year}, connect.Movie, nil, history.Quality)
+		event.SourcePath, event.DownloadID, event.DeletedFiles, event.IsUpgrade = t.ContentPath, t.Hash, old, len(old) > 0
+		event.Media, event.Release = connectMovie(ctx, pool, movie), &connect.Release{Title: history.SourceTitle, Quality: history.Quality, Indexer: history.IndexerName}
+		refreshUnlessConnected(ctx, pool, "movie", filepath.Dir(destPath), event)
 		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
 		if err := db.SetMovieFolderPath(ctx, pool, history.MovieID, filepath.Dir(destPath)); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: recording the folder of movie %d: %v", history.MovieID, err)
@@ -120,11 +142,26 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Movies", "CheckCompletedDownloads: marking movie %d imported: %v", history.MovieID, err)
 			continue
 		}
-		if err := setMovieFileSize(ctx, pool, history.MovieID, destPath); err != nil {
-			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file size of movie %d: %v", history.MovieID, err)
+		if err := recordImportedFile(ctx, pool, movie, destPath, history.Quality, history.SourceTitle, history.Data); err != nil {
+			applog.Warnf("Movies", "CheckCompletedDownloads: recording the file of movie %d: %v", history.MovieID, err)
 		}
+		importFailures.Delete(t.Hash)
+		for _, f := range old {
+			publishMovieFileDeleted(ctx, pool, movie, f, true)
+		}
+		var size int64
+		if info, err := os.Stat(destPath); err == nil {
+			size = info.Size()
+		}
+		event.Files = []connect.File{connectFile(movie.FolderPath, destPath, history.Quality, size)}
+		connect.Publish(pool, event)
 		plexsync.CompleteAndNotify(ctx, pool, "movie", movie.TmdbID, false)
-		if err := db.AddDownloadHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
+		data := history.Data
+		data.DroppedPath, data.ImportedPath = t.ContentPath, destPath
+		if info, err := os.Stat(destPath); err == nil {
+			data.Size = info.Size()
+		}
+		if err := db.AddMovieHistory(ctx, pool, history.MovieID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName, data); err != nil {
 			applog.Warnf("Movies", "CheckCompletedDownloads: recording import history: %v", err)
 		}
 		if err := client.SetTorrentCategory(ctx, t.Hash, radarrCompleteCategory); err != nil {
@@ -177,11 +214,19 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		}
 		// A season pack is a folder: import each episode in it.
 		s := &Server{DB: pool}
-		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality); handled {
+		before, err := db.ListSeriesEpisodes(ctx, pool, series.ID)
+		if err != nil {
+			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: listing the episodes of %d: %v", series.ID, err)
+			continue
+		}
+		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality, history.SourceTitle); handled {
 			if failed {
+				publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectSeries(ctx, pool, series), connect.Series)
 				continue // left in sonarr-download, retried next run
 			}
-			refreshMediaServerPath(ctx, pool, "tv", seriesDir(series))
+			importFailures.Delete(t.Hash)
+			refreshUnlessConnected(ctx, pool, "tv", seriesDir(series), seriesImportRefresh(ctx, pool, series))
+			publishImportComplete(ctx, pool, series, before, t.ContentPath, history.Quality, t.Hash)
 			plexsync.CompleteAndNotify(ctx, pool, "tv", series.TmdbID, false)
 			if err := db.AddEpisodeDownloadHistory(ctx, pool, history.EpisodeID, models.DownloadEventImported, history.SourceTitle, history.Quality, t.Hash, history.IndexerName); err != nil {
 				applog.Warnf("Series", "CheckCompletedEpisodeDownloads: recording import history: %v", err)
@@ -191,14 +236,17 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			}
 			continue
 		}
-		destPath, err := mediaimport.EpisodeInto(t.ContentPath, seriesDir(series), series.Title, series.Year, episode.SeasonNumber, episode.EpisodeNumber, series.SeasonFolder)
+		destPath, err := s.importEpisode(ctx, series, episode.ID, t.ContentPath, history.Quality, history.SourceTitle)
 		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
+			publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectSeries(ctx, pool, series), connect.Series)
 			continue // left in sonarr-download, retried next run
 		}
 		// See CheckCompletedDownloads' own note: RefreshPath wants a
 		// directory, not a single file (#289).
-		refreshMediaServerPath(ctx, pool, "tv", filepath.Dir(destPath))
+		importFailures.Delete(t.Hash)
+		refreshUnlessConnected(ctx, pool, "tv", filepath.Dir(destPath), seriesImportRefresh(ctx, pool, series))
+		publishImportComplete(ctx, pool, series, before, t.ContentPath, history.Quality, t.Hash)
 		pointTorrentAtImportedFile(ctx, client, t.Hash, t.ContentPath, destPath)
 
 		if err := db.MarkEpisodeImported(ctx, pool, history.EpisodeID, history.Quality); err != nil {

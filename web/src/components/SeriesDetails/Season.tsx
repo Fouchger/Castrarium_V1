@@ -7,12 +7,18 @@ import {
   progress,
 } from '@app/components/SeriesLibrary/utils';
 import {
+  ArrowDownTrayIcon,
+  BookmarkSlashIcon,
+  CheckCircleIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   ClockIcon,
   DocumentDuplicateIcon,
+  ExclamationTriangleIcon,
   MagnifyingGlassIcon,
   PencilSquareIcon,
+  QuestionMarkCircleIcon,
   UserIcon,
 } from '@heroicons/react/24/outline';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
@@ -60,23 +66,49 @@ export const progressColour = (
   return monitored ? 'bg-red-600' : 'bg-yellow-500';
 };
 
-const Status = ({ episode }: { episode: Episode }) => {
+export const Status = ({
+  episode,
+  text,
+}: {
+  episode: Episode;
+  /** spells the state out, as Sonarr's episode dialog does */
+  text?: boolean;
+}) => {
   const intl = useIntl();
-  const badge = 'rounded px-2 py-0.5 text-xs text-white';
-  const [colour, label, title] = episode.hasFile
-    ? ['bg-blue-600', episode.quality ?? '', formatBytes(episode.size)]
+  const [colour, Icon, label] = episode.hasFile
+    ? ['text-green-500', CheckCircleIcon, messages.downloaded]
     : episode.grabbed
-      ? ['bg-purple-600', intl.formatMessage(messages.downloading), '']
+      ? ['text-purple-400', ArrowDownTrayIcon, messages.downloading]
       : !episode.airDate
-        ? ['bg-gray-600', intl.formatMessage(messages.tba), '']
+        ? ['text-gray-400', QuestionMarkCircleIcon, messages.tba]
         : !aired(episode)
-          ? ['bg-gray-600', intl.formatMessage(messages.unaired), '']
+          ? ['text-gray-400', ClockIcon, messages.unaired]
           : episode.monitored
-            ? ['bg-red-600', intl.formatMessage(messages.missing), '']
-            : ['bg-yellow-600', intl.formatMessage(messages.notmonitored), ''];
+            ? ['text-red-500', ExclamationTriangleIcon, messages.missing]
+            : ['text-yellow-500', BookmarkSlashIcon, messages.notmonitored];
+
+  if (text) {
+    return (
+      <span className="flex items-center gap-1 rounded-full bg-gray-200 px-2 py-0.5 dark:bg-gray-700">
+        <Icon className={`h-3 w-3 ${colour}`} />
+        {intl.formatMessage(label)}
+      </span>
+    );
+  }
+  // a file shows its quality; every other state shows only its icon
+  if (episode.hasFile) {
+    return (
+      <span
+        className="rounded-full bg-gray-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-gray-200 dark:text-gray-900"
+        title={formatBytes(episode.size)}
+      >
+        • {episode.quality}
+      </span>
+    );
+  }
   return (
-    <span className={`${badge} ${colour}`} title={title}>
-      {label}
+    <span title={intl.formatMessage(label)} role="img" aria-label={intl.formatMessage(label)}>
+      <Icon className={`h-5 w-5 ${colour}`} />
     </span>
   );
 };
@@ -113,6 +145,11 @@ const Season = (props: SeasonProps) => {
     ],
     [messages.history, ClockIcon, props.onHistory, !stats.totalEpisodeCount],
   ] as const;
+  const SeasonIcon = !stats.episodeCount
+    ? ClockIcon
+    : stats.episodeFileCount >= stats.episodeCount
+      ? CheckIcon
+      : ExclamationTriangleIcon;
   const Chevron = props.expanded ? ChevronUpIcon : ChevronDownIcon;
 
   return (
@@ -139,6 +176,7 @@ const Season = (props: SeasonProps) => {
             size: formatBytes(stats.sizeOnDisk),
           })}
         >
+          <SeasonIcon className="mr-1 inline h-3 w-3" />
           {stats.episodeFileCount} / {stats.episodeCount}
         </span>
         {!!stats.sizeOnDisk && (

@@ -8,13 +8,12 @@ import (
 	"context"
 	"net/http"
 	"os"
-	"path/filepath"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
-	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -74,15 +73,6 @@ func ScanMovieDisk(ctx context.Context, pool *pgxpool.Pool) (diskScanResult, err
 	return result, nil
 }
 
-// setMovieFileSize records the size of a movie's file.
-func setMovieFileSize(ctx context.Context, pool *pgxpool.Pool, id int, file string) error {
-	info, err := os.Stat(file)
-	if err != nil || info.IsDir() {
-		return nil
-	}
-	return db.SetMovieFileSize(ctx, pool, id, info.Size())
-}
-
 // scanMovie re-checks one movie's files.
 func scanMovie(ctx context.Context, pool *pgxpool.Pool, m models.MovieLibraryEntry, result *diskScanResult) error {
 	if m.RootFolder == "" {
@@ -90,9 +80,12 @@ func scanMovie(ctx context.Context, pool *pgxpool.Pool, m models.MovieLibraryEnt
 	}
 	folder := m.FolderPath
 	if folder == "" {
-		folder = mediaimport.MovieFolder(m.RootFolder, m.Title, m.Year)
+		folder = mediaimport.MovieFolder(m.RootFolder, db.MovieNaming(ctx, pool, m))
 	}
-	state, file := inspectMovieFolder(m.RootFolder, folder, m.FolderPath != "")
+	if mediamanage.Current().CreateEmptyMovieFolders {
+		createEmptyFolder(m.RootFolder, folder)
+	}
+	state, _ := inspectMovieFolder(m.RootFolder, folder, m.FolderPath != "")
 	if state == diskUnknown {
 		return nil
 	}
@@ -102,23 +95,23 @@ func scanMovie(ctx context.Context, pool *pgxpool.Pool, m models.MovieLibraryEnt
 			return err
 		}
 	}
-	if state == diskHasFile {
-		if err := setMovieFileSize(ctx, pool, m.ID, file); err != nil {
-			return err
+	files, err := syncMovieFiles(ctx, pool, m, folder)
+	if err != nil {
+		return err
+	}
+	if err := applyMovieFiles(ctx, pool, m, files); err != nil {
+		return err
+	}
+	if len(files) > 0 {
+		if main := mainMovieFile(ctx, pool, m, folder); main != "" {
+			setMovieFileDate(ctx, pool, m.ID, main)
 		}
 	}
 	switch {
-	case state == diskHasFile && !m.HasFile:
-		if err := db.MarkMovieImported(ctx, pool, m.ID, models.ParseQuality(filepath.Base(file))); err != nil {
-			return err
-		}
-		plexsync.CompleteAndNotify(ctx, pool, "movie", m.TmdbID, false)
+	case len(files) > 0 && !m.HasFile:
 		result.Found++
-	case state == diskNoFile && m.HasFile:
+	case len(files) == 0 && m.HasFile:
 		applog.Infof("DiskScan", "%q has no file in %s any more", m.Title, folder)
-		if err := db.MarkMovieFileMissing(ctx, pool, m.ID); err != nil {
-			return err
-		}
 		result.Missing++
 	}
 	return nil

@@ -1,0 +1,65 @@
+# Ported from the Jackett project's own anibt definition
+# (https://github.com/Jackett/Jackett, src/Jackett.Common/Definitions/
+# anibt.yml, GPL-2.0-or-later, upgraded to Castrarium's GPL-3.0 per that
+# clause -- see THIRD_PARTY_LICENSES/jackett/NOTICE.md), simplified for
+# this engine's scope: first use of `response: type: xml` (#430) -- an RSS
+# feed whose rows ("rss > channel > item") and fields are all plain
+# tag-name CSS selectors, no torznab:attr namespace attributes at all (see
+# pornotorrent.yml for that half of #430 instead). Upstream's per-category
+# feed fan-out (manga/music/raw/stage, each its own search.paths entry,
+# #350's own per-path `categories:` mechanism) is dropped in favor of the
+# one default anime feed, and its `category`/`category_default` fields
+# (an optional-with-templated-default fallback this engine's Field.Default
+# doesn't itself template-render) are dropped too, since Result has no
+# category field to use them anyway. Its `sortField`/`sortOrder` inputs,
+# templated with the upstream `re_replace` *template function* (as
+# opposed to the post-extraction `re_replace` filter filters.go does
+# support), are dropped -- this engine has no custom template funcs
+# (#193's known gap), so a definition that needs one is left at the site's
+# own default sort instead. #429/#430.
+id: anibt
+name: Anibt
+description: "Anibt is a CHINESE Public aggregate indexer for ANIME"
+language: zh-CN
+type: public
+links:
+  - https://anibt.net/
+
+caps:
+  categorymappings:
+    - { id: anime, cat: TV/Anime, desc: "Anime", default: true }
+
+  modes:
+    search: [q]
+
+search:
+  paths:
+    - path: rss/magnets.xml
+      response:
+        type: xml
+  inputs:
+    q: "{{ .Keywords }}"
+
+  rows:
+    selector: rss > channel > item
+
+  fields:
+    title:
+      selector: title
+    details:
+      selector: link
+    download:
+      selector: enclosure
+      attribute: url
+    date:
+      selector: pubDate
+    size:
+      selector: fileSize
+    seeders:
+      text: 1
+    leechers:
+      text: 1
+    downloadvolumefactor:
+      text: 0
+    uploadvolumefactor:
+      text: 1

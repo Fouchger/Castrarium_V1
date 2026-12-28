@@ -20,7 +20,6 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
-	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
@@ -76,7 +75,7 @@ func (s *Server) handleListLibraryImportFolders(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve root folders.")
 		return
 	}
-	mapped, err := db.ListMovieFolderPaths(r.Context(), s.DB)
+	mapped, err := s.mappedMovieFolders(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
 		return
@@ -174,8 +173,10 @@ func (s *Server) handleLookupLibraryImport(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	for i := range results {
-		if _, err := db.GetMovieLibraryEntryByTmdbID(r.Context(), s.DB, results[i].TmdbID); err == nil {
-			results[i].IsExisting = true
+		// An entry with no file of its own takes the folder, so it is
+		// not a second copy.
+		if entry, err := db.GetMovieLibraryEntryByTmdbID(r.Context(), s.DB, results[i].TmdbID); err == nil {
+			results[i].IsExisting = hasMovieCopy(entry)
 		} else if !errors.Is(err, db.ErrNotFound) {
 			writeError(w, http.StatusInternalServerError, "Unable to retrieve the movie library.")
 			return
@@ -192,6 +193,9 @@ type libraryImportItem struct {
 	Monitored           bool   `json:"monitored"`
 	MonitorCollection   bool   `json:"monitorCollection"`
 	MinimumAvailability string `json:"minimumAvailability"`
+	// KeepVersion imports an extra copy of a movie already in the library,
+	// naming it "(Version N)".
+	KeepVersion bool `json:"keepVersion"`
 }
 
 type libraryImportBody struct {
@@ -252,6 +256,9 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 	if !validRelativePath(item.RelativePath) || !minimumAvailabilities[item.MinimumAvailability] {
 		return "Invalid request."
 	}
+	if _, err := db.GetLibraryQualityProfile(r.Context(), s.DB, item.QualityProfileID, models.MediaMovie); err != nil {
+		return "Invalid quality profile."
+	}
 	path := filepath.Join(rootPath, item.RelativePath)
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return "That folder no longer exists."
@@ -260,13 +267,9 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 	if err != nil {
 		return "TMDB lookup failed."
 	}
-	entry, err := db.AddMovieToLibrary(r.Context(), s.DB, item.TmdbID, details.Title, releaseYear(details.ReleaseDate), details.PosterPath, item.QualityProfileID, rootPath)
-	if errors.Is(err, db.ErrAlreadyInLibrary) {
-		return "This movie is already in the library."
-	}
-	if err != nil {
-		applog.Warnf("LibraryImport", "Adding tmdbId %d failed: %v", item.TmdbID, err)
-		return "Unable to add to the library."
+	entry, path, msg := s.addImportedMovie(r.Context(), rootPath, path, item, details)
+	if msg != "" {
+		return msg
 	}
 	if err := db.SetMovieImportOptions(r.Context(), s.DB, entry.ID, path, item.Monitored, item.MinimumAvailability); err != nil {
 		applog.Warnf("LibraryImport", "Saving import options for tmdbId %d failed: %v", item.TmdbID, err)
@@ -287,17 +290,19 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 			return "Added, but its collection could not be monitored."
 		}
 	}
-	file := findMovieFile(path)
-	if file == "" {
+	if findMovieFile(path) == "" {
 		return ""
 	}
-	if err := db.MarkMovieImported(r.Context(), s.DB, entry.ID, models.ParseQuality(filepath.Base(file))); err != nil {
-		applog.Warnf("LibraryImport", "MarkMovieImported for tmdbId %d failed: %v", item.TmdbID, err)
+	movie, err := db.GetMovieLibraryEntry(r.Context(), s.DB, entry.ID)
+	if err == nil {
+		var files []models.MovieFile
+		if files, err = syncMovieFiles(r.Context(), s.DB, movie, path); err == nil {
+			err = applyMovieFiles(r.Context(), s.DB, movie, files)
+		}
+	}
+	if err != nil {
+		applog.Warnf("LibraryImport", "Recording the file of tmdbId %d failed: %v", item.TmdbID, err)
 		return "Added, but it could not be marked as downloaded."
 	}
-	if err := setMovieFileSize(r.Context(), s.DB, entry.ID, file); err != nil {
-		applog.Warnf("LibraryImport", "Recording the file size of tmdbId %d failed: %v", item.TmdbID, err)
-	}
-	plexsync.CompleteAndNotify(r.Context(), s.DB, "movie", item.TmdbID, false)
 	return ""
 }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/redact"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // indexerView is an indexer as the UI shows it: the stored row plus what its
@@ -95,7 +97,7 @@ func (s *Server) handleTestIndexerSettings(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := testIndexer(r.Context(), ix); err != nil {
+	if err := testIndexer(r.Context(), s.DB, ix); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -277,7 +279,7 @@ func (s *Server) handleGrabIndexerRelease(w http.ResponseWriter, r *http.Request
 	}
 
 	start := time.Now()
-	err = addToDownloadClient(r.Context(), ix, body.DownloadURL)
+	err = addToDownloadClient(r.Context(), s.DB, ix, body.DownloadURL)
 	entry := db.IndexerHistoryEntry{
 		IndexerID: ix.ID, EventType: models.IndexerHistoryEventGrab, Source: models.IndexerSourceSearch,
 		Title: body.Title, Success: err == nil, ElapsedMs: int(time.Since(start).Milliseconds()),
@@ -298,7 +300,7 @@ func (s *Server) handleGrabIndexerRelease(w http.ResponseWriter, r *http.Request
 // has no session to fetch downloadURL itself, so this signs in and fetches
 // the file over Castrarium's own session instead (#384) -- see
 // sendReleaseToQbittorrentForIndexer.
-func addToDownloadClient(ctx context.Context, ix db.Indexer, downloadURL string) error {
+func addToDownloadClient(ctx context.Context, pool *pgxpool.Pool, ix db.Indexer, downloadURL string) error {
 	if !vpnTunnelHealthy(ctx) {
 		return ErrVPNTunnelDown
 	}
@@ -306,7 +308,7 @@ func addToDownloadClient(ctx context.Context, ix db.Indexer, downloadURL string)
 	if err != nil {
 		return ErrQbittorrentUnreachable
 	}
-	return sendReleaseToQbittorrentForIndexer(ctx, client, ix, downloadURL, "")
+	return sendReleaseToQbittorrentForIndexer(ctx, pool, client, ix, downloadURL, "")
 }
 
 // validFeedKey checks ?apikey= (or X-Api-Key) against either configured key.
@@ -371,7 +373,7 @@ func (s *Server) handleIndexerFeed(w http.ResponseWriter, r *http.Request) {
 			host = r.RemoteAddr
 		}
 		categories := parseIDList(q.Get("cat"))
-		releases, err := s.queryIndexer(r.Context(), ix, q.Get("q"), categories, db.IndexerHistoryEntry{
+		releases, err := s.queryIndexer(r.Context(), ix, q.Get("q"), categories, feedSearchParams(q), db.IndexerHistoryEntry{
 			Source: models.IndexerSourceFeed, Host: host, UserAgent: r.UserAgent(),
 		})
 		if err != nil {
@@ -386,5 +388,25 @@ func (s *Server) handleIndexerFeed(w http.ResponseWriter, r *http.Request) {
 		writeXML(w, http.StatusOK, body)
 	default:
 		feedError(w, http.StatusBadRequest, 202, "No such function")
+	}
+}
+
+// feedSearchParams reads a Torznab tvsearch/movie-style client's own
+// per-mode query parameters (#350) off the feed request -- season, ep,
+// imdbid and tvdbid, the parameters Sonarr/Radarr themselves query a
+// Torznab indexer with (q's own "t" is the mode: "tvsearch", "movie", ...;
+// "" and "search" both mean a plain keyword search, same as q.Get("t")
+// already is everywhere else this handler uses it). Forwarded unchanged to
+// SearchIndexer, which threads them into cardigann.Query (so a
+// search.inputs template can read them) and indexers.SearchWithParams (so
+// a proxied native-Torznab indexer gets them too) -- see #350's tracking
+// comment: previously nothing parsed these at all.
+func feedSearchParams(q url.Values) indexers.SearchParams {
+	return indexers.SearchParams{
+		Mode:   q.Get("t"),
+		Season: q.Get("season"),
+		Ep:     q.Get("ep"),
+		IMDBID: q.Get("imdbid"),
+		TVDBID: q.Get("tvdbid"),
 	}
 }

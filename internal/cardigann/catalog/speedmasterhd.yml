@@ -62,7 +62,9 @@ search:
   inputs:
     search: "{{ .Keywords }}"
     blah: "0"
-    orderby: added
+    # orderby is the sort column here (seeds=seeders, sort=desc is already
+    # descending) -- #550, confirmed against Jackett's own definition.
+    orderby: seeds
     sort: desc
   rows:
     selector: 'div.content_wrap > div.selection_wrap:has(a[href^="details.php?id="])'

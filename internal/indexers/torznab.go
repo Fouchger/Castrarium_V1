@@ -16,15 +16,37 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Fouchger/Castrarium/internal/indexerproxy"
 )
 
 // Target describes enough of an indexer row to query it; kept separate from
-// db.Indexer so this package has no dependency on the db package.
+// db.Indexer so this package has no dependency on the db package. Proxy
+// (#211/#349), when non-nil, routes this request through it -- for a
+// Torznab indexer that sits behind the same kind of Cloudflare IP-
+// reputation block a Cardigann one can (see internal/cardigann's own
+// use of indexerproxy).
 type Target struct {
 	BaseURL    string
 	APIPath    string
 	APIKey     string
 	Categories []int
+	Proxy      *indexerproxy.Config
+}
+
+const requestTimeout = 20 * time.Second
+
+// client returns a request client routed through t.Proxy, or the shared
+// default direct client when t.Proxy is nil.
+func (t Target) client() (*http.Client, error) {
+	if t.Proxy == nil {
+		return httpClient, nil
+	}
+	transport, err := t.Proxy.Transport()
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Timeout: requestTimeout, Transport: transport}, nil
 }
 
 type capsResponse struct {
@@ -69,6 +91,12 @@ type Release struct {
 	Grabs       *int      `json:"grabs,omitempty"`
 	Files       *int      `json:"files,omitempty"`
 	Categories  []int     `json:"categories,omitempty"`
+	// ImdbID ("tt…"), TmdbID and InfoHash are "" or 0 when not reported.
+	ImdbID   string `json:"imdbId,omitempty"`
+	TmdbID   int    `json:"tmdbId,omitempty"`
+	InfoHash string `json:"infoHash,omitempty"`
+	// IndexerFlags are the bits of models.IndexerFlags.
+	IndexerFlags int `json:"indexerFlags,omitempty"`
 }
 
 func (t Target) endpoint() (*url.URL, error) {
@@ -79,7 +107,7 @@ func (t Target) endpoint() (*url.URL, error) {
 	return u, nil
 }
 
-var httpClient = &http.Client{Timeout: 20 * time.Second}
+var httpClient = &http.Client{Timeout: requestTimeout}
 
 // TestCaps calls the indexer's `t=caps` endpoint to confirm it's reachable
 // and speaks Torznab/Newznab, mirroring Prowlarr's "Test" button.
@@ -99,7 +127,11 @@ func TestCaps(ctx context.Context, t Target) error {
 	if err != nil {
 		return err
 	}
-	resp, err := httpClient.Do(req)
+	client, err := t.client()
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("indexer unreachable: %w", err)
 	}
@@ -117,14 +149,62 @@ func TestCaps(ctx context.Context, t Target) error {
 // Search issues a `t=search` query against the indexer and returns its
 // parsed results, mirroring Prowlarr's manual Search page.
 func Search(ctx context.Context, t Target, query string, categories []int) ([]Release, error) {
+	return SearchWithParams(ctx, t, query, categories, SearchParams{})
+}
+
+// SearchParams carries the per-mode query parameters a Torznab/Newznab
+// search can take beyond free-text keywords and categories (#350) -- the
+// parameters a Sonarr/Radarr-style external client queries a Torznab feed
+// with: Mode picks the search type ("tvsearch", "movie", ...; "" and
+// "search" are equivalent, a plain keyword search), and Season/Ep/IMDBID/
+// TVDBID narrow it further. All are "" when the caller didn't supply one.
+type SearchParams struct {
+	Mode   string
+	Season string
+	Ep     string
+	IMDBID string
+	TVDBID string
+}
+
+// SearchWithParams is Search's counterpart for a caller that has per-mode
+// parameters to forward (#350) -- used when Castrarium itself is proxying
+// an external Torznab client's own tvsearch/movie/... request (see
+// httpapi.SearchIndexer) rather than running its own plain keyword search.
+// Search(ctx, t, query, categories) is just this with a zero SearchParams,
+// so every existing caller is unaffected.
+func SearchWithParams(ctx context.Context, t Target, query string, categories []int, p SearchParams) ([]Release, error) {
+	mode := p.Mode
+	if mode == "" {
+		mode = "search"
+	}
+	params := map[string]string{}
+	if query != "" {
+		params["q"] = query
+	}
+	if p.Season != "" {
+		params["season"] = p.Season
+	}
+	if p.Ep != "" {
+		params["ep"] = p.Ep
+	}
+	if id := strings.TrimPrefix(p.IMDBID, "tt"); id != "" {
+		params["imdbid"] = id
+	}
+	if p.TVDBID != "" {
+		params["tvdbid"] = p.TVDBID
+	}
+	return search(ctx, t, mode, params, categories)
+}
+
+func search(ctx context.Context, t Target, mode string, params map[string]string, categories []int) ([]Release, error) {
 	u, err := t.endpoint()
 	if err != nil {
 		return nil, err
 	}
 	q := u.Query()
-	q.Set("t", "search")
-	if query != "" {
-		q.Set("q", query)
+	q.Set("t", mode)
+	for name, value := range params {
+		q.Set(name, value)
 	}
 	if t.APIKey != "" {
 		q.Set("apikey", t.APIKey)
@@ -146,7 +226,11 @@ func Search(ctx context.Context, t Target, query string, categories []int) ([]Re
 	if err != nil {
 		return nil, err
 	}
-	resp, err := httpClient.Do(req)
+	client, err := t.client()
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("indexer unreachable: %w", err)
 	}
@@ -197,6 +281,39 @@ func releaseFromItem(item rssItem) Release {
 		case "category":
 			if err == nil {
 				r.Categories = append(r.Categories, num)
+			}
+		case "imdb", "imdbid":
+			if id, err := strconv.Atoi(strings.TrimPrefix(a.Value, "tt")); err == nil && id > 0 {
+				r.ImdbID = fmt.Sprintf("tt%07d", id)
+			}
+		case "tmdbid":
+			if err == nil {
+				r.TmdbID = num
+			}
+		case "infohash":
+			r.InfoHash = strings.ToLower(a.Value)
+		case "downloadvolumefactor":
+			// Radarr's flags: G_Freeleech, G_Halfleech and the two between.
+			switch a.Value {
+			case "0":
+				r.IndexerFlags |= 1
+			case "0.25":
+				r.IndexerFlags |= 256
+			case "0.5":
+				r.IndexerFlags |= 2
+			case "0.75":
+				r.IndexerFlags |= 512
+			}
+		case "uploadvolumefactor":
+			if a.Value == "2" {
+				r.IndexerFlags |= 4
+			}
+		case "tag":
+			switch strings.ToLower(a.Value) {
+			case "internal":
+				r.IndexerFlags |= 32
+			case "scene":
+				r.IndexerFlags |= 128
 			}
 		case "magneturl":
 			if strings.HasPrefix(a.Value, "magnet:") {

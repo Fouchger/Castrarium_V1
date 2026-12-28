@@ -14,6 +14,8 @@ name: ExtremeBits
 description: "ExtremeBits is a Private Torrent Tracker for EXTREME SPORTS"
 language: en-US
 type: private
+certificates:
+  - c6a4cf44c2515c3a26e9a8b607fe143ee023527f # Expired 17th Nov 2026
 links:
   - https://extremebits.net/
 
@@ -54,7 +56,9 @@ search:
     search: "{{ .Keywords }}"
     incl: 1
     searchin: 0
-    sort: 4
+    # 7 is seeders on this NexusPHP-style site's own Sort setting (#530,
+    # confirmed against Jackett's own definition for it).
+    sort: 7
     type: desc
   rows:
     selector: 'table.crowdedtablecenter > tbody > tr:has(a[href^="details.php?id="])'

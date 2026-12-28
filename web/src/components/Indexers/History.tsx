@@ -3,6 +3,14 @@
 // THIRD_PARTY_LICENSES/prowlarr/NOTICE.md).
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import { CustomFilterModal } from '@app/components/Indexers/CustomFilterModal';
+import {
+  customFilterKey,
+  evaluateFilter,
+  isCustomFilterKey,
+  type CustomFilter,
+  type FilterField,
+} from '@app/components/Indexers/customFilter';
 import {
   ConfirmModal,
   IndexerInfoModal,
@@ -50,6 +58,7 @@ import {
   FunnelIcon,
   InformationCircleIcon,
   MagnifyingGlassIcon,
+  PencilIcon,
   TableCellsIcon,
   TrashIcon,
 } from '@heroicons/react/24/solid';
@@ -69,6 +78,9 @@ const messages = defineMessages('components.Indexers.History', {
   delete: 'Delete',
   options: 'Options',
   filter: 'Filter',
+  newCustomFilter: 'New Custom Filter…',
+  editFilter: 'Edit Filter',
+  success: 'Success',
   all: 'All',
   grabbed: 'Release Grabbed',
   queried: 'Indexer Query',
@@ -119,6 +131,8 @@ const filters: Record<string, string> = {
   failed: '&success=false',
 };
 
+const NEW_CUSTOM_FILTER = '__newCustomFilter__';
+
 const IndexersHistory = () => {
   const intl = useIntl();
   const { addToast } = useToasts();
@@ -126,6 +140,10 @@ const IndexersHistory = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useStored('historyPageSize', 25);
   const [filter, setFilter] = useStored('historyFilter', 'all');
+  const [customFilters, setCustomFilters] = useStored<CustomFilter[]>(
+    'historyCustomFilters',
+    []
+  );
   const [ascending, setAscending] = useState(false);
   const [savedColumns, setColumns] = useStored(
     'historyColumns',
@@ -135,12 +153,16 @@ const IndexersHistory = () => {
     | { type: 'options' | 'clear' }
     | { type: 'info'; indexerId: number }
     | { type: 'details'; entry: HistoryEntry }
+    | { type: 'customFilter'; filter?: CustomFilter }
     | null
   >(null);
+  const activeCustomFilter = isCustomFilterKey(filter)
+    ? customFilters.find((f) => customFilterKey(f.id) === filter)
+    : undefined;
   const { data: indexers } = useSWR<Indexer[]>('/api/v1/indexer');
   const { data, error, mutate, isValidating } = useSWR<HistoryResponse>(
     `/api/v1/indexer/history?take=${pageSize}&skip=${(page - 1) * pageSize}${
-      filters[filter] ?? ''
+      filters[activeCustomFilter ? 'all' : filter] ?? ''
     }${ascending ? '&sortDirection=ascending' : ''}`,
     { keepPreviousData: true }
   );
@@ -148,7 +170,19 @@ const IndexersHistory = () => {
   const columns = mergeColumns(savedColumns, defaultColumns);
   const visible = columns.filter((c) => c.visible);
   const pages = Math.max(data?.pageInfo.pages ?? 1, 1);
-  const entries = data?.results ?? [];
+  const customFilterFields: FilterField<HistoryEntry>[] = [
+    { name: 'query', label: intl.formatMessage(messages.query), type: 'string', value: (h) => h.query ?? '' },
+    { name: 'indexer', label: intl.formatMessage(messages.indexer), type: 'string', value: (h) => h.indexerName },
+    { name: 'eventType', label: intl.formatMessage(messages.eventType), type: 'string', value: (h) => h.eventType },
+    { name: 'success', label: intl.formatMessage(messages.success), type: 'boolean', value: (h) => h.success },
+    { name: 'source', label: intl.formatMessage(messages.source), type: 'string', value: (h) => h.source ?? '' },
+    { name: 'host', label: intl.formatMessage(messages.host), type: 'string', value: (h) => h.host ?? '' },
+    { name: 'elapsed', label: intl.formatMessage(messages.elapsed), type: 'number', value: (h) => h.elapsedMs },
+    { name: 'date', label: intl.formatMessage(messages.date), type: 'date', value: (h) => h.createdAt },
+  ];
+  const entries = (data?.results ?? []).filter(
+    (h) => !activeCustomFilter || evaluateFilter(h, customFilterFields, activeCustomFilter)
+  );
   const labels: Record<string, string> = {
     eventType: intl.formatMessage(messages.eventType),
     indexer: intl.formatMessage(messages.indexer),
@@ -307,13 +341,33 @@ const IndexersHistory = () => {
             icon={FunnelIcon}
             selected={filter}
             onSelect={(key) => {
+              if (key === NEW_CUSTOM_FILTER) {
+                setDialog({ type: 'customFilter' });
+                return;
+              }
               setFilter(key);
               setPage(1);
             }}
-            options={(['all', 'grabbed', 'queried', 'failed'] as const).map(
-              (key) => ({ key, label: intl.formatMessage(messages[key]) })
-            )}
+            options={[
+              ...(['all', 'grabbed', 'queried', 'failed'] as const).map(
+                (key) => ({ key, label: intl.formatMessage(messages[key]) })
+              ),
+              ...customFilters.map((f) => ({
+                key: customFilterKey(f.id),
+                label: f.name,
+              })),
+              { key: NEW_CUSTOM_FILTER, label: intl.formatMessage(messages.newCustomFilter) },
+            ]}
           />
+          {activeCustomFilter && (
+            <ToolbarButton
+              label={intl.formatMessage(messages.editFilter)}
+              icon={PencilIcon}
+              onClick={() =>
+                setDialog({ type: 'customFilter', filter: activeCustomFilter })
+              }
+            />
+          )}
         </ToolbarSection>
       </Toolbar>
 
@@ -469,6 +523,34 @@ const IndexersHistory = () => {
               ))}
           </dl>
         </PModal>
+      )}
+      {dialog?.type === 'customFilter' && (
+        <CustomFilterModal
+          fields={customFilterFields}
+          filter={dialog.filter}
+          onClose={close}
+          onSave={(saved) => {
+            setCustomFilters([
+              ...customFilters.filter((f) => f.id !== saved.id),
+              saved,
+            ]);
+            setFilter(customFilterKey(saved.id));
+            setPage(1);
+            close();
+          }}
+          onDelete={
+            dialog.filter
+              ? () => {
+                  setCustomFilters(
+                    customFilters.filter((f) => f.id !== dialog.filter?.id)
+                  );
+                  setFilter('all');
+                  setPage(1);
+                  close();
+                }
+              : undefined
+          }
+        />
       )}
     </IndexersLayout>
   );

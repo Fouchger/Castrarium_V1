@@ -19,20 +19,60 @@ type MovieLibraryEntry struct {
 	RootFolder       string    `json:"rootFolder"`
 	HasFile          bool      `json:"hasFile"`
 	FileQuality      string    `json:"fileQuality,omitempty"`
-	QualityCutoff    string    `json:"-"`
+	Profile          QualityProfile `json:"-"`
 	CutoffUnmet      bool      `json:"cutoffUnmet"`
 	AddedAt          time.Time `json:"addedAt"`
 	// FolderPath is the movie's own folder, "" if not recorded yet.
 	FolderPath          string `json:"-"`
 	MinimumAvailability string `json:"minimumAvailability"`
+	// Version is 1, or higher for an extra copy of a movie already in the
+	// library.
+	Version int `json:"version"`
 }
 
-// MovieCollection is a TMDB collection's monitoring options, Radarr's
+// MovieCollection is a TMDB collection and its monitoring options, Radarr's
 // MovieCollection.
 type MovieCollection struct {
-	TmdbID              int    `json:"tmdbId"`
+	TmdbID              int        `json:"tmdbId"`
+	Title               string     `json:"title"`
+	Overview            string     `json:"overview"`
+	PosterPath          string     `json:"posterPath"`
+	BackdropPath        string     `json:"backdropPath"`
+	Monitored           bool       `json:"monitored"`
+	QualityProfileID    int        `json:"qualityProfileId"`
+	RootFolder          string     `json:"rootFolderPath"`
+	MinimumAvailability string     `json:"minimumAvailability"`
+	SearchOnAdd         bool       `json:"searchOnAdd"`
+	Tags                []int      `json:"tags"`
+	LastInfoSync        *time.Time `json:"lastInfoSync,omitempty"`
+}
+
+// CollectionMovie is one movie of a stored collection.
+type CollectionMovie struct {
+	TmdbID           int      `json:"tmdbId"`
+	Title            string   `json:"title"`
+	Year             int      `json:"year"`
+	Overview         string   `json:"overview"`
+	PosterPath       string   `json:"posterPath"`
+	InCinemas        string   `json:"inCinemas"`
+	DigitalRelease   string   `json:"digitalRelease"`
+	PhysicalRelease  string   `json:"physicalRelease"`
+	Runtime          int      `json:"runtime"`
+	Genres           []string `json:"genres"`
+	Certification    string   `json:"certification"`
+	ImdbID           string   `json:"imdbId"`
+	YoutubeTrailerID string   `json:"youTubeTrailerId"`
+	TmdbRating       float64  `json:"tmdbRating"`
+	TmdbVotes        int      `json:"tmdbVotes"`
+	// Worked out when listed.
+	Status      string `json:"status"`
+	Folder      string `json:"folder"`
+	IsExisting  bool   `json:"isExisting"`
+	IsExcluded  bool   `json:"isExcluded"`
+	IsAvailable bool   `json:"isAvailable"`
+	// The library entry, when IsExisting.
+	LibraryID           int    `json:"libraryId,omitempty"`
 	Monitored           bool   `json:"monitored"`
-	QualityProfileID    int    `json:"qualityProfileId"`
-	RootFolder          string `json:"rootFolder"`
-	MinimumAvailability string `json:"minimumAvailability"`
+	HasFile             bool   `json:"hasFile"`
+	MinimumAvailability string `json:"-"`
 }

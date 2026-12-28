@@ -7,11 +7,13 @@
 // responses only (no JSON/XML), and a subset of Jackett's filter pipeline.
 // #383 added a login block (form POST + cookie session, for a private
 // tracker's username/password) and a JSON response mode, both still
-// narrower than Jackett's own: no XML/Torznab response type, no 2FA/CAPTCHA
-// handling, and a JSON field selector is a flat/dot-path key lookup rather
-// than a full JSONPath. #431 added login.method: cookie (a user-pasted raw
-// session-cookie string, for a tracker with no credentialed login request at
-// all). See issue #193 for the original phased plan.
+// narrower than Jackett's own: no 2FA/CAPTCHA handling, and a JSON field
+// selector is a flat/dot-path key lookup rather than a full JSONPath.
+// #431 added login.method: cookie (a user-pasted raw session-cookie
+// string, for a tracker with no credentialed login request at all). #430
+// added the third and last of Jackett's own `response.type` values, xml
+// (an RSS/Torznab-shaped document, selected the same CSS-selector way as
+// the html type). See issue #193 for the original phased plan.
 package cardigann
 
 import "fmt"
@@ -46,6 +48,14 @@ type Definition struct {
 	// which gets its download link directly from search.fields.download as
 	// it always has.
 	Download *DownloadBlock `yaml:"download,omitempty"`
+	// Certificates (#468) lists SHA-1 fingerprints (40 lowercase hex
+	// digits, no separators) of TLS certificates to accept for this
+	// definition's own hosts even when they don't otherwise validate --
+	// Jackett/Prowlarr's own `certificates:` block, for a site that
+	// knowingly serves a certificate issued to a different name (ebb.la
+	// serving its sister site audiobookbay.lu's cert, see ebookbay.yml).
+	// Every other host's certificate is still checked normally.
+	Certificates []string `yaml:"certificates,omitempty"`
 }
 
 // DownloadBlock is a definition's top-level `download:` block, Jackett's
@@ -66,12 +76,53 @@ type DownloadSelector struct {
 	Filters   []Filter `yaml:"filters,omitempty"`
 }
 
-// SettingField is one entry in a definition's `settings:` block.
+// SettingField is one entry in a definition's `settings:` block. Type is
+// typically "text" or "password" (#383); #531 adds "checkbox" (a plain
+// true/false, rendered as .Config.<name> == "true") and "select" (one of
+// Options' own Value strings), for a definition that has its own
+// Sort/Order-from-the-site settings upstream, matching Prowlarr's add/edit
+// dialog for it.
 type SettingField struct {
 	Name     string `yaml:"name" json:"name"`
 	Type     string `yaml:"type" json:"type"`
 	Label    string `yaml:"label" json:"label"`
 	Required bool   `yaml:"required,omitempty" json:"required,omitempty"`
+	// Help is the field's help text, shown under it the same way
+	// Prowlarr's own add/edit dialog does for a setting like this.
+	Help string `yaml:"help,omitempty" json:"help,omitempty"`
+	// Default pre-fills a new indexer's config, and is also what a saved
+	// indexer with no value of its own for this field falls back to (e.g.
+	// one saved before this field existed) -- see DefaultedConfig.
+	Default string `yaml:"default,omitempty" json:"default,omitempty"`
+	// Options is this field's own choices, for type "select".
+	Options []SettingOption `yaml:"options,omitempty" json:"options,omitempty"`
+}
+
+// SettingOption is one choice of a "select"-type SettingField.
+type SettingOption struct {
+	Value string `yaml:"value" json:"value"`
+	Label string `yaml:"label" json:"label"`
+}
+
+// DefaultedConfig returns config with every one of def's Settings that has
+// a Default and no value of its own in config filled in -- so a template
+// referencing .Config.<name> never renders empty just because the admin
+// never touched that field (#531). config itself is never modified.
+func DefaultedConfig(def *Definition, config map[string]string) map[string]string {
+	out := make(map[string]string, len(config)+len(def.Settings))
+	for k, v := range config {
+		out[k] = v
+	}
+	for _, f := range def.Settings {
+		if f.Default == "" {
+			continue
+		}
+		if v, ok := out[f.Name]; ok && v != "" {
+			continue
+		}
+		out[f.Name] = f.Default
+	}
+	return out
 }
 
 // LoginBlock describes a private tracker's sign-in flow: a form POST whose
@@ -190,9 +241,15 @@ type SearchBlock struct {
 }
 
 // SearchPath is one candidate request path, as a Go template rendered
-// against the search query (see templateContext). v1 always uses the
-// first path; Cardigann's own per-path `categories` selection (choosing
-// a path by requested category) is a later phase.
+// against the search query (see templateContext). Categories (#350)
+// scopes this path to a set of the definition's own tracker category ids
+// (one of caps.categorymappings' own `id` values each, not a standard
+// Torznab id) -- see selectSearchPath for how a query's requested
+// categories pick among several paths, Cardigann's own convention
+// (https://github.com/Jackett/Jackett/wiki/Definition-format#search): a
+// leading "!" entry negates the list, e.g. `["!", 901, 902]` meaning "use
+// this path unless only those categories were requested". A path with no
+// Categories at all is a catch-all.
 type SearchPath struct {
 	Path       string         `yaml:"path"`
 	Categories []string       `yaml:"categories,omitempty"`
@@ -201,12 +258,29 @@ type SearchPath struct {
 	// body (#434) instead of the default: appended to Path as a GET query
 	// string.
 	Method string `yaml:"method,omitempty"`
+	// Inputs (#350) are this path's own extra/override request parameters,
+	// on top of (or, with InheritInputs false, instead of) the search-level
+	// SearchBlock.Inputs -- Jackett's own per-path convention
+	// (https://github.com/Jackett/Jackett/wiki/Definition-format#search):
+	// "list of (extra) arguments which should be added for this path."
+	// Rendered the same way SearchBlock.Inputs is, via effectiveSearchInputs.
+	Inputs map[string]string `yaml:"inputs,omitempty"`
+	// InheritInputs (#350) is Jackett's own "boolean option to disable input
+	// inheritance from the search level inputs list" -- default true
+	// (unset/nil) when the search-level Inputs are used as this path's base
+	// and its own Inputs are added/overridden on top; false uses this
+	// path's Inputs alone, ignoring the search-level list entirely. A
+	// pointer so "unset" (true) and "explicitly false" are distinguishable.
+	InheritInputs *bool `yaml:"inheritinputs,omitempty"`
 }
 
 // ResponseBlock names the response body's format. An empty/missing block
 // means "html" (goquery/CSS selectors), matching every definition before
 // #383. "json" switches row/field selectors to the dot-path JSON key
 // lookup ParseJSONResults implements -- see that function's doc comment.
+// "xml" (#430) parses an RSS/Torznab-shaped document and runs the same
+// CSS-selector row/field pipeline the html type uses -- see
+// ParseXMLResults and newXMLDocument's doc comments.
 type ResponseBlock struct {
 	Type string `yaml:"type"`
 }

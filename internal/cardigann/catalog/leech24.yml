@@ -7,12 +7,15 @@
 # `keywordsfilters` (a re_replace prepending "+" to each search word) isn't
 # supported -- Keywords is sent as-is -- and the .Config-driven
 # freeleech/sort/order toggles and .Categories selection are dropped to
-# fixed defaults. #352 batch 31 (#431).
+# fixed defaults, seeders/descending rather than upstream's own defaults
+# (#550). #352 batch 31 (#431).
 id: leech24
 name: leech24
 description: "leech24 is a Private Torrent Tracker for MOVIES / TV / GENERAL"
 language: en-US
 type: private
+certificates:
+  - 5d263f5abbb3448711801378991bf115c95d9a33 # invalid subject
 links:
   - https://leech24.net/
 
@@ -53,7 +56,9 @@ login:
 
 search:
   paths:
-    - path: "torrents-search.php?search={{ .Keywords }}&incldead=1&freeleech=0&lang=0&sort=id&order=desc"
+    # sort=seeders is a real value upstream's own Sort setting offers for
+    # this site (#550, confirmed against Jackett's own definition).
+    - path: "torrents-search.php?search={{ .Keywords }}&incldead=1&freeleech=0&lang=0&sort=seeders&order=desc"
   rows:
     selector: 'table.ttable_headinner tr.t-row:has(a[href^="download.php?id="])'
   fields:

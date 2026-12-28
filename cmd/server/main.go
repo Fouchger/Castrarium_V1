@@ -21,11 +21,14 @@ import (
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
 	"github.com/Fouchger/Castrarium/internal/httpapi"
+	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/jobs"
+	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/Fouchger/Castrarium/internal/version"
 )
 
 // stopRetryingIfPermanent wraps a grab error asynq won't get anywhere
@@ -47,6 +50,10 @@ func stopRetryingIfPermanent(err error) error {
 // plexScanJobID is the Jobs table's one registered scheduled job for now
 // (see internal/jobs) — a periodic re-run of the same library scan the
 // Plex settings page can already trigger manually.
+// The checks behind Connect's Health Issue trigger (#543).
+const healthCheckJobID = "health-check"
+const healthCheckInterval = 15 * time.Minute
+
 const plexScanJobID = "plex-library-scan"
 
 // plexScanInterval is fixed for now; Settings > Jobs & Cache doesn't yet
@@ -114,6 +121,9 @@ func main() {
 	if err := db.Migrate(ctx, pool); err != nil {
 		applog.Fatalf("Database", "migration failed: %v", err)
 	}
+	if err := db.LoadMediaManagement(ctx, pool); err != nil {
+		applog.Warnf("Settings", "loading media management settings: %v", err)
+	}
 
 	if err := db.BootstrapDiscoverSliders(ctx, pool); err != nil {
 		applog.Fatalf("Database", "discover slider bootstrap failed: %v", err)
@@ -166,10 +176,20 @@ func main() {
 	queue := jobqueue.New(cfg.RedisAddr)
 	defer queue.Close()
 	queue.RegisterSmokeTestHandler()
-	autosearch.RegisterHandler(queue, pool, httpapi.SearchIndexer, func(ctx context.Context, movieID int, downloadURL, title, indexerName string) error {
-		return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, downloadURL, title, indexerName))
+	autosearch.RegisterHandler(queue, autosearch.MovieSearcher{
+		Pool: pool, Search: httpapi.SearchMovieIndexer(pool), Queued: httpapi.QueuedMovieGrab(pool),
+		Grab: func(ctx context.Context, movieID int, grab models.ReleaseGrab) error {
+			return stopRetryingIfPermanent(httpapi.GrabMovieRelease(ctx, pool, movieID, grab))
+		},
 	})
-	autosearch.RegisterEpisodeHandler(queue, pool, httpapi.SearchIndexer, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
+	// Episode searches. SearchFunc has no pool param of its own (autosearch.go's own doc
+	// comment: this file stays free of an internal/httpapi import), so
+	// indexer-proxy resolution (#349/#211) is threaded through by closing
+	// over pool here instead.
+	searchIndexer := func(ctx context.Context, ix db.Indexer, query string, categories []int) ([]indexers.Release, error) {
+		return httpapi.SearchIndexer(ctx, pool, ix, query, categories, indexers.SearchParams{})
+	}
+	autosearch.RegisterEpisodeHandler(queue, pool, searchIndexer, func(ctx context.Context, episodeID int, downloadURL, title, indexerName string) error {
 		return stopRetryingIfPermanent(httpapi.GrabEpisodeRelease(ctx, pool, episodeID, downloadURL, title, indexerName))
 	})
 	if err := queue.Start(ctx); err != nil {
@@ -198,6 +218,10 @@ func main() {
 	jobs.Register(downloadMonitorJobID, "Download Monitor", downloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedDownloads(ctx, pool)
 	})
+	httpapi.PublishApplicationUpdate(ctx, pool, version.CommitSHA)
+	jobs.Register(healthCheckJobID, "Health Check", healthCheckInterval, func(ctx context.Context) {
+		httpapi.CheckHealth(ctx, pool)
+	})
 	jobs.Register(episodeDownloadMonitorJobID, "Episode Download Monitor", episodeDownloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedEpisodeDownloads(ctx, pool)
 	})
@@ -206,7 +230,7 @@ func main() {
 			applog.Warnf("DiskScan", "scheduled scan: %v", err)
 		}
 	})
-	jobs.Register(collectionSyncJobID, "Refresh Monitored Collections", collectionSyncInterval, func(ctx context.Context) {
+	jobs.Register(collectionSyncJobID, "Refresh Collections", collectionSyncInterval, func(ctx context.Context) {
 		httpapi.SyncMonitoredCollections(ctx, pool)
 	})
 	jobs.Register(movieRefreshJobID, "Refresh Movies", movieRefreshInterval, func(ctx context.Context) {
@@ -247,6 +271,9 @@ func main() {
 				applog.Warnf("AutoSearch", "enqueueing %s S%02dE%02d: %v", e.SeriesTitle, e.SeasonNumber, e.EpisodeNumber, err)
 			}
 		}
+	})
+	jobs.Register("recycle-bin-cleanup", "Clean Up Recycle Bin", 24*time.Hour, func(ctx context.Context) {
+		httpapi.CleanRecycleBin(ctx, pool)
 	})
 	jobs.Register(seriesRefreshJobID, "Series Refresh", seriesRefreshInterval, func(ctx context.Context) {
 		httpapi.RefreshMonitoredSeries(ctx, pool)

@@ -38,12 +38,13 @@ import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
 import { Tab, TabGroup, TabList, TabPanel, TabPanels } from '@headlessui/react';
 import {
+  ArrowPathIcon,
   CheckIcon,
   Cog6ToothIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid';
 import axios from 'axios';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { useSWRConfig } from 'swr';
 
@@ -82,6 +83,17 @@ const messages = defineMessages('components.Indexers.IndexerModals', {
   priority: 'Indexer Priority',
   priorityHelp:
     'Indexer Priority from 1 (Highest) to 50 (Lowest). Default: 25.',
+  seedRatio: 'Seed Ratio',
+  seedRatioHelp:
+    "Overrides qbittorrent's default seed ratio limit for a release grabbed from this indexer.",
+  seedTime: 'Seed Time',
+  seedTimeHelp:
+    "Minutes. Overrides qbittorrent's default seeding time limit for a release grabbed from this indexer.",
+  seedNoOverride: 'qbittorrent default',
+  minimumSeeders: 'Minimum Seeders',
+  minimumSeedersHelp:
+    'Never automatically grab a release from this indexer with fewer seeders than this.',
+  minimumSeedersDefault: 'Project default (5)',
   advanced: 'Show advanced settings',
   test: 'Test',
   testSuccess: 'Indexer test succeeded.',
@@ -122,6 +134,14 @@ const messages = defineMessages('components.Indexers.IndexerModals', {
   grab: 'Grab',
   date: 'Date',
   source: 'Source',
+  bulkAdd: 'Test & Add All Public Indexers',
+  bulkAddHelp:
+    'Tests every public indexer not already added, with Cloudflare bypass on, and adds whichever ones pass.',
+  bulkAddProgress: 'Testing {done} of {total}…',
+  bulkAddNone: 'Every public indexer is already added.',
+  bulkAddAllPassed: 'Added {added} indexer(s).',
+  bulkAddDone: 'Added {added} indexer(s), {failed} failed.',
+  bulkAddFailedReason: '{name}: {error}',
 });
 
 export const useIndexerRefresh = () => {
@@ -139,9 +159,26 @@ export const categoryOptions = (categories: Category[]) =>
     })),
   ]);
 
+type BulkAddResult = {
+  catalogId: string;
+  name: string;
+  added: boolean;
+  error?: string;
+};
+
+type BulkAddProgress = {
+  total: number;
+  done: number;
+  finished: boolean;
+  results: BulkAddResult[];
+};
+
 export const AddIndexerModal = ({ onClose }: { onClose: () => void }) => {
   const intl = useIntl();
+  const { addToast } = useToasts();
+  const refresh = useIndexerRefresh();
   const { data, error } = useSWR<CatalogEntry[]>('/api/v1/indexer/catalog');
+  const { data: indexers } = useSWR<Indexer[]>('/api/v1/indexer');
   const [filter, setFilter] = useState('');
   const [protocols, setProtocols] = useState<(string | number)[]>([]);
   const [languages, setLanguages] = useState<(string | number)[]>([]);
@@ -149,7 +186,104 @@ export const AddIndexerModal = ({ onClose }: { onClose: () => void }) => {
   const [categories, setCategories] = useState<(string | number)[]>([]);
   const [sort, setSort] = useState<Sort>({ key: 'name', ascending: true });
   const [picked, setPicked] = useState<CatalogEntry | null>(null);
-  const catalog = useMemo(() => data ?? [], [data]);
+  // A catalog entry already added as an indexer (matched on
+  // settings.catalogId) is dropped from the picker (#463) -- except
+  // kind: 'generic' (Generic Torznab/Newznab), which stays addable more
+  // than once, same as Prowlarr's own always-available generic entries.
+  const addedCatalogIds = useMemo(
+    () =>
+      new Set(
+        (indexers ?? [])
+          .map((ix) => ix.settings?.catalogId)
+          .filter((id): id is string => !!id)
+      ),
+    [indexers]
+  );
+  const catalog = useMemo(
+    () =>
+      (data ?? []).filter(
+        (e) => e.kind === 'generic' || !addedCatalogIds.has(e.id)
+      ),
+    [data, addedCatalogIds]
+  );
+
+  // #465: test every public indexer not yet added (Cloudflare bypass on)
+  // and add whichever ones pass. Runs as a background job on the server
+  // (a single test can take up to ~55s), polled here for progress.
+  const [bulkAdding, setBulkAdding] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState<BulkAddProgress | null>(
+    null
+  );
+  const bulkStopped = useRef(false);
+  useEffect(() => () => {
+    bulkStopped.current = true;
+  }, []);
+  const pollBulkAdd = (jobId: string) => {
+    const tick = async () => {
+      if (bulkStopped.current) {
+        return;
+      }
+      try {
+        const { data: progress } = await axios.get<BulkAddProgress>(
+          `/api/v1/indexer/bulk-add/${jobId}`
+        );
+        if (bulkStopped.current) {
+          return;
+        }
+        setBulkProgress(progress);
+        if (progress.finished) {
+          setBulkAdding(false);
+          const added = progress.results.filter((r) => r.added).length;
+          const failed = progress.results.length - added;
+          addToast(
+            failed
+              ? intl.formatMessage(messages.bulkAddDone, { added, failed })
+              : intl.formatMessage(messages.bulkAddAllPassed, { added }),
+            { appearance: failed ? 'info' : 'success', autoDismiss: true }
+          );
+          refresh();
+          return;
+        }
+      } catch (e) {
+        if (bulkStopped.current) {
+          return;
+        }
+        setBulkAdding(false);
+        addToast(errorText(e), { appearance: 'error', autoDismiss: true });
+        return;
+      }
+      setTimeout(tick, 1500);
+    };
+    tick();
+  };
+  const startBulkAdd = async () => {
+    setBulkAdding(true);
+    setBulkProgress(null);
+    try {
+      const { data: started } = await axios.post<{
+        jobId: string;
+        total: number;
+      }>('/api/v1/indexer/bulk-add/start');
+      if (!started.total) {
+        setBulkAdding(false);
+        addToast(intl.formatMessage(messages.bulkAddNone), {
+          appearance: 'info',
+          autoDismiss: true,
+        });
+        return;
+      }
+      setBulkProgress({
+        total: started.total,
+        done: 0,
+        finished: false,
+        results: [],
+      });
+      pollBulkAdd(started.jobId);
+    } catch (e) {
+      setBulkAdding(false);
+      addToast(errorText(e), { appearance: 'error', autoDismiss: true });
+    }
+  };
 
   const unique = (values: string[]) =>
     Array.from(new Set(values.filter(Boolean))).sort();
@@ -258,6 +392,40 @@ export const AddIndexerModal = ({ onClose }: { onClose: () => void }) => {
       <div className="mb-3 rounded-md border border-cyan-500/50 bg-cyan-500/10 p-3">
         {intl.formatMessage(messages.supports)}
       </div>
+      <div className="mb-3 flex items-center gap-3">
+        <Button
+          onClick={startBulkAdd}
+          disabled={bulkAdding || !data}
+          title={intl.formatMessage(messages.bulkAddHelp)}
+        >
+          {bulkAdding && (
+            <ArrowPathIcon className="mr-2 h-4 w-4 animate-spin" />
+          )}
+          {intl.formatMessage(messages.bulkAdd)}
+        </Button>
+        {bulkProgress && !bulkProgress.finished && (
+          <span>
+            {intl.formatMessage(messages.bulkAddProgress, {
+              done: bulkProgress.done,
+              total: bulkProgress.total,
+            })}
+          </span>
+        )}
+      </div>
+      {bulkProgress?.finished && bulkProgress.results.some((r) => !r.added) && (
+        <div className="mb-3 rounded-md border border-yellow-500/50 bg-yellow-500/10 p-3">
+          {bulkProgress.results
+            .filter((r) => !r.added)
+            .map((r) => (
+              <div key={r.catalogId}>
+                {intl.formatMessage(messages.bulkAddFailedReason, {
+                  name: r.name,
+                  error: r.error,
+                })}
+              </div>
+            ))}
+        </div>
+      )}
       {!data && !error && <LoadingSpinner />}
       {error && (
         <p className="text-red-500">
@@ -365,6 +533,9 @@ export const EditIndexerModal = ({
           categories: [] as number[],
           priority: 25,
           tags: '',
+          seedRatio: undefined as number | undefined,
+          seedTime: undefined as number | undefined,
+          minimumSeeders: undefined as number | undefined,
         }
   );
   // The definition's credential/option fields (#383), e.g. a private
@@ -614,33 +785,62 @@ export const EditIndexerModal = ({
               </Button>
             </FormRow>
           )}
-          {settingFields.map((field) => (
-            <FormRow key={field.name} label={field.label} htmlFor={field.name}>
-              {field.type === 'password' ? (
-                <SensitiveInput
-                  id={field.name}
-                  type="text"
-                  value={values.config[field.name] ?? ''}
-                  onChange={(e) =>
-                    set({
-                      config: { ...values.config, [field.name]: e.target.value },
-                    })
-                  }
-                />
-              ) : (
-                <input
-                  id={field.name}
-                  type="text"
-                  value={values.config[field.name] ?? ''}
-                  onChange={(e) =>
-                    set({
-                      config: { ...values.config, [field.name]: e.target.value },
-                    })
-                  }
-                />
-              )}
-            </FormRow>
-          ))}
+          {settingFields.map((field) => {
+            // A field's own Default (#531, e.g. TorrentLeech's Sort/Order)
+            // shows until the admin picks something else -- mirrored
+            // server-side by cardigann.DefaultedConfig for a saved indexer
+            // whose config predates the field, or whose form never touched
+            // it at all.
+            const value = values.config[field.name] ?? field.default ?? '';
+            const onChangeConfig = (v: string) =>
+              set({ config: { ...values.config, [field.name]: v } });
+            return (
+              <FormRow
+                key={field.name}
+                label={field.label}
+                htmlFor={field.name}
+                help={field.help}
+              >
+                {field.type === 'password' ? (
+                  <SensitiveInput
+                    id={field.name}
+                    type="text"
+                    value={value}
+                    onChange={(e) => onChangeConfig(e.target.value)}
+                  />
+                ) : field.type === 'checkbox' ? (
+                  <input
+                    id={field.name}
+                    type="checkbox"
+                    className="mt-2"
+                    checked={value === 'true'}
+                    onChange={() =>
+                      onChangeConfig(value === 'true' ? 'false' : 'true')
+                    }
+                  />
+                ) : field.type === 'select' ? (
+                  <select
+                    id={field.name}
+                    value={value}
+                    onChange={(e) => onChangeConfig(e.target.value)}
+                  >
+                    {(field.options ?? []).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={field.name}
+                    type="text"
+                    value={value}
+                    onChange={(e) => onChangeConfig(e.target.value)}
+                  />
+                )}
+              </FormRow>
+            );
+          })}
         </>
       )}
       {text(
@@ -663,6 +863,67 @@ export const EditIndexerModal = ({
             onChange={(e) => set({ priority: Number(e.target.value) })}
           />
         </FormRow>
+      )}
+      {advanced && values.protocol === 'torrent' && (
+        <>
+          <FormRow
+            label={intl.formatMessage(messages.seedRatio)}
+            help={intl.formatMessage(messages.seedRatioHelp)}
+            htmlFor="seedRatio"
+          >
+            <input
+              id="seedRatio"
+              type="number"
+              min={0}
+              step={0.1}
+              placeholder={intl.formatMessage(messages.seedNoOverride)}
+              value={values.seedRatio ?? ''}
+              onChange={(e) =>
+                set({
+                  seedRatio: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            />
+          </FormRow>
+          <FormRow
+            label={intl.formatMessage(messages.seedTime)}
+            help={intl.formatMessage(messages.seedTimeHelp)}
+            htmlFor="seedTime"
+          >
+            <input
+              id="seedTime"
+              type="number"
+              min={0}
+              placeholder={intl.formatMessage(messages.seedNoOverride)}
+              value={values.seedTime ?? ''}
+              onChange={(e) =>
+                set({
+                  seedTime: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            />
+          </FormRow>
+          <FormRow
+            label={intl.formatMessage(messages.minimumSeeders)}
+            help={intl.formatMessage(messages.minimumSeedersHelp)}
+            htmlFor="minimumSeeders"
+          >
+            <input
+              id="minimumSeeders"
+              type="number"
+              min={0}
+              placeholder={intl.formatMessage(messages.minimumSeedersDefault)}
+              value={values.minimumSeeders ?? ''}
+              onChange={(e) =>
+                set({
+                  minimumSeeders: e.target.value
+                    ? Number(e.target.value)
+                    : undefined,
+                })
+              }
+            />
+          </FormRow>
+        </>
       )}
       {problem && (
         <p role="alert" className="break-words text-red-500">
