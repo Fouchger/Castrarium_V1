@@ -24,6 +24,9 @@ const hostDirKey = "CASTRARIUM_HOST_DIR"
 // name only once that has fully succeeded, so a bad file changes nothing. The
 // process must restart afterwards.
 func (s *Service) Restore(ctx context.Context, path string) error {
+	// A restore runs to the end: a dropped connection or a closed browser tab must
+	// not stop it between moving the old database aside and the new one in.
+	ctx = context.WithoutCancel(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

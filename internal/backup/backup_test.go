@@ -139,6 +139,23 @@ func TestBadBackupChangesNothing(t *testing.T) {
 	}
 }
 
+// The request that started a restore can go away; the restore must not.
+func TestRestoreSurvivesACancelledRequest(t *testing.T) {
+	ctx, s, dsn := testService(t, "backup_cancelled")
+	addUser(t, ctx, s.pool, "kept@example.test")
+	made, err := s.Create(ctx, Manual)
+	must(t, err)
+	addUser(t, ctx, s.pool, "later@example.test")
+	path, err := s.Path(made.ID)
+	must(t, err)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	must(t, s.Restore(cancelled, path))
+	if got := users(t, ctx, dsn); got != "kept@example.test" {
+		t.Fatalf("users after restore = %q", got)
+	}
+}
+
 func touch(t *testing.T, s *Service, kind Kind, name string, age time.Duration) {
 	t.Helper()
 	dir := filepath.Join(s.Dir, string(kind))
