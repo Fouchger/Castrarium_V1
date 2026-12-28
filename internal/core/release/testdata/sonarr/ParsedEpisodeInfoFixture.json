@@ -1,0 +1,37 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/ParsedEpisodeInfoFixture.cs",
+ "methods": [
+  {
+   "name": "should_get_release_type",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.Title.S01-S03.1080p.BluRay.x264-RlsGrp",
+     "expect": {
+      "releaseType": "MultiSeasonPack"
+     }
+    },
+    {
+     "input": "Series.Title.S01.1080p.BluRay.x264-RlsGrp",
+     "expect": {
+      "releaseType": "SeasonPack"
+     }
+    },
+    {
+     "input": "Series.Title.S01E01-E02.1080p.BluRay.x264-RlsGrp",
+     "expect": {
+      "releaseType": "MultiEpisode"
+     }
+    },
+    {
+     "input": "Series.Title.S01E01.1080p.BluRay.x264-RlsGrp",
+     "expect": {
+      "releaseType": "SingleEpisode"
+     }
+    }
+   ]
+  }
+ ]
+}
