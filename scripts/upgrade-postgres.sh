@@ -34,7 +34,20 @@ OLD_CONTAINER=castrarium-pg-upgrade-old
 NEW_CONTAINER=castrarium-pg-upgrade-new
 
 # --- Is there anything to do? ------------------------------------------
-[[ -s "$DATA/$NEW/docker/PG_VERSION" ]] && exit 0
+# The state of a cluster: PostgreSQL rewrites this file whenever it runs.
+cluster_state() { cksum <"$DATA/$1/docker/global/pg_control"; }
+
+COPIED="$DATA/$NEW/.upgraded-from" # the major copied from, and its state then
+if [[ -s "$DATA/$NEW/docker/PG_VERSION" ]]; then
+  if [[ -f "$COPIED" ]]; then
+    read -r from state <"$COPIED"
+    if [[ -f "$DATA/$from/docker/global/pg_control" && "$(cluster_state "$from")" != "$state" ]]; then
+      die "PostgreSQL $from has run since its data was copied to $NEW, so the copy is out of date.
+  To copy it again, move $DATA/$NEW elsewhere and re-run. To keep the $NEW data, delete $DATA/$from."
+    fi
+  fi
+  exit 0
+fi
 
 OLD=""
 for f in "$DATA"/*/docker/PG_VERSION; do
@@ -189,6 +202,7 @@ docker stop -t 60 "$NEW_CONTAINER" >/dev/null
 docker stop -t 60 "$OLD_CONTAINER" >/dev/null
 # A new-major container that was refused may have left an empty folder behind.
 rm -rf "${DATA:?}/${NEW:?}"
+printf '%s %s\n' "$OLD" "$(cluster_state "$OLD")" >"$STAGE/$NEW/.upgraded-from"
 mv "$STAGE/$NEW" "$DATA/$NEW"
 finished=true
 

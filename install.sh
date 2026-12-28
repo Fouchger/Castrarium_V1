@@ -139,27 +139,28 @@ else
 fi
 chmod 600 .env
 
+# --- Images -------------------------------------------------------------
+# Pulled before anything is stopped: if this fails, the install is untouched.
+info "Pulling the ${IMAGE_TAG} image ..."
+docker compose -f docker-compose.yml.new pull
+
 # --- PostgreSQL major upgrade ------------------------------------------
 # A newer postgres major cannot open the old data folder, so it is converted
 # first (#717). The new compose file only replaces the old one afterwards: if
 # the upgrade fails, this install is left as it was.
 PG_MAJOR="$(sed -n 's/^ *image: postgres:\([0-9]*\).*/\1/p' docker-compose.yml.new | head -1)"
-if [[ -n "$PG_MAJOR" ]] && compgen -G 'appdata/postgres/*/docker/PG_VERSION' >/dev/null \
-  && [[ ! -s "appdata/postgres/${PG_MAJOR}/docker/PG_VERSION" ]]; then
-  info "Upgrading the database to PostgreSQL ${PG_MAJOR} ..."
+# The script also runs once the new data exists, to check that the old data
+# has not been used since it was copied.
+if [[ -n "$PG_MAJOR" ]] && compgen -G 'appdata/postgres/*/docker/PG_VERSION' >/dev/null; then
   curl -fsSL "${REPO_RAW}/scripts/upgrade-postgres.sh" -o upgrade-postgres.sh
   bash upgrade-postgres.sh "$INSTALL_DIR" "$PG_MAJOR" \
     || fail "The database upgrade failed. docker-compose.yml was not changed, so this install still runs as before."
-  ok "Database upgraded to PostgreSQL ${PG_MAJOR}"
 fi
 
 mv docker-compose.yml.new docker-compose.yml
 ok "Wrote ${INSTALL_DIR}/docker-compose.yml (image tag: ${IMAGE_TAG}, port: ${PORT})"
 
 # --- Start --------------------------------------------------------------
-info "Pulling the ${IMAGE_TAG} image ..."
-docker compose pull
-
 info "Starting Castrarium ..."
 docker compose up -d
 

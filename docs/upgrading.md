@@ -16,8 +16,10 @@ PostgreSQL cannot open the data of an older major version, so the installer conv
 3. It restores the dumps into PostgreSQL 19 in a staging folder and compares every table's row count.
 4. It moves the result to `appdata/postgres/19` and starts the new stack.
 
-The old data stays in `appdata/postgres/18`; delete it once you are happy. You need free space of at least twice the
-size of that folder. If anything fails, `docker-compose.yml` is not changed and the old containers are started again.
+The old data stays in `appdata/postgres/18`; delete it once you are happy. If PostgreSQL 18 runs again after the
+upgrade, the installer says that the copy is out of date instead of switching to it. You need free space of at
+least twice the size of that folder. If anything fails, `docker-compose.yml` is not changed and the old containers
+are started again.
 
 The in-app update does not change the PostgreSQL major version, so it is not affected.
 

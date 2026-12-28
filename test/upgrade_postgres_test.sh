@@ -101,6 +101,24 @@ bash "$SCRIPT" "$dir" "$NEW"
 running "$PROJECT-db" || fail "the second run stopped the database"
 remove
 
+echo "== refuses a copy the old data has moved on from"
+start_old_again() {
+  service db postgres "postgres:$OLD" -v "$dir/appdata/postgres/$OLD:/var/lib/postgresql/$OLD"
+  wait_ready "$PROJECT-db"
+}
+start_old_again
+sql "$PROJECT-db" "INSERT INTO titles (name) VALUES ('written after the copy')" >/dev/null
+docker stop "$PROJECT-db" >/dev/null
+remove
+if bash "$SCRIPT" "$dir" "$NEW"; then fail "an out of date copy was accepted"; fi
+mv "$dir/appdata/postgres/$NEW" "$WORK/stale"
+bash "$SCRIPT" "$dir" "$NEW"
+service db postgres "postgres:$NEW" -v "$dir/appdata/postgres:/var/lib/postgresql"
+wait_ready "$PROJECT-db"
+[[ "$(sql "$PROJECT-db" "SELECT count(*) FROM titles WHERE name = 'written after the copy'")" == 1 ]] ||
+  fail "the second copy misses what was written"
+remove
+
 echo "== refuses a downgrade"
 if bash "$SCRIPT" "$dir" 17; then fail "a downgrade was accepted"; fi
 
