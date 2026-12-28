@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -103,4 +104,23 @@ func (s *Server) checkSeriesPath(ctx context.Context, seriesID int, dir string) 
 		return err
 	}
 	return pathConflict(dir, roots, others)
+}
+
+// checkDeletable refuses when the folder of any of library is not its own.
+func (s *Server) checkDeletable(ctx context.Context, library []models.SeriesLibraryEntry) error {
+	for _, series := range library {
+		if _, err := s.ownSeriesDir(ctx, series); err != nil {
+			return fmt.Errorf("%q: %w", series.Title, err)
+		}
+	}
+	return nil
+}
+
+// writeSeriesDeleteError answers a failed checkDeletable.
+func writeSeriesDeleteError(w http.ResponseWriter, err error, outcome string) {
+	if errors.Is(err, errSharedSeriesFolder) {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("%v, so %s", err, outcome))
+		return
+	}
+	writeError(w, http.StatusInternalServerError, "Unable to check the series folders.")
 }

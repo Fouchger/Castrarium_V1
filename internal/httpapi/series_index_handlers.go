@@ -217,6 +217,10 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "DeleteSeriesFiles":
+		if err := s.checkDeletable(r.Context(), library); err != nil {
+			writeSeriesDeleteError(w, err, "no files were deleted.")
+			return
+		}
 		runSeriesCommand(body.Name, func(ctx context.Context) {
 			for _, series := range library {
 				s.deleteEpisodeFiles(ctx, series)
@@ -322,6 +326,18 @@ func (s *Server) handleDeleteSeriesBulk(w http.ResponseWriter, r *http.Request) 
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.SeriesIDs) == 0 {
 		writeError(w, http.StatusBadRequest, "A valid seriesIds is required.")
 		return
+	}
+	// Check every folder first, so that a refusal deletes nothing.
+	if body.DeleteFiles {
+		library, err := s.seriesByIDs(r.Context(), body.SeriesIDs)
+		if err == nil {
+			err = s.checkDeletable(r.Context(), library)
+		}
+		if err != nil {
+			applog.Warnf("Series", "deleting series: %v", err)
+			writeSeriesDeleteError(w, err, "nothing was deleted. Untick Delete Series Files to remove the series from the library only.")
+			return
+		}
 	}
 	for _, id := range body.SeriesIDs {
 		if err := s.deleteSeries(r.Context(), id, body.DeleteFiles); err != nil {
