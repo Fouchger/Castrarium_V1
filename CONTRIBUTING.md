@@ -4,7 +4,7 @@
 
 The agreed design is [docs/design/target-architecture.md](docs/design/target-architecture.md), with the
 [download pipeline](docs/design/download-pipeline.md) and [decision engine](docs/design/decision-engine.md) designs
-under it (still proposed). Work that contradicts it needs a PR that changes the design first.
+under it. Work that contradicts it needs a PR that changes the design first.
 
 ## Branching model
 

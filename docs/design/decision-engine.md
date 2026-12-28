@@ -1,6 +1,6 @@
 # Design: decision engine
 
-Status: **proposed** · Issue: [#728](https://github.com/Fouchger/Castrarium/issues/728) · Companion: [download pipeline](download-pipeline.md)
+Status: **agreed** (28 December 2026) · Issue: [#728](https://github.com/Fouchger/Castrarium/issues/728) · Companion: [download pipeline](download-pipeline.md)
 
 It answers one question: **given these releases, which may be grabbed for this title, in what order, and why not
 the others?** The same code judges finished files at import.
@@ -102,7 +102,7 @@ episodes can point at the wrong thing (#629, #684).
 
 | Option | Effect |
 |---|---|
-| **A. TVDB numbering for series** (recommended) | Matches releases, Sonarr and Seerr. Needs a TVDB API key and a one-time remap of existing series. TMDB stays for discovery and artwork. |
+| **A. TVDB numbering for series** (chosen) | Matches releases, Sonarr and Seerr. Needs a TVDB API key and a one-time remap of existing series. TMDB stays for discovery and artwork. |
 | B. Keep TMDB, store a mapping | No remap, but a mapping table to build and maintain, with gaps for anime and long-running shows. |
 
 With either option each episode stores season and episode, **absolute number**, air date, and scene numbers, so
@@ -191,9 +191,9 @@ The steps are those of the [pipeline design](download-pipeline.md), section 8.
    current values.
 4. **Afterwards:** custom formats and languages: model and rules first, then the settings pages from upstream.
 
-## 10. Decisions for the owner
+## 10. Decisions (accepted 28 December 2026)
 
-| # | Question | Recommendation |
+| # | Question | Decision |
 |---|---|---|
 | D2 | TVDB or TMDB numbering for series? | TVDB (section 5) |
 | D5 | Add the `regexp2` dependency? | Yes (section 3) |
