@@ -4,8 +4,8 @@ You make a release travel safely from grab to library file, run everything in th
 
 Read first: [team rules and coverage](README.md), [target architecture](../design/target-architecture.md), [pipeline design](../design/download-pipeline.md) (its section 7 safety invariants are not negotiable).
 
-**You own:** `internal/core/{grab,track,importer,library,events,sched}`, `internal/{qbittorrent,mediaimport,grabber,jobqueue,jobs,notifications,connect,downloaders}`, `cmd/{worker,grabber}`; queue, history, wanted and downloader screens.
-**You do not own:** release parsing, matching and indexers (Developer 2); compose, CI, auth and the frontend shell (Developer 3).
+**You own:** `internal/core/{grab,track,importer,library,events,sched}`, `internal/{qbittorrent,mediaimport,grabber,jobqueue,jobs,notifications,connect,downloaders,mediamanage,blocklist,plexsync,jellyfinsync,embysync}`, `cmd/{worker,grabber}`; queue, history, wanted and downloader screens.
+**You do not own:** release parsing, matching and indexers (Developer 2); compose, `dockerctl`, CI, auth and the frontend shell (Developer 3).
 
 ## Every issue is done when
 
@@ -21,14 +21,17 @@ Work top to bottom. Within a phase take P0, then P1, P2, P3. If an issue is bloc
 
 ### Phase A: stop data loss
 
-Start now. Done when tests for invariants 1, 2, 4 and 5 pass and cross-seed injection is off.
+Start now, in this order. This is all of step 0 in the pipeline design. Done when tests for its safety invariants 1, 2, 4 and 5 pass and cross-seed injection is off.
 
 | Issue | Priority | Task |
 |---|---|---|
-| #594 | P0 | Imported torrents are moved into the library, so torrent removal deletes files |
 | #596 | P0 | Grabber takes the app's search and grab jobs off the shared queue and fails them |
 | #611 | P0 | Executable or archive downloads are imported and delete the existing movie |
+| #758 | P0 | Step 0: turn cross-seed injection off until the new cross-seed path exists |
 | #626 | P0 | Upgrading one episode deletes a multi-episode file that holds others |
+| #635 | P2 | Existing files without quality tags are treated as Unknown and replaced |
+| #631 | P1 | Deleting a series with files can remove folders shared with other series |
+| #630 | P1 | Add Series from the library files shows into the first folder of any type |
 
 ### Phase B: core foundation
 
@@ -37,7 +40,6 @@ Needs #718 and #724 from Developer 3. Done when migrations apply to a copy of a 
 | Issue | Priority | Task |
 |---|---|---|
 | #734 | P0 | Core skeleton, download tables and DownloadClient interface |
-| #572 | P2 | Business logic lives in httpapi, and the grabber imports the HTTP layer |
 | #571 | P2 | Scheduler is in memory, so daily jobs may never run |
 
 ### Phase C: grab, track and import (pipeline steps 5)
@@ -69,6 +71,7 @@ Includes the end-to-end test with a real qBittorrent container. Done when folder
 | #723 | P2 | Several multi-step writes are not transactional |
 | #726 | P2 | N+1 queries, whole-library loads and unindexed torrent hash lookups |
 | #735 | P1 | Worker process: run tracking, import and scheduling outside the app |
+| #759 | P1 | Backfill and adoption of existing downloads into the new download table |
 
 ### Phase D: request to available, events and notifications (step 6)
 
@@ -88,6 +91,7 @@ Done when a request reaches available end to end and every event survives a rest
 | #692 | P2 | Selecting no notification types sends every type |
 | #697 | P2 | Web Push is offered in the UI but cannot work |
 | #742 | P2 | Seerr notification parity: email templates and media failed |
+| #761 | P1 | Persisted events and one request status calculation |
 
 ### Phase E: downloaders, Grabber and cross-seed (steps 7 and 9)
 
@@ -96,6 +100,8 @@ Covers the autobrr, cross-seed and qbit_manage features. Done when no grab logic
 | Issue | Priority | Task |
 |---|---|---|
 | #602 | P1 | IRC instant-grab and indexer-search grabs are never imported |
+| #760 | P1 | release/push endpoint and the Grabber's retry queue |
+| #572 | P2 | Business logic lives in httpapi, and the grabber imports the HTTP layer |
 | #652 | P2 | Resolve two-step downloads in cross-seed injection |
 | #669 | P1 | Cross-seed injects on size alone and can re-download into the library |
 | #672 | P1 | Any user in an announce channel can make Castrarium download an arbitrary URL |
@@ -110,14 +116,6 @@ Covers the autobrr, cross-seed and qbit_manage features. Done when no grab logic
 | #574 | P3 | Torznab URL shown in Grabber settings is not reachable from other machines |
 | #587 | P2 | Grabber logs write tracker passkeys from failed download URLs |
 | #588 | P2 | Installs seeded by older versions keep the qBittorrent login bypass |
-| #666 | P1 | An unset CASTRARIUM_HOST_DIR makes the app create downloaders on stray host folders |
-| #670 | P1 | VPN passwords containing $ are silently corrupted by Compose interpolation |
-| #676 | P2 | Separate library and download mounts defeat hardlinks and can hide paths from qBittorrent |
-| #677 | P2 | Every VPN, WebUI and Docker Hub secret is exposed to containers that do not need it |
-| #678 | P2 | Changing the WebUI or torrenting port breaks access to qBittorrent |
-| #679 | P2 | No VPN port forwarding support |
-| #680 | P2 | The UI can disable the VPN kill switch, and gluetun restarts strand qBittorrent |
-| #747 | P3 | Gluetun server selection and provider options |
 
 ### Phase F: subtitles
 

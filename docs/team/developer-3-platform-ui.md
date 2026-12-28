@@ -4,7 +4,7 @@ You make the product safe to work on, secure and installable, complete the Seerr
 
 Read first: [team rules and coverage](README.md), [target architecture](../design/target-architecture.md), [purple theme](../design/theme-purple.css) and [preview](../design/theme-preview.html).
 
-**You own:** compose files, Dockerfiles, `.github/`, `install.sh`, `internal/{auth,db,dockerctl,config,settingsapi,plexapi,plexsync,jellyfin*,emby*,tmdb}`, request and user features, the `web/` shell, theme and shared components.
+**You own:** compose files, Dockerfiles, `.github/`, `install.sh`, `internal/{auth,db,dockerctl,dotenv,config,settingsapi,plexapi,jellyfinapi,embyapi,tmdb,ratings,cache,ratelimit,applog,redact,version,githubrepo,nextjs}`, request and user features, the `web/` shell, theme and shared components.
 **You do not own:** grab, tracking, import and notifications delivery (Developer 1); parsing, matching and indexers (Developer 2).
 
 ## Every issue is done when
@@ -21,7 +21,7 @@ Work top to bottom. Within a phase take P0, then P1, P2, P3. If an issue is bloc
 
 ### Phase A: CI and database safety
 
-Start now; Developer 1 is waiting on #718 and #724.
+Start now, in the order listed. Developer 1's new tables are waiting on #718 and #724.
 
 | Issue | Priority | Task |
 |---|---|---|
@@ -31,9 +31,9 @@ Start now; Developer 1 is waiting on #718 and #724.
 | #724 | P2 | Migrations have no ordering, checksum or downgrade protection |
 | #717 | P1 | PostgreSQL major upgrades have no path and crash-loop existing installs |
 
-### Phase B: platform and containers
+### Phase B: urgent platform, security and Seerr work
 
-Done when a clean install and an upgrade both work on amd64 and arm64, without root.
+Every remaining P0 and P1. #736 is blocked until Developer 1 delivers the worker process (#735): take the next one meanwhile.
 
 | Issue | Priority | Task |
 |---|---|---|
@@ -41,6 +41,23 @@ Done when a clean install and an upgrade both work on amd64 and arm64, without r
 | #558 | P1 | Containers run as root with no PUID/PGID, so qBittorrent cannot write to /data |
 | #559 | P1 | Next.js child is not supervised and the app container has no healthcheck |
 | #562 | P1 | Production images build on end-of-life Go, Node and Alpine versions |
+| #736 | P1 | castrarium-worker container in compose, images and installer |
+| #666 | P1 | An unset CASTRARIUM_HOST_DIR makes the app create downloaders on stray host folders |
+| #670 | P1 | VPN passwords containing $ are silently corrupted by Compose interpolation |
+| #577 | P1 | Sign-in limiter lets an unauthenticated client exhaust server memory |
+| #578 | P1 | Jellyfin and Emby accounts are auto-created even when new sign-ins are disabled |
+| #703 | P1 | Source-application URLs 404: no redirect layer for Seerr, *arr or Prowlarr routes |
+| #687 | P1 | Request button is hidden for partially available, processing and deleted titles |
+| #689 | P1 | Seerr's Issues feature is absent |
+| #690 | P1 | Jellyfin and Emby libraries are never synced on a schedule |
+| #704 | P1 | Request management missing from detail pages and collections |
+
+### Phase C: platform and containers
+
+Done, with phase B, when a clean install and an upgrade both work on amd64 and arm64, without root.
+
+| Issue | Priority | Task |
+|---|---|---|
 | #563 | P2 | Server has no graceful shutdown; updates and mount changes kill work in flight |
 | #564 | P2 | App self-recreate is fire-and-forget and concurrent compose actions are unguarded |
 | #565 | P2 | In-app update leaves solver, Redis, proxy and compose file on old versions |
@@ -49,17 +66,19 @@ Done when a clean install and an upgrade both work on amd64 and arm64, without r
 | #568 | P2 | Images are amd64 only, so installation fails on ARM hosts |
 | #569 | P2 | Flat network with fixed DB password lets any sidecar reach Postgres and Redis |
 | #573 | P2 | Workflows use an admin personal token that bypasses branch protection |
+| #676 | P2 | Separate library and download mounts defeat hardlinks and can hide paths from qBittorrent |
+| #677 | P2 | Every VPN, WebUI and Docker Hub secret is exposed to containers that do not need it |
+| #678 | P2 | Changing the WebUI or torrenting port breaks access to qBittorrent |
+| #679 | P2 | No VPN port forwarding support |
+| #680 | P2 | The UI can disable the VPN kill switch, and gluetun restarts strand qBittorrent |
 | #575 | P3 | Docs and wiki omit the grabber service; dev stack differs from production |
-| #736 | P1 | castrarium-worker container in compose, images and installer |
 
-### Phase C: security
+### Phase D: security
 
-Done when the permission guard of every route is tested.
+Done, with phase B, when the permission guard of every route is tested.
 
 | Issue | Priority | Task |
 |---|---|---|
-| #577 | P1 | Sign-in limiter lets an unauthenticated client exhaust server memory |
-| #578 | P1 | Jellyfin and Emby accounts are auto-created even when new sign-ins are disabled |
 | #579 | P2 | New users have no permissions by default and cannot request anything |
 | #580 | P2 | Permission editor offers permissions that nothing enforces |
 | #581 | P2 | User management is missing quotas, import, linking and bulk edit |
@@ -73,7 +92,7 @@ Done when the permission guard of every route is tested.
 | #591 | P3 | No security headers on any page |
 | #592 | P3 | API key handling is fail-open for bad X-API-User and not constant time |
 
-### Phase D: purple theme, Sonarr shell and frontend quality
+### Phase E: purple theme, Sonarr shell and frontend quality
 
 Restyle a page only when its owner has no open pull request on it. Every existing and source URL must work.
 
@@ -82,25 +101,22 @@ Restyle a page only when its owner has no open pull request on it. Every existin
 | #737 | P2 | Purple theme from Sonarr 5 colour tokens |
 | #738 | P2 | Sonarr 5 application shell |
 | #739 | P2 | Restyle existing pages into the Sonarr 5 design |
-| #703 | P1 | Source-application URLs 404: no redirect layer for Seerr, *arr or Prowlarr routes |
 | #707 | P2 | About 72% of UI strings are untranslated in the 37 offered languages |
 | #708 | P2 | TMDB content ignores the user's language and discover region preferences |
 | #709 | P2 | Failed loads and failed actions leave endless spinners or silent no-ops |
 | #711 | P2 | Frontend has no tests or lint step |
-| #712 | P3 | PWA assets ship but manifest and service worker are never linked |
-| #713 | P3 | Request modal lacks dialog semantics and keyboard handling |
 | #740 | P2 | System pages and Statistics, from Sonarr |
 | #722 | P2 | Sessions and history tables grow without limit |
+| #712 | P3 | PWA assets ship but manifest and service worker are never linked |
+| #713 | P3 | Request modal lacks dialog semantics and keyboard handling |
+| #747 | P3 | Gluetun server selection and provider options |
 
-### Phase E: Seerr features
+### Phase F: Seerr features
 
-Developer 1 owns request status calculation and notification delivery; you own the request features and screens.
+Developer 1 owns request status, notification delivery and the media server scanners; you own the request features, screens and media server clients. 4K is out of scope: remove its permissions and controls (#695, #580).
 
 | Issue | Priority | Task |
 |---|---|---|
-| #687 | P1 | Request button is hidden for partially available, processing and deleted titles |
-| #689 | P1 | Seerr's Issues feature is absent |
-| #690 | P1 | Jellyfin and Emby libraries are never synced on a schedule |
 | #693 | P2 | Request and discover settings are saved but have no effect |
 | #694 | P2 | Request quotas are not implemented |
 | #695 | P2 | 4K requests, request editing and override rules are missing |
@@ -108,11 +124,10 @@ Developer 1 owns request status calculation and notification delivery; you own t
 | #699 | P2 | Tag blocklist runs only on settings save and clears entries while rebuilding |
 | #700 | P2 | Search drops people from results |
 | #701 | P2 | Request lifecycle, scanners and notification routing are largely untested |
-| #704 | P1 | Request management missing from detail pages and collections |
 | #705 | P2 | Request button stays after a successful request from a detail page |
 | #741 | P2 | Missing Seerr pages and media management |
 
-### Phase F: documentation
+### Phase G: documentation
 
 
 

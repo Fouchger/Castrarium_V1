@@ -4,7 +4,7 @@ You make sure the right release is chosen, indexers return it, and the movie, se
 
 Read first: [team rules and coverage](README.md), [target architecture](../design/target-architecture.md), [decision engine design](../design/decision-engine.md).
 
-**You own:** `internal/core/{release,decision,music,books}`, `internal/{autosearch,cardigann,indexers,indexerproxy,cfsolver,models,naming,mediainfo}`, `cfsolver-py/`, `tools/fixtures`; indexer, profile, library and interactive search screens.
+**You own:** `internal/core/{release,decision,music,books}`, `internal/{autosearch,cardigann,indexers,indexerproxy,cfsolver,models,naming,mediainfo,tvdb}`, `cfsolver-py/`, `tools/fixtures`; indexer, profile, library and interactive search screens.
 **You do not own:** grab, tracking and import (Developer 1); compose, CI, auth and the frontend shell (Developer 3).
 
 ## Every issue is done when
@@ -25,7 +25,7 @@ Also agree with Developer 1 the types passed to the grab service. Done when ever
 
 | Issue | Priority | Task |
 |---|---|---|
-| #733 | P0 | Step 2: upstream parser test cases, then the release parser |
+| #733 | P0 | Step 2a: upstream parser test cases and decision types |
 | #753 | P0 | Step 2b: port the release parser from Sonarr and Radarr |
 
 ### Phase B: series identity (step 3)
@@ -52,7 +52,6 @@ Run beside the old engine, review differences, switch over, delete the old match
 | #624 | P0 | Series matching accepts releases of a different series |
 | #625 | P0 | Season and episode parsing misreads releases and can grab the wrong content |
 | #628 | P1 | Daily and anime series can never be grabbed automatically |
-| #635 | P2 | Existing files without quality tags are treated as Unknown and replaced |
 | #637 | P2 | Wanted interactive search is unfiltered and can grab anything for an episode |
 | #615 | P1 | Custom formats and language rules are missing from the decision engine |
 
@@ -105,8 +104,6 @@ Build screens with Developer 3's shell once it is merged.
 |---|---|---|
 | #621 | P2 | Add Movie defaults to monitoring the whole collection and cannot search on add |
 | #622 | P2 | Calendar iCal feed and global manual import are missing |
-| #630 | P1 | Add Series from the library files shows into the first folder of any type |
-| #631 | P1 | Deleting a series with files can remove folders shared with other series |
 | #743 | P2 | Add and edit parity for movies and series |
 | #744 | P2 | Import lists for movies and series |
 | #745 | P2 | Settings pages for quality definitions and tags |

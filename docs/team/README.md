@@ -32,6 +32,9 @@ Controller: **Fouchger**, helped by Claude on request (see "Control" below).
 |---|---|---|
 | `docker-compose*.yml`, `Dockerfile`, `.github/`, `install.sh` | 3 | Ask through an issue |
 | `internal/db/migrations/` | whoever needs it | Take the next free number just before merge; never edit a merged file |
+| Queries in `internal/db` and handlers in `internal/httpapi` | owner of the feature | Developer 3 owns the database connection and migration runner |
+| Media server scanners (`plexsync`, `jellyfinsync`, `embysync`) | 1 | Developer 3 owns the API clients |
+| Any other package or screen | owner of the issue that needs it | Ask the controller if two issues collide |
 | `internal/httpapi/server.go`, `web/src/i18n/locale/en.json` | shared | Add only your own lines; rebase before merge |
 | `internal/core/media` and the types passed between parsing, decision and grab | 1 and 2 | Both approve changes |
 | `web/` shell, theme, shared components | 3 | 1 and 2 build their own feature screens with these |
@@ -42,12 +45,12 @@ Controller: **Fouchger**, helped by Claude on request (see "Control" below).
 | Phase | Developer 1 | Developer 2 | Developer 3 |
 |---|---|---|---|
 | A | Stop data loss | Parser test cases and parser | CI and database safety |
-| B | Core foundation | Series identity | Platform and containers |
-| C | Grab, track, import, worker | Matching and rules | Security |
-| D | Request to available, notifications | Indexers and solver | Theme, shell, frontend quality |
-| E | Downloaders, Grabber, cross-seed | RSS sync | Seerr features |
-| F | Subtitles (gated) | Library parity | Documentation |
-| G | | Music, then books (gated) | |
+| B | Core foundation | Series identity | Urgent platform, security and Seerr work |
+| C | Grab, track, import, worker | Matching and rules | Platform and containers |
+| D | Request to available, notifications | Indexers and solver | Security |
+| E | Downloaders, Grabber, cross-seed | RSS sync | Theme, shell, frontend quality |
+| F | Subtitles (gated) | Library parity | Seerr features |
+| G | | Music, then books (gated) | Documentation |
 
 Each developer works through their own phases; phases in different columns do not have to move together.
 
@@ -59,9 +62,12 @@ Each developer works through their own phases; phases in different columns do no
 | 2, RSS sync (#598) | Scheduler and grab service | 1 |
 | 2, library screens | Theme and shell (#737, #738) | 3 |
 | 3, restyling queue, search or library pages | Those pages merged | 1, 2 |
+| 3, worker container (#736) | Worker process (#735) | 1 |
+| 1, Web Push (#697) | A registered service worker (#712), or hide the controls | 3 |
 | 3, System pages (#740) | Persisted scheduler (#571) | 1 |
 
-**Gate:** subtitles, music and books start only when every P0 and P1 issue in all three briefs is closed. Each starts
+**Gate:** subtitles, music and books start only when every P0 and P1 issue in all three briefs is closed, not
+counting the review module issues (their P2 and P3 sub-issues do not hold the gate). Each starts
 with a design pull request.
 
 A new issue belongs to the developer who owns that area; a controller review adds it to their brief.
@@ -73,15 +79,15 @@ Finished means every row is true on a clean install.
 | Part of the design | Who | Main issues | Finished when |
 |---|---|---|---|
 | Only qBittorrent, Gluetun, PostgreSQL 19, Redis and the socket proxy run unmodified | 3 | #566, #575, #717 | Compose files match the design's container table, versions pinned |
-| `app` serves the web and API; `worker` does all background work; `grabber` only pushes | 1, 3 | #735, #736, #602 | No scheduled work in `app`; no grabbing or importing in `grabber` |
-| State in Postgres only; Redis loses nothing | 1 | #571, #735 | Flushing Redis loses no job or download |
+| `app` serves the web and API; `worker` does all background work; `grabber` only pushes | 1, 3 | #735, #736, #602, #760 | No scheduled work in `app`; no grabbing or importing in `grabber` |
+| State in Postgres only; Redis loses nothing | 1 | #571, #735, #761 | Flushing Redis loses no job or download |
 | Only `app` reaches Docker; VPN checked through Gluetun | 1, 3 | #557, #735 | Worker and grabber have no Docker access |
 | Seerr: discover, search, requests, issues, watchlist, quotas | 3 | #689, #694, #696, #741 | Seerr comparison table has no gap |
 | Seerr: users, sign-in, permissions, media server sync | 3 | #576, #690 | Sub-issues closed |
-| Request status and notifications | 1 | #683, #686, #742 | Request reaches available end to end |
+| Request status and notifications | 1 | #683, #686, #742, #761 | Request reaches available end to end |
 | Radarr movies | 2, 1 | #609 | Sub-issues closed |
 | Sonarr series | 2, 1 | #623 | Sub-issues closed |
-| Queue, tracking, import, failed downloads | 1 | #593 | Safety invariants and end-to-end test pass |
+| Queue, tracking, import, failed downloads | 1 | #593, #759 | Safety invariants and end-to-end test pass |
 | Profiles and custom formats | 2 | #615, #745 | Upstream decision test cases pass |
 | Connect, tasks, backups, events, logs, health | 1, 3 | #571, #718, #740 | System pages work; a backup restores |
 | Prowlarr indexers, Jackett definitions | 2 | #640, #648 | Sub-issues closed; definitions can be updated |
