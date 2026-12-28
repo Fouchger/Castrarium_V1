@@ -2433,7 +2433,7 @@
   "components.Settings.SettingsGrabber.crossSeedStatusRejected": "Rejected",
   "components.Settings.SettingsGrabber.grabber": "Grabber",
   "components.Settings.SettingsGrabber.grabberSettings": "Grabber Settings",
-  "components.Settings.SettingsGrabber.grabberSettingsDescription": "Combines real-time IRC instant-grab, cross-seeding and share-limit management into one module, auto-wired to every indexer already configured under Settings > Indexers — no separate setup per tool.",
+  "components.Settings.SettingsGrabber.grabberSettingsDescription": "Combines real-time IRC instant-grab and share-limit management into one module, auto-wired to every indexer already configured under Settings > Indexers — no separate setup per tool.",
   "components.Settings.SettingsGrabber.ircAddFilter": "Add Filter",
   "components.Settings.SettingsGrabber.ircAddTracker": "Add Tracker",
   "components.Settings.SettingsGrabber.ircAnnouncePattern": "Announce Pattern (regex, named groups: title, url, size)",
