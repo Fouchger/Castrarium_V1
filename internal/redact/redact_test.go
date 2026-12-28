@@ -18,9 +18,33 @@ func TestString(t *testing.T) {
 		`connect to http://gluetun:8080: refused`:                            `connect to http://gluetun:8080: refused`,
 		`parse "https://hooks.slack.com/services/SECRET%zz": invalid escape`: `parse "https://[redacted]": invalid escape`,
 		`nothing to see`: `nothing to see`,
+		`(see https://tracker.example/rss/SECRET)`:                          `(see https://tracker.example/[redacted])`,
 	} {
 		if got := String(in); got != want {
 			t.Errorf("String(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+func TestStringIsIdempotent(t *testing.T) {
+	cases := []string{
+		`fetch https://tracker.example/rss/SECRET: refused`,
+		`Get "http://jackett:9117/api?apikey=SECRET&t=caps": timeout`,
+		`https://user:SECRET@example.com returned status 401`,
+		`grabbing magnet:?xt=urn:btih:abc&tr=http://t/SECRET failed`,
+		`parse "https://hooks.slack.com/services/SECRET%zz": invalid escape`,
+		`cardigann: acgrip: cfsolver: https://acg.rip/search?q=SECRET: refused`,
+		`(see https://tracker.example/rss/SECRET)`,
+	}
+	for _, in := range cases {
+		once := String(in)
+		twice := String(once)
+		if twice != once {
+			t.Errorf("String not idempotent for %q:\n  once  %q\n  twice %q", in, once, twice)
+		}
+		thrice := String(twice)
+		if thrice != once {
+			t.Errorf("String not stable after 3 passes for %q:\n  once   %q\n  thrice %q", in, once, thrice)
 		}
 	}
 }
