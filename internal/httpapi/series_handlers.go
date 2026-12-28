@@ -270,6 +270,21 @@ func (s *Server) handleSetSeriesQualityProfile(w http.ResponseWriter, r *http.Re
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// addRequestedSeries returns the library entry for an approved request, adding
+// it if it is not there. As in handleAddSeries, a new series is not given a
+// folder which another title uses.
+func (s *Server) addRequestedSeries(ctx context.Context, tmdbID int, title string, year int, poster string, qualityProfileID int, root string) (models.SeriesLibraryEntry, bool, error) {
+	if err := s.checkNewSeriesFolder(ctx, tmdbID, title, year, root); err != nil {
+		return models.SeriesLibraryEntry{}, false, err
+	}
+	entry, err := db.AddSeriesToLibrary(ctx, s.DB, tmdbID, title, year, poster, qualityProfileID, root)
+	if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
+		entry, err = db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, tmdbID)
+		return entry, false, err
+	}
+	return entry, err == nil, err
+}
+
 // addApprovedSeriesToLibrary mirrors addApprovedMovieToLibrary
 // (movies_handlers.go) for the "tv" media type: approving a series request
 // hands it to Castrarium's own series library the same way an approved
@@ -306,18 +321,10 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no root folder registered: %v", err)
 			return
 		}
-		entry, err := db.AddSeriesToLibrary(context.Background(), s.DB, req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
-		newlyAdded := err == nil
+		entry, newlyAdded, err := s.addRequestedSeries(context.Background(), req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
 		if err != nil {
-			if !errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
-				applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
-				return
-			}
-			entry, err = db.GetSeriesLibraryEntryByTmdbID(context.Background(), s.DB, req.Media.TmdbID)
-			if err != nil {
-				applog.Warnf("Series", "addApprovedSeriesToLibrary: looking up existing entry for tmdbId %d: %v", req.Media.TmdbID, err)
-				return
-			}
+			applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
+			return
 		}
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
 		if newlyAdded {

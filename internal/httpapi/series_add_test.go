@@ -76,6 +76,22 @@ func TestNewSeriesFolderIsItsOwn(t *testing.T) {
 	}
 }
 
+// Approving a request follows the same rule.
+func TestRequestedSeriesFolderIsItsOwn(t *testing.T) {
+	s, series, _, root := oneEpisodeSeries(t)
+	ctx := context.Background()
+	if _, _, err := s.addRequestedSeries(ctx, 2, series.Title, series.Year, "", series.QualityProfileID, root); err == nil {
+		t.Error("a requested series was given the folder of another")
+	}
+	entry, added, err := s.addRequestedSeries(ctx, series.TmdbID, series.Title, series.Year, "", series.QualityProfileID, root)
+	if err != nil || added || entry.ID != series.ID {
+		t.Errorf("already in the library: %v, %v, %v", entry.ID, added, err)
+	}
+	if _, added, err = s.addRequestedSeries(ctx, 3, "Another", series.Year, "", series.QualityProfileID, root); err != nil || !added {
+		t.Errorf("a folder of its own: %v, %v", added, err)
+	}
+}
+
 // oneEpisodeSeries is a series of one season in a root folder of its own.
 func oneEpisodeSeries(t *testing.T) (*Server, models.SeriesLibraryEntry, int, string) {
 	t.Helper()

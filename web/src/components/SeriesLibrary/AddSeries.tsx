@@ -136,10 +136,14 @@ const AddSeries = ({
       );
     } catch (e) {
       const conflict = axios.isAxiosError(e) && e.response?.status === 409;
+      // A refusal, such as a folder another title uses, says why.
+      const reason =
+        !conflict && axios.isAxiosError(e) && e.response?.data?.message;
       addToast(
-        intl.formatMessage(
-          conflict ? messages.alreadyadded : messages.addfailed
-        ),
+        reason ||
+          intl.formatMessage(
+            conflict ? messages.alreadyadded : messages.addfailed
+          ),
         { appearance: 'error', autoDismiss: true }
       );
     } finally {
