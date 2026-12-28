@@ -429,7 +429,7 @@ func within(dir, path string) bool {
 
 // ownMovieDir returns the movie's folder, or an error if deleting inside it
 // could take anything else: it must be inside a root folder, hold no root
-// folder and be shared with no other movie.
+// folder and be shared with no other movie or series.
 func (s *Server) ownMovieDir(ctx context.Context, movie models.MovieLibraryEntry) (string, error) {
 	dir := movieDir(movie)
 	if movie.RootFolder == "" && movie.FolderPath == "" || !s.insideRootFolder(ctx, dir) {
@@ -451,6 +451,15 @@ func (s *Server) ownMovieDir(ctx context.Context, movie models.MovieLibraryEntry
 	for _, other := range movies {
 		if other.ID != movie.ID && (within(dir, movieDir(other)) || within(movieDir(other), dir)) {
 			return "", fmt.Errorf("%s is shared with %q", dir, other.Title)
+		}
+	}
+	shows, err := db.ListSeriesLibrary(ctx, s.DB)
+	if err != nil {
+		return "", err
+	}
+	for _, show := range shows {
+		if within(dir, seriesDir(show)) || within(seriesDir(show), dir) {
+			return "", fmt.Errorf("%s is shared with %q", dir, show.Title)
 		}
 	}
 	return dir, nil

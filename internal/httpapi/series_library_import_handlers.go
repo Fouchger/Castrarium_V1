@@ -340,6 +340,9 @@ func (s *Server) importSeriesFolder(ctx context.Context, rootPath string, item s
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return none, "That folder no longer exists."
 	}
+	if err := s.checkSeriesPath(ctx, 0, path); err != nil {
+		return none, "That folder cannot be used: " + err.Error()
+	}
 	details, err := tmdb.GetTvDetails(item.TmdbID)
 	if err != nil {
 		return none, "TMDB lookup failed."

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -278,7 +279,7 @@ func (s *Server) handleListMovieCopies(w http.ResponseWriter, r *http.Request) {
 }
 
 // deletableFolder refuses a folder that is or holds one from Settings >
-// Folders.
+// Folders, or that shares anything with a series' folder.
 func (s *Server) deletableFolder(ctx context.Context, path string) error {
 	roots, err := db.ListRootFolders(ctx, s.DB)
 	if err != nil {
@@ -287,6 +288,15 @@ func (s *Server) deletableFolder(ctx context.Context, path string) error {
 	for _, root := range roots {
 		if within(path, root.Path) {
 			return errors.New(path + " holds a root folder")
+		}
+	}
+	shows, err := db.ListSeriesLibrary(ctx, s.DB)
+	if err != nil {
+		return err
+	}
+	for _, show := range shows {
+		if within(path, seriesDir(show)) || within(seriesDir(show), path) {
+			return fmt.Errorf("%s is shared with %q", path, show.Title)
 		}
 	}
 	return nil
