@@ -70,7 +70,7 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
 		return
 	}
-	setSeriesExternalIDs(r.Context(), s.DB, &entry, details.TvdbID, details.ImdbID)
+	setSeriesExternalIDs(r.Context(), s.DB, &entry, details.TvdbID, details.ImdbID, true)
 	if mediamanage.Current().CreateEmptySeriesFolders {
 		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
@@ -211,7 +211,7 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 				return
 			}
 		}
-		setSeriesExternalIDs(context.Background(), s.DB, &entry, details.TvdbID, details.ImdbID)
+		setSeriesExternalIDs(context.Background(), s.DB, &entry, details.TvdbID, details.ImdbID, newlyAdded)
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
 		if newlyAdded {
 			publishSeriesAdded(context.Background(), s.DB, entry)

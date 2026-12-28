@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Fouchger/Castrarium/internal/db"
@@ -31,10 +32,13 @@ func TestSeriesKeepsItsFolderWhenIDsArrive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := t.TempDir()
-	add := func(tmdbID int, title string, onDisk bool) (models.SeriesLibraryEntry, string) {
+	library := t.TempDir()
+	tmdbID := 0
+	// check adds a series under root, with or without its folder, and says whether the ids moved it.
+	check := func(name, root string, onDisk, isNew, kept bool) {
 		t.Helper()
-		series, err := db.AddSeriesToLibrary(ctx, s.DB, tmdbID, title, 2020, "", profile, root)
+		tmdbID++
+		series, err := db.AddSeriesToLibrary(ctx, s.DB, tmdbID, name, 2020, "", profile, root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,20 +48,22 @@ func TestSeriesKeepsItsFolderWhenIDsArrive(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		setSeriesExternalIDs(ctx, s.DB, &series, 42, "tt0000042")
+		setSeriesExternalIDs(ctx, s.DB, &series, 42, "tt0000042", isNew)
 		stored, err := db.GetSeriesLibraryEntry(ctx, s.DB, series.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if stored.TvdbID != 42 || series.TvdbID != 42 || seriesDir(stored) != seriesDir(series) {
-			t.Errorf("%s: stored %+v, in memory %+v", title, stored, series)
+			t.Errorf("%s: stored %+v, in memory %+v", name, stored, series)
 		}
-		return stored, dir
+		if (seriesDir(stored) == dir) != kept {
+			t.Errorf("%s: folder %q became %q", name, dir, seriesDir(stored))
+		}
 	}
-	if series, dir := add(1, "Old", true); seriesDir(series) != dir {
-		t.Errorf("folder moved from %q to %q", dir, seriesDir(series))
-	}
-	if series, dir := add(2, "New", false); series.FolderPath != "" || seriesDir(series) == dir {
-		t.Errorf("a series without a folder should be named with its id, got %q", seriesDir(series))
-	}
+	check("On disk", library, true, false, true)
+	check("Never had a folder", library, false, false, false)
+	// An unmounted drive leaves its root missing or empty, which says nothing about the folder.
+	check("Root missing", filepath.Join(library, "gone"), false, false, true)
+	check("Root empty", t.TempDir(), false, false, true)
+	check("Being added", t.TempDir(), false, true, false)
 }
