@@ -35,17 +35,26 @@ decision reproducible in a test.
 
 ```go
 type Parsed struct {
+    ReleaseTitle     string     // the whole name, as given
     Title            string     // as written
     Titles           []string   // candidate titles, including alternates
-    Year             int
-    Seasons          []int
-    Episodes         []int
-    AbsoluteEpisodes []int
+    TitleWithoutYear string
+    Year, TmdbID     int
+    ImdbID           string
+    Seasons, Episodes, AbsoluteEpisodes []int
+    SpecialAbsoluteEpisodes []float64 // anime specials such as 5.5
     AirDate          string     // daily shows
-    FullSeason, PartialSeason, MultiSeason, Special, SeasonExtra bool
-    Quality          Quality    // source, resolution, modifier, revision
+    DailyPart, SeasonPart int
+    FullSeason, PartialSeason, MultiSeason, Special, SeasonExtra, SeasonTitle, SplitEpisode bool
+    ReleaseType      ReleaseType // single, multi, season pack, multi-season pack
+    Quality          Quality    // source, resolution, modifier, revision, how each was detected
     Languages        []Language
-    ReleaseGroup, Edition, Hash string
+    ReleaseGroup, Edition, Hash, HardcodedSubs string
+}
+type Subtitle struct {       // what a subtitle file name says
+    Title, RawTitle  string
+    Language         Language
+    Tags             []string
 }
 func ParseMovie(name string) (Parsed, bool)
 func ParseSeries(name string) (Parsed, bool)
