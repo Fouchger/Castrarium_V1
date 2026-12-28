@@ -12,6 +12,11 @@ name: EBookBay
 description: "EBook Bay (EBB) is a Public Torrent Tracker for E-BOOKS"
 language: en-US
 type: public
+# ebb.la serves its sister site audiobookbay.lu's certificate (#468) --
+# this is that certificate's own fingerprint, matching upstream Jackett's
+# ebookbay.yml verbatim.
+certificates:
+  - 8c42eabb66586c314a729ec8b9a98877007f9886 # using CA from audiobookbay.lu (sister site)
 links:
   - https://ebb.la/
 

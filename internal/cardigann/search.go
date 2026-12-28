@@ -355,6 +355,7 @@ func SearchWithLogin(ctx context.Context, def *Definition, q Query, config map[s
 		}
 		client.Jar = jar
 	}
+	applyCertPins(client, def)
 	if err := Login(ctx, def, client, config); err != nil {
 		return nil, err
 	}
@@ -376,14 +377,16 @@ func SearchWithLoginViaCfsolver(ctx context.Context, def *Definition, q Query, c
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: invalid base link %q: %w", def.ID, def.Links[0], err)
 	}
-	solved, err := cfsolver.Solve(ctx, base.String(), proxy)
+	solved, err := cfsolver.Solve(ctx, base.String(), proxy, cfsolver.Options{Certificates: def.Certificates})
 	if err != nil {
-		return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
+		// cfsolver.Solve's error already starts with "cfsolver:" -- don't add a second one.
+		return nil, fmt.Errorf("cardigann: %s: %w", def.ID, err)
 	}
 	client, err := NewSessionClient(proxy)
 	if err != nil {
 		return nil, err
 	}
+	applyCertPins(client, def)
 	client.Jar.SetCookies(base, solved.Cookies)
 	if solved.UserAgent != "" {
 		client.Transport = &headerTransport{base: client.Transport, headers: map[string]string{"User-Agent": solved.UserAgent}}
@@ -413,6 +416,7 @@ func Search(ctx context.Context, def *Definition, q Query, config map[string]str
 	if client == nil {
 		client = &http.Client{Timeout: DefaultTimeout}
 	}
+	applyCertPins(client, def)
 	if def.Login == nil {
 		if err := applySearchHeaders(def, client, config); err != nil {
 			return nil, err
@@ -577,8 +581,25 @@ func decodeBody(def *Definition, body []byte) ([]byte, error) {
 // to login.go's applyRequestHeaders, for a public tracker whose search
 // needs a fixed header with no credentialed session at all.
 func applySearchHeaders(def *Definition, client *http.Client, config map[string]string) error {
-	if len(def.Search.Headers) == 0 {
+	rendered, err := renderSearchHeaders(def, config)
+	if err != nil {
+		return err
+	}
+	if len(rendered) == 0 {
 		return nil
+	}
+	client.Transport = &headerTransport{base: client.Transport, headers: rendered}
+	return nil
+}
+
+// renderSearchHeaders renders def.Search.Headers against config, the same
+// way applySearchHeaders does for a plain http.Client's Transport, but as
+// a plain map a non-http.Client caller (SearchViaCfsolver, whose request
+// goes out through the cfsolver-py sidecar's browser instead) can send
+// some other way.
+func renderSearchHeaders(def *Definition, config map[string]string) (map[string]string, error) {
+	if len(def.Search.Headers) == 0 {
+		return nil, nil
 	}
 	rendered := make(map[string]string, len(def.Search.Headers))
 	for name, vals := range def.Search.Headers {
@@ -587,12 +608,11 @@ func applySearchHeaders(def *Definition, client *http.Client, config map[string]
 		}
 		v, err := renderTemplate(vals[0], templateContext{Config: config})
 		if err != nil {
-			return fmt.Errorf("cardigann: %s: render search header %s: %w", def.ID, name, err)
+			return nil, fmt.Errorf("cardigann: %s: render search header %s: %w", def.ID, name, err)
 		}
 		rendered[name] = v
 	}
-	client.Transport = &headerTransport{base: client.Transport, headers: rendered}
-	return nil
+	return rendered, nil
 }
 
 // responseType is path's declared response format, defaulting to "html"
@@ -619,16 +639,28 @@ func responseType(path SearchPath) string {
 // proxy (nil by default, same as before #349) routes cfsolver's solving
 // browser through a residential/mobile-reputation IP instead, which does.
 func SearchViaCfsolver(ctx context.Context, def *Definition, q Query, config map[string]string, proxy *indexerproxy.Config) ([]Result, error) {
+	headers, err := renderSearchHeaders(def, config)
+	if err != nil {
+		return nil, err
+	}
 	return searchAcrossPaths(def, q.Categories, func(path SearchPath) ([]Result, error) {
 		reqURL, err := buildSearchURLForPath(def, path, q, config)
 		if err != nil {
 			return nil, err
 		}
-		solved, err := cfsolver.Solve(ctx, reqURL, proxy)
+		solved, err := cfsolver.Solve(ctx, reqURL, proxy, cfsolver.Options{Certificates: def.Certificates, Headers: headers})
 		if err != nil {
-			return nil, fmt.Errorf("cardigann: %s: cfsolver: %w", def.ID, err)
+			// cfsolver.Solve's error already starts with "cfsolver:" -- don't add a second one.
+			return nil, fmt.Errorf("cardigann: %s: %w", def.ID, err)
 		}
-		return ParseResults(def, solved.HTML, config)
+		switch responseType(path) {
+		case "json":
+			return ParseJSONResults(def, []byte(solved.HTML), config)
+		case "xml":
+			return ParseXMLResults(def, []byte(solved.HTML), config)
+		default:
+			return ParseResults(def, solved.HTML, config)
+		}
 	})
 }
 

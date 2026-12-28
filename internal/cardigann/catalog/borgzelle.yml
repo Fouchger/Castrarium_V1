@@ -14,6 +14,8 @@ name: Borgzelle
 description: "Borgzelle is a GERMAN Private Torrent Tracker for GENERAL"
 language: de-DE
 type: private
+certificates:
+  - a3f8822c97fbfe5bd00760cf8e6b75c4284f657d # self signed
 
 links:
   - https://borgzelle.borg/

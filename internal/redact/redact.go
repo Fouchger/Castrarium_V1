@@ -17,9 +17,7 @@ func String(s string) string {
 }
 
 func redactURL(raw string) string {
-	// Punctuation that ends the surrounding sentence is not part of the URL.
-	trimmed := strings.TrimRight(raw, ".,:;)]}")
-	tail := raw[len(trimmed):]
+	trimmed, tail := splitTrailingPunct(raw)
 	if strings.HasPrefix(strings.ToLower(trimmed), "magnet:") {
 		return "magnet:?[redacted]" + tail
 	}
@@ -33,6 +31,46 @@ func redactURL(raw string) string {
 		out += "/[redacted]"
 	}
 	return out + tail
+}
+
+// splitTrailingPunct splits off punctuation that ends the surrounding
+// sentence rather than the URL itself: a run of ".,:;" plus any run of
+// ")", "]" or "}" that has no matching opener earlier in raw, so a bracket
+// that is actually part of the URL (including one already produced by this
+// package, "[redacted]") is left alone. That makes String idempotent:
+// redacting an already-redacted URL reproduces the same text instead of
+// stripping a bracket into the tail and growing a new one in its place.
+func splitTrailingPunct(raw string) (trimmed, tail string) {
+	i := len(raw)
+loop:
+	for i > 0 {
+		switch raw[i-1] {
+		case '.', ',', ':', ';':
+			i--
+		case ')':
+			if closesEarlierOpen(raw[:i], '(', ')') {
+				break loop
+			}
+			i--
+		case ']':
+			if closesEarlierOpen(raw[:i], '[', ']') {
+				break loop
+			}
+			i--
+		case '}':
+			if closesEarlierOpen(raw[:i], '{', '}') {
+				break loop
+			}
+			i--
+		default:
+			break loop
+		}
+	}
+	return raw[:i], raw[i:]
+}
+
+func closesEarlierOpen(s string, open, close byte) bool {
+	return strings.Count(s, string(open)) >= strings.Count(s, string(close))
 }
 
 type redactedError struct{ err error }

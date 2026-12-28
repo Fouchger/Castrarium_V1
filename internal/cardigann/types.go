@@ -48,6 +48,14 @@ type Definition struct {
 	// which gets its download link directly from search.fields.download as
 	// it always has.
 	Download *DownloadBlock `yaml:"download,omitempty"`
+	// Certificates (#468) lists SHA-1 fingerprints (40 lowercase hex
+	// digits, no separators) of TLS certificates to accept for this
+	// definition's own hosts even when they don't otherwise validate --
+	// Jackett/Prowlarr's own `certificates:` block, for a site that
+	// knowingly serves a certificate issued to a different name (ebb.la
+	// serving its sister site audiobookbay.lu's cert, see ebookbay.yml).
+	// Every other host's certificate is still checked normally.
+	Certificates []string `yaml:"certificates,omitempty"`
 }
 
 // DownloadBlock is a definition's top-level `download:` block, Jackett's

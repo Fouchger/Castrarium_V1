@@ -21,6 +21,7 @@ one before it still looks challenged:
 from camoucat.async_api import AsyncCamoucat
 from playwright.async_api import async_playwright
 
+from app.certpin import matches_pin
 from app.challenge import looks_like_challenge, wait_for_challenge, wait_for_clearance
 from app.fastpath import try_fast_path
 from app.stealth import STEALTH_JS
@@ -52,11 +53,21 @@ def _proxy_url(proxy: dict | None) -> str | None:
 
 
 async def _solve_on_browser(
-    browser, url: str, nav_timeout_ms: int, challenge_timeout_s: float, inject_stealth: bool
+    browser,
+    url: str,
+    nav_timeout_ms: int,
+    challenge_timeout_s: float,
+    inject_stealth: bool,
+    ignore_https_errors: bool = False,
+    extra_headers: dict[str, str] | None = None,
 ) -> dict:
-    context = await browser.new_context(viewport={"width": 1920, "height": 1080})
+    context = await browser.new_context(
+        viewport={"width": 1920, "height": 1080}, ignore_https_errors=ignore_https_errors
+    )
     if inject_stealth:
         await context.add_init_script(STEALTH_JS)
+    if extra_headers:
+        await context.set_extra_http_headers(extra_headers)
     page = await context.new_page()
 
     response = await page.goto(url, timeout=nav_timeout_ms, wait_until="domcontentloaded")
@@ -76,7 +87,13 @@ async def _solve_on_browser(
     }
 
 
-async def solve(url: str, max_timeout_ms: int, proxy: dict | None = None) -> dict:
+async def solve(
+    url: str,
+    max_timeout_ms: int,
+    proxy: dict | None = None,
+    certificates: list[str] | None = None,
+    headers: dict[str, str] | None = None,
+) -> dict:
     """Load url, escalating through the three tiers above until one
     returns a result that doesn't look challenged, or the budget runs
     out -- in which case the last attempt's result is returned anyway,
@@ -88,11 +105,20 @@ async def solve(url: str, max_timeout_ms: int, proxy: dict | None = None) -> dic
     browser-fingerprint-level, so the clearance this earns is only valid
     from that same IP, which the caller's own follow-up request (over the
     identical proxy, on the Go side) then reuses.
+
+    certificates (#468) are the definition's pinned fingerprints, if any
+    -- checked once up front via app.certpin, since Playwright itself has
+    no way to accept one specific certificate without disabling
+    verification for the whole browser context. headers (#465) are a
+    definition's own rendered search.headers, sent on every tier.
     """
     timeout_s = max_timeout_ms / 1000
     proxy_url = _proxy_url(proxy)
+    insecure = await matches_pin(url, certificates or [])
 
-    fast = await try_fast_path(url, min(FAST_PATH_TIMEOUT_S, timeout_s), proxy_url)
+    fast = await try_fast_path(
+        url, min(FAST_PATH_TIMEOUT_S, timeout_s), proxy_url, insecure, headers
+    )
     if fast is not None:
         return fast
 
@@ -103,7 +129,13 @@ async def solve(url: str, max_timeout_ms: int, proxy: dict | None = None) -> dic
         browser = await pw.firefox.launch(headless=True, proxy=proxy or None)
         try:
             result = await _solve_on_browser(
-                browser, url, max_timeout_ms, primary_timeout_s, inject_stealth=True
+                browser,
+                url,
+                max_timeout_ms,
+                primary_timeout_s,
+                inject_stealth=True,
+                ignore_https_errors=insecure,
+                extra_headers=headers,
             )
         finally:
             await browser.close()
@@ -115,7 +147,13 @@ async def solve(url: str, max_timeout_ms: int, proxy: dict | None = None) -> dic
     try:
         async with AsyncCamoucat(headless=True, proxy=proxy or None) as cam_browser:
             return await _solve_on_browser(
-                cam_browser, url, max_timeout_ms, fallback_timeout_s, inject_stealth=False
+                cam_browser,
+                url,
+                max_timeout_ms,
+                fallback_timeout_s,
+                inject_stealth=False,
+                ignore_https_errors=insecure,
+                extra_headers=headers,
             )
     except Exception:
         return result

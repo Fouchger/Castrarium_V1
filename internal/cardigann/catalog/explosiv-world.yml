@@ -13,6 +13,9 @@ name: Explosiv-World
 description: "Explosiv-World (EW) is a GERMAN Private Torrent Tracker for GENERAL"
 language: de-DE
 type: private
+certificates:
+  - 2fb3d8c109e2cc4e3eb19b4d17e9faccc8092423 # Expired 14th Nov 2026
+  - 1c1027f7b11679cbcca3ed3cfeb927b2eb1cd9b1 # CN=doc.explosiv-world.biz
 
 links:
   - https://explosiv-world.biz/
