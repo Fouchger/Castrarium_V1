@@ -1,0 +1,739 @@
+{
+ "source": "Radarr",
+ "commit": "165227518482f001ed3a18c86175e2a12072b9cb",
+ "file": "src/NzbDrone.Core.Test/ParserTests/NormalizeTitleFixture.cs",
+ "methods": [
+  {
+   "name": "should_normalize_series_title",
+   "op": "cleanTitle",
+   "cases": [
+    {
+     "input": "Conan",
+     "expect": {
+      "cleanTitle": "conan"
+     }
+    },
+    {
+     "input": "Castle (2009)",
+     "expect": {
+      "cleanTitle": "castle2009"
+     }
+    },
+    {
+     "input": "Parenthood.2010",
+     "expect": {
+      "cleanTitle": "parenthood2010"
+     }
+    },
+    {
+     "input": "Law_and_Order_SVU",
+     "expect": {
+      "cleanTitle": "lawordersvu"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_remove_special_characters_and_casing",
+   "op": "cleanTitle",
+   "cases": [
+    {
+     "input": "CaPitAl",
+     "expect": {
+      "cleanTitle": "capital"
+     }
+    },
+    {
+     "input": "peri.od",
+     "expect": {
+      "cleanTitle": "period"
+     }
+    },
+    {
+     "input": "this.^&%^**$%@#$!That",
+     "expect": {
+      "cleanTitle": "thisthat"
+     }
+    },
+    {
+     "input": "test/test",
+     "expect": {
+      "cleanTitle": "testtest"
+     }
+    },
+    {
+     "input": "90210",
+     "expect": {
+      "cleanTitle": "90210"
+     }
+    },
+    {
+     "input": "24",
+     "expect": {
+      "cleanTitle": "24"
+     }
+    },
+    {
+     "input": "I'm a cyborg, but that's OK",
+     "expect": {
+      "cleanTitle": "imcyborgbutthatsok"
+     }
+    },
+    {
+     "input": "Im a cyborg, but thats ok",
+     "expect": {
+      "cleanTitle": "imcyborgbutthatsok"
+     }
+    },
+    {
+     "input": "Test: Something à Deux",
+     "expect": {
+      "cleanTitle": "testsomethingdeux"
+     }
+    },
+    {
+     "input": "Parler à",
+     "expect": {
+      "cleanTitle": "parlera"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_remove_common_words_from_middle_of_title",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "word.the.word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word the word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word-the-word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word.and.word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word and word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word-and-word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word.or.word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word or word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word-or-word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word.an.word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word an word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word-an-word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word.of.word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word of word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word-of-word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_remove_common_words_from_end_of_title",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "word.word.the",
+     "expect": {
+      "cleanTitle": "wordwordthe"
+     }
+    },
+    {
+     "input": "word-word-the",
+     "expect": {
+      "cleanTitle": "wordwordthe"
+     }
+    },
+    {
+     "input": "word-word the",
+     "expect": {
+      "cleanTitle": "wordwordthe"
+     }
+    },
+    {
+     "input": "word.word.and",
+     "expect": {
+      "cleanTitle": "wordwordand"
+     }
+    },
+    {
+     "input": "word-word-and",
+     "expect": {
+      "cleanTitle": "wordwordand"
+     }
+    },
+    {
+     "input": "word-word and",
+     "expect": {
+      "cleanTitle": "wordwordand"
+     }
+    },
+    {
+     "input": "word.word.or",
+     "expect": {
+      "cleanTitle": "wordwordor"
+     }
+    },
+    {
+     "input": "word-word-or",
+     "expect": {
+      "cleanTitle": "wordwordor"
+     }
+    },
+    {
+     "input": "word-word or",
+     "expect": {
+      "cleanTitle": "wordwordor"
+     }
+    },
+    {
+     "input": "word.word.an",
+     "expect": {
+      "cleanTitle": "wordwordan"
+     }
+    },
+    {
+     "input": "word-word-an",
+     "expect": {
+      "cleanTitle": "wordwordan"
+     }
+    },
+    {
+     "input": "word-word an",
+     "expect": {
+      "cleanTitle": "wordwordan"
+     }
+    },
+    {
+     "input": "word.word.of",
+     "expect": {
+      "cleanTitle": "wordwordof"
+     }
+    },
+    {
+     "input": "word-word-of",
+     "expect": {
+      "cleanTitle": "wordwordof"
+     }
+    },
+    {
+     "input": "word-word of",
+     "expect": {
+      "cleanTitle": "wordwordof"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_remove_a_from_middle_of_title",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "word.a.word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word a word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    },
+    {
+     "input": "word-a-word",
+     "expect": {
+      "cleanTitle": "wordword"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_remove_a_when_at_start_of_acronym",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "word.a.N.K.L.E.word",
+     "expect": {
+      "cleanTitle": "wordankleword"
+     }
+    },
+    {
+     "input": "word a N K L E word",
+     "expect": {
+      "cleanTitle": "wordankleword"
+     }
+    },
+    {
+     "input": "word-a-N-K-L-E-word",
+     "expect": {
+      "cleanTitle": "wordankleword"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_remove_a_when_at_end_of_acronym",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "word.N.K.L.E.a.word",
+     "expect": {
+      "cleanTitle": "wordnkleaword"
+     }
+    },
+    {
+     "input": "word N K L E a word",
+     "expect": {
+      "cleanTitle": "wordnkleaword"
+     }
+    },
+    {
+     "input": "word-N-K-L-E-a-word",
+     "expect": {
+      "cleanTitle": "wordnkleaword"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_remove_common_words_in_the_middle_of_word",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "word.theword",
+     "expect": {
+      "cleanTitle": "wordtheword"
+     }
+    },
+    {
+     "input": "word theword",
+     "expect": {
+      "cleanTitle": "wordtheword"
+     }
+    },
+    {
+     "input": "word-theword",
+     "expect": {
+      "cleanTitle": "wordtheword"
+     }
+    },
+    {
+     "input": "wordthe.word",
+     "expect": {
+      "cleanTitle": "wordtheword"
+     }
+    },
+    {
+     "input": "wordthe-word",
+     "expect": {
+      "cleanTitle": "wordtheword"
+     }
+    },
+    {
+     "input": "wordthe-word",
+     "expect": {
+      "cleanTitle": "wordtheword"
+     }
+    },
+    {
+     "input": "word.andword",
+     "expect": {
+      "cleanTitle": "wordandword"
+     }
+    },
+    {
+     "input": "word andword",
+     "expect": {
+      "cleanTitle": "wordandword"
+     }
+    },
+    {
+     "input": "word-andword",
+     "expect": {
+      "cleanTitle": "wordandword"
+     }
+    },
+    {
+     "input": "wordand.word",
+     "expect": {
+      "cleanTitle": "wordandword"
+     }
+    },
+    {
+     "input": "wordand-word",
+     "expect": {
+      "cleanTitle": "wordandword"
+     }
+    },
+    {
+     "input": "wordand-word",
+     "expect": {
+      "cleanTitle": "wordandword"
+     }
+    },
+    {
+     "input": "word.orword",
+     "expect": {
+      "cleanTitle": "wordorword"
+     }
+    },
+    {
+     "input": "word orword",
+     "expect": {
+      "cleanTitle": "wordorword"
+     }
+    },
+    {
+     "input": "word-orword",
+     "expect": {
+      "cleanTitle": "wordorword"
+     }
+    },
+    {
+     "input": "wordor.word",
+     "expect": {
+      "cleanTitle": "wordorword"
+     }
+    },
+    {
+     "input": "wordor-word",
+     "expect": {
+      "cleanTitle": "wordorword"
+     }
+    },
+    {
+     "input": "wordor-word",
+     "expect": {
+      "cleanTitle": "wordorword"
+     }
+    },
+    {
+     "input": "word.aword",
+     "expect": {
+      "cleanTitle": "wordaword"
+     }
+    },
+    {
+     "input": "word aword",
+     "expect": {
+      "cleanTitle": "wordaword"
+     }
+    },
+    {
+     "input": "word-aword",
+     "expect": {
+      "cleanTitle": "wordaword"
+     }
+    },
+    {
+     "input": "worda.word",
+     "expect": {
+      "cleanTitle": "wordaword"
+     }
+    },
+    {
+     "input": "worda-word",
+     "expect": {
+      "cleanTitle": "wordaword"
+     }
+    },
+    {
+     "input": "worda-word",
+     "expect": {
+      "cleanTitle": "wordaword"
+     }
+    },
+    {
+     "input": "word.anword",
+     "expect": {
+      "cleanTitle": "wordanword"
+     }
+    },
+    {
+     "input": "word anword",
+     "expect": {
+      "cleanTitle": "wordanword"
+     }
+    },
+    {
+     "input": "word-anword",
+     "expect": {
+      "cleanTitle": "wordanword"
+     }
+    },
+    {
+     "input": "wordan.word",
+     "expect": {
+      "cleanTitle": "wordanword"
+     }
+    },
+    {
+     "input": "wordan-word",
+     "expect": {
+      "cleanTitle": "wordanword"
+     }
+    },
+    {
+     "input": "wordan-word",
+     "expect": {
+      "cleanTitle": "wordanword"
+     }
+    },
+    {
+     "input": "word.ofword",
+     "expect": {
+      "cleanTitle": "wordofword"
+     }
+    },
+    {
+     "input": "word ofword",
+     "expect": {
+      "cleanTitle": "wordofword"
+     }
+    },
+    {
+     "input": "word-ofword",
+     "expect": {
+      "cleanTitle": "wordofword"
+     }
+    },
+    {
+     "input": "wordof.word",
+     "expect": {
+      "cleanTitle": "wordofword"
+     }
+    },
+    {
+     "input": "wordof-word",
+     "expect": {
+      "cleanTitle": "wordofword"
+     }
+    },
+    {
+     "input": "wordof-word",
+     "expect": {
+      "cleanTitle": "wordofword"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_remove_from_the_beginning_of_the_title",
+   "op": "cleanTitle",
+   "cases": [
+    {
+     "input": "The Office",
+     "expect": {
+      "cleanTitle": "theoffice"
+     }
+    },
+    {
+     "input": "The Tonight Show With Jay Leno",
+     "expect": {
+      "cleanTitle": "thetonightshowwithjayleno"
+     }
+    },
+    {
+     "input": "The.Daily.Show",
+     "expect": {
+      "cleanTitle": "thedailyshow"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_clean_word_from_beginning_of_string",
+   "op": "wordFormats",
+   "cases": [
+    {
+     "input": "the.word.word",
+     "expect": {
+      "cleanTitle": "thewordword"
+     }
+    },
+    {
+     "input": "the-word-word",
+     "expect": {
+      "cleanTitle": "thewordword"
+     }
+    },
+    {
+     "input": "the word word",
+     "expect": {
+      "cleanTitle": "thewordword"
+     }
+    },
+    {
+     "input": "and.word.word",
+     "expect": {
+      "cleanTitle": "andwordword"
+     }
+    },
+    {
+     "input": "and-word-word",
+     "expect": {
+      "cleanTitle": "andwordword"
+     }
+    },
+    {
+     "input": "and word word",
+     "expect": {
+      "cleanTitle": "andwordword"
+     }
+    },
+    {
+     "input": "or.word.word",
+     "expect": {
+      "cleanTitle": "orwordword"
+     }
+    },
+    {
+     "input": "or-word-word",
+     "expect": {
+      "cleanTitle": "orwordword"
+     }
+    },
+    {
+     "input": "or word word",
+     "expect": {
+      "cleanTitle": "orwordword"
+     }
+    },
+    {
+     "input": "a.word.word",
+     "expect": {
+      "cleanTitle": "awordword"
+     }
+    },
+    {
+     "input": "a-word-word",
+     "expect": {
+      "cleanTitle": "awordword"
+     }
+    },
+    {
+     "input": "a word word",
+     "expect": {
+      "cleanTitle": "awordword"
+     }
+    },
+    {
+     "input": "an.word.word",
+     "expect": {
+      "cleanTitle": "anwordword"
+     }
+    },
+    {
+     "input": "an-word-word",
+     "expect": {
+      "cleanTitle": "anwordword"
+     }
+    },
+    {
+     "input": "an word word",
+     "expect": {
+      "cleanTitle": "anwordword"
+     }
+    },
+    {
+     "input": "of.word.word",
+     "expect": {
+      "cleanTitle": "ofwordword"
+     }
+    },
+    {
+     "input": "of-word-word",
+     "expect": {
+      "cleanTitle": "ofwordword"
+     }
+    },
+    {
+     "input": "of word word",
+     "expect": {
+      "cleanTitle": "ofwordword"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_clean_trailing_a",
+   "op": "cleanTitle",
+   "cases": [
+    {
+     "input": "Tokyo Ghoul A",
+     "expect": {
+      "cleanTitle": "tokyoghoula"
+     }
+    }
+   ]
+  }
+ ]
+}

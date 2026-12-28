@@ -1,0 +1,19 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/SubGroupParserFixture.cs",
+ "methods": [
+  {
+   "name": "should_parse_sub_group_from_title_as_release_group",
+   "op": "series",
+   "cases": [
+    {
+     "input": "[GHOST][1080p] Series - 25 [BD HEVC 10bit Dual Audio AC3][AE0ADDBA]",
+     "expect": {
+      "releaseGroup": "GHOST"
+     }
+    }
+   ]
+  }
+ ]
+}
