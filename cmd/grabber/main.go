@@ -9,10 +9,9 @@
 // separate service/repo: see docker-compose.yml's grabber service and
 // Dockerfile's grabber build target. It shares cmd/server's Postgres rather
 // than a second database (#386), but deliberately does NOT run db.Migrate
-// itself — cmd/server owns schema migrations exclusively, so two processes
-// never race applying the same migration on a cold start. Until cmd/server has
-// migrated, grabber's own queries simply fail and its health check stays
-// unready; there's nothing for it to do yet regardless.
+// itself — cmd/server owns schema migrations exclusively. Grabber waits for
+// cmd/server to apply them before it starts, and stops if the database is newer
+// than this binary.
 //
 // It takes no jobs from the app's queue: a second consumer of that queue fails
 // every task it has no handler for (#596).
@@ -42,6 +41,14 @@ func main() {
 		log.Fatalf("grabber: database connection failed: %v", err)
 	}
 	defer pool.Close()
+
+	log.Print("grabber: waiting for the database schema")
+	if err := db.WaitForSchema(ctx, pool); err != nil {
+		if ctx.Err() != nil {
+			return
+		}
+		log.Fatalf("grabber: %v", err)
+	}
 
 	app := grabber.New(pool)
 
