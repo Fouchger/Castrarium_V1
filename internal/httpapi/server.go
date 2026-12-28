@@ -217,54 +217,54 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 
 		// The catalogue needs a session, as upstream's does.
 		r.Group(func(r chi.Router) {
-			r.Use(auth.RequirePermission(0))
+		r.Use(auth.RequirePermission(0))
 
-			r.Get("/movie/{id}", s.handleMovieDetails)
-			r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
-			r.Get("/movie/{id}/similar", s.handleMovieSimilar)
-			r.Get("/movie/{id}/ratingscombined", s.handleMovieRatingsCombined)
-			r.Get("/tv/{id}", s.handleTvDetails)
-			r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
-			r.Get("/tv/{id}/similar", s.handleTvSimilar)
-			r.Get("/tv/{id}/ratingscombined", s.handleTvRatingsCombined)
-			r.Get("/tv/{id}/season/{seasonNumber}", s.handleTvSeasonDetails)
+		r.Get("/movie/{id}", s.handleMovieDetails)
+		r.Get("/movie/{id}/recommendations", s.handleMovieRecommendations)
+		r.Get("/movie/{id}/similar", s.handleMovieSimilar)
+		r.Get("/movie/{id}/ratingscombined", s.handleMovieRatingsCombined)
+		r.Get("/tv/{id}", s.handleTvDetails)
+		r.Get("/tv/{id}/recommendations", s.handleTvRecommendations)
+		r.Get("/tv/{id}/similar", s.handleTvSimilar)
+		r.Get("/tv/{id}/ratingscombined", s.handleTvRatingsCombined)
+		r.Get("/tv/{id}/season/{seasonNumber}", s.handleTvSeasonDetails)
 
-			r.Get("/person/{id}", s.handlePersonDetails)
-			r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)
-			r.Get("/collection/{id}", s.handleCollectionDetails)
+		r.Get("/person/{id}", s.handlePersonDetails)
+		r.Get("/person/{id}/combined_credits", s.handlePersonCombinedCredits)
+		r.Get("/collection/{id}", s.handleCollectionDetails)
 
-			r.Get("/genres/movie", s.handleGenres("movie"))
-			r.Get("/genres/tv", s.handleGenres("tv"))
+		r.Get("/genres/movie", s.handleGenres("movie"))
+		r.Get("/genres/tv", s.handleGenres("tv"))
 
-			r.With(auth.RequirePermission(0)).Get("/regions", s.handleRegions)
-			r.With(auth.RequirePermission(0)).Get("/languages", s.handleLanguages)
-			r.Get("/studio/{id}", s.handleStudioByID)
-			r.Get("/keyword/{keywordId}", s.handleKeywordByID)
-			r.Get("/watchproviders/regions", s.handleWatchProviderRegions)
-			r.Get("/watchproviders/movies", s.handleMovieWatchProviders)
-			r.Get("/watchproviders/tv", s.handleTvWatchProviders)
+		r.With(auth.RequirePermission(0)).Get("/regions", s.handleRegions)
+		r.With(auth.RequirePermission(0)).Get("/languages", s.handleLanguages)
+		r.Get("/studio/{id}", s.handleStudioByID)
+		r.Get("/keyword/{keywordId}", s.handleKeywordByID)
+		r.Get("/watchproviders/regions", s.handleWatchProviderRegions)
+		r.Get("/watchproviders/movies", s.handleMovieWatchProviders)
+		r.Get("/watchproviders/tv", s.handleTvWatchProviders)
 
-			r.Route("/search", func(r chi.Router) {
-				// handleSearch nested here, rather than a second top-level
-				// r.Get("/search", ...), is the fix for #226: that duplicate
-				// registration shadowed the bare GET /api/v1/search, which
-				// fell through to the Next.js proxy fallback and got
-				// redirected to /login instead of ever reaching this handler.
-				r.Get("/", s.handleSearch)
-				r.Get("/keyword", s.handleSearchKeyword)
-				r.Get("/company", s.handleSearchCompany)
-			})
+		r.Route("/search", func(r chi.Router) {
+			// handleSearch nested here, rather than a second top-level
+			// r.Get("/search", ...), is the fix for #226: that duplicate
+			// registration shadowed the bare GET /api/v1/search, which
+			// fell through to the Next.js proxy fallback and got
+			// redirected to /login instead of ever reaching this handler.
+			r.Get("/", s.handleSearch)
+			r.Get("/keyword", s.handleSearchKeyword)
+			r.Get("/company", s.handleSearchCompany)
+		})
 
-			r.Route("/discover", func(r chi.Router) {
-				r.Get("/movies", s.handleDiscoverMovies)
-				r.Get("/tv", s.handleDiscoverTv)
-				r.Get("/trending", s.handleDiscoverTrending)
-				r.Get("/genreslider/movie", s.handleGenreSlider("movie"))
-				r.Get("/genreslider/tv", s.handleGenreSlider("tv"))
-				r.Get("/movies/studio/{studioId}", s.handleDiscoverMoviesByStudio)
-				r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
-				r.With(auth.RequirePermission(0)).Get("/watchlist", s.handleWatchlist)
-			})
+		r.Route("/discover", func(r chi.Router) {
+			r.Get("/movies", s.handleDiscoverMovies)
+			r.Get("/tv", s.handleDiscoverTv)
+			r.Get("/trending", s.handleDiscoverTrending)
+			r.Get("/genreslider/movie", s.handleGenreSlider("movie"))
+			r.Get("/genreslider/tv", s.handleGenreSlider("tv"))
+			r.Get("/movies/studio/{studioId}", s.handleDiscoverMoviesByStudio)
+			r.Get("/tv/network/{networkId}", s.handleDiscoverTvByNetwork)
+			r.With(auth.RequirePermission(0)).Get("/watchlist", s.handleWatchlist)
+		})
 		})
 
 		r.With(auth.RequirePermission(0)).Get("/media", s.handleListMedia)
