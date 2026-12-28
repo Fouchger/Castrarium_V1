@@ -77,10 +77,12 @@ func BuildSearchURL(def *Definition, q Query, config map[string]string) (string,
 // -- what searchAcrossPaths' fan-out needs: the same rendering logic, run
 // once per matching path.
 //
-// config renders path's own effective search.inputs (#434, #350), appended
-// to the URL as query parameters -- unless path sets `method: post`, where
-// Inputs instead becomes the request's body (see searchRequestBody) and
-// plays no part in the URL at all.
+// config is available to path's own template as .Config (#531, e.g.
+// TorrentLeech's Sort/Order settings living in the path itself), and
+// renders path's own effective search.inputs (#434, #350), appended to the
+// URL as query parameters -- unless path sets `method: post`, where Inputs
+// instead becomes the request's body (see searchRequestBody) and plays no
+// part in the URL at all.
 func buildSearchURLForPath(def *Definition, path SearchPath, q Query, config map[string]string) (string, error) {
 	base, err := url.Parse(def.Links[0])
 	if err != nil {
@@ -93,7 +95,13 @@ func buildSearchURLForPath(def *Definition, path SearchPath, q Query, config map
 	if q.Keywords != "" {
 		keywords = placeholder
 	}
-	rendered, err := renderTemplate(path.Path, templateContextOf(q, keywords))
+	// .Config is set here too (not just for renderSearchInputs' query
+	// params) so a path whose sort/order live in the path itself, not a
+	// query parameter -- TorrentLeech's own JSON endpoint, see its own
+	// catalog YAML (#531) -- can still reference .Config.<name>.
+	pathCtx := templateContextOf(q, keywords)
+	pathCtx.Config = config
+	rendered, err := renderTemplate(path.Path, pathCtx)
 	if err != nil {
 		return "", fmt.Errorf("cardigann: %s: render search path: %w", def.ID, err)
 	}

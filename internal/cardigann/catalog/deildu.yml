@@ -5,8 +5,9 @@
 # category-filter input is a `{{ range .Categories }}...{{ end }}`
 # template loop this engine's renderer doesn't support, so it's dropped
 # entirely (search covers every category, same as upstream's own
-# no-category-selected case); sort/order are hardcoded to upstream's own
-# defaults. The elaborate dateparse-based date filter chain is dropped,
+# no-category-selected case); sort/order are hardcoded, to upstream's own
+# seeders/descending values rather than its defaults (#530). The elaborate
+# dateparse-based date filter chain is dropped,
 # left as raw, unparsed text. Not verified against a live account: like
 # TorrentLeech (#383), no test account is available.
 id: deildu
@@ -50,7 +51,9 @@ caps:
 
 search:
   paths:
-    - path: "browse.php?search={{ .Keywords }}&incldead=1&sort=added&type=desc"
+    # sort=seeders is a real value upstream's own Sort setting offers for
+    # this site (#530, confirmed against Jackett's own definition).
+    - path: "browse.php?search={{ .Keywords }}&incldead=1&sort=seeders&type=desc"
   rows:
     selector: "table.br-table > tbody > tr:has(a.br-download)"
   fields:

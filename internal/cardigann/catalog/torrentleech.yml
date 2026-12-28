@@ -5,10 +5,13 @@
 # for this engine's scope (#383): username/password login only -- an
 # account with 2FA enabled gets a clear login error rather than silently
 # failing, since alt2fatoken support isn't implemented; a single
-# keyword-search path with a fixed sort/order (no .Config-driven
-# freeleech/exclude-scene/sort/order toggles, no category-based path
-# selection, no IMDb-id search); and only the category mappings this
-# project's UI can already show.
+# keyword-search path (no category-based path selection, no IMDb-id
+# search); and only the category mappings this project's UI can already
+# show. #531 ports upstream's Sort/Order settings (the only two of its six
+# settings this pass adds -- search-freeleech-only/exclude-SCENE/
+# exclude-RAR/Alt 2FA Token would need their own result-filtering and 2FA
+# login work, out of scope here); #530 is why their default is seeders/
+# descending rather than upstream's own default of added/descending.
 id: torrentleech
 name: TorrentLeech
 description: "TorrentLeech (TL) is a Private Torrent Tracker for 0DAY / GENERAL"
@@ -47,6 +50,24 @@ settings:
     type: password
     label: Password
     required: true
+  - name: sort
+    type: select
+    label: Sort requested from site
+    help: Results are fetched with this sort from the site.
+    default: seeders
+    options:
+      - { value: seeders, label: "Seeders" }
+      - { value: added, label: "Added" }
+      - { value: size, label: "Size" }
+      - { value: nameSort, label: "Title" }
+  - name: order
+    type: select
+    label: Order requested from site
+    help: Results are fetched with this order from the site.
+    default: desc
+    options:
+      - { value: desc, label: "Descending" }
+      - { value: asc, label: "Ascending" }
 
 login:
   path: user/account/login/
@@ -64,7 +85,7 @@ login:
 
 search:
   paths:
-    - path: "torrents/browse/list/exact/1/query/{{ .Keywords }}/orderby/added/order/desc"
+    - path: "torrents/browse/list/exact/1/query/{{ .Keywords }}/orderby/{{ .Config.sort }}/order/{{ .Config.order }}"
       response:
         type: json
   rows:

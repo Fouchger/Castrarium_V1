@@ -35,6 +35,15 @@ func episodeContext() EpisodeContext {
 	return EpisodeContext{Episode: e, Season: []models.Episode{e}}
 }
 
+// #528: an episode release with no known seeder count is rejected, same as
+// for a movie (decision_test.go's "unknown seeders" case).
+func TestDecideEpisodeUnknownSeeders(t *testing.T) {
+	got := DecideEpisode(episodeContext(), []Candidate{foundUnknownSeeders("Severance.S01E02.1080p.WEB-DL-GROUP", gib)})[0].Rejections
+	if want := []string{"Unknown seeders. Minimum seeders: 5"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestDecideEpisodePrefersSingleEpisodeOverLargerPack(t *testing.T) {
 	out := DecideEpisode(episodeContext(), []Candidate{
 		found("Severance.S01.COMPLETE.1080p.WEB-DL-GROUP", 20*gib, 50), // larger, but can't import (#289)

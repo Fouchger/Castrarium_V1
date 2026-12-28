@@ -90,6 +90,10 @@ const messages = defineMessages('components.Indexers.IndexerModals', {
   seedTimeHelp:
     "Minutes. Overrides qbittorrent's default seeding time limit for a release grabbed from this indexer.",
   seedNoOverride: 'qbittorrent default',
+  minimumSeeders: 'Minimum Seeders',
+  minimumSeedersHelp:
+    'Never automatically grab a release from this indexer with fewer seeders than this.',
+  minimumSeedersDefault: 'Project default (5)',
   advanced: 'Show advanced settings',
   test: 'Test',
   testSuccess: 'Indexer test succeeded.',
@@ -531,6 +535,7 @@ export const EditIndexerModal = ({
           tags: '',
           seedRatio: undefined as number | undefined,
           seedTime: undefined as number | undefined,
+          minimumSeeders: undefined as number | undefined,
         }
   );
   // The definition's credential/option fields (#383), e.g. a private
@@ -780,33 +785,62 @@ export const EditIndexerModal = ({
               </Button>
             </FormRow>
           )}
-          {settingFields.map((field) => (
-            <FormRow key={field.name} label={field.label} htmlFor={field.name}>
-              {field.type === 'password' ? (
-                <SensitiveInput
-                  id={field.name}
-                  type="text"
-                  value={values.config[field.name] ?? ''}
-                  onChange={(e) =>
-                    set({
-                      config: { ...values.config, [field.name]: e.target.value },
-                    })
-                  }
-                />
-              ) : (
-                <input
-                  id={field.name}
-                  type="text"
-                  value={values.config[field.name] ?? ''}
-                  onChange={(e) =>
-                    set({
-                      config: { ...values.config, [field.name]: e.target.value },
-                    })
-                  }
-                />
-              )}
-            </FormRow>
-          ))}
+          {settingFields.map((field) => {
+            // A field's own Default (#531, e.g. TorrentLeech's Sort/Order)
+            // shows until the admin picks something else -- mirrored
+            // server-side by cardigann.DefaultedConfig for a saved indexer
+            // whose config predates the field, or whose form never touched
+            // it at all.
+            const value = values.config[field.name] ?? field.default ?? '';
+            const onChangeConfig = (v: string) =>
+              set({ config: { ...values.config, [field.name]: v } });
+            return (
+              <FormRow
+                key={field.name}
+                label={field.label}
+                htmlFor={field.name}
+                help={field.help}
+              >
+                {field.type === 'password' ? (
+                  <SensitiveInput
+                    id={field.name}
+                    type="text"
+                    value={value}
+                    onChange={(e) => onChangeConfig(e.target.value)}
+                  />
+                ) : field.type === 'checkbox' ? (
+                  <input
+                    id={field.name}
+                    type="checkbox"
+                    className="mt-2"
+                    checked={value === 'true'}
+                    onChange={() =>
+                      onChangeConfig(value === 'true' ? 'false' : 'true')
+                    }
+                  />
+                ) : field.type === 'select' ? (
+                  <select
+                    id={field.name}
+                    value={value}
+                    onChange={(e) => onChangeConfig(e.target.value)}
+                  >
+                    {(field.options ?? []).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id={field.name}
+                    type="text"
+                    value={value}
+                    onChange={(e) => onChangeConfig(e.target.value)}
+                  />
+                )}
+              </FormRow>
+            );
+          })}
         </>
       )}
       {text(
@@ -865,6 +899,26 @@ export const EditIndexerModal = ({
               onChange={(e) =>
                 set({
                   seedTime: e.target.value ? Number(e.target.value) : undefined,
+                })
+              }
+            />
+          </FormRow>
+          <FormRow
+            label={intl.formatMessage(messages.minimumSeeders)}
+            help={intl.formatMessage(messages.minimumSeedersHelp)}
+            htmlFor="minimumSeeders"
+          >
+            <input
+              id="minimumSeeders"
+              type="number"
+              min={0}
+              placeholder={intl.formatMessage(messages.minimumSeedersDefault)}
+              value={values.minimumSeeders ?? ''}
+              onChange={(e) =>
+                set({
+                  minimumSeeders: e.target.value
+                    ? Number(e.target.value)
+                    : undefined,
                 })
               }
             />
