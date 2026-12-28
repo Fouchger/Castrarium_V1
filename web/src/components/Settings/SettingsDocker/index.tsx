@@ -1,6 +1,7 @@
 import Button from '@app/components/Common/Button';
 import PageTitle from '@app/components/Common/PageTitle';
 import DownloaderControls from '@app/components/DownloaderControls';
+import AliasList from '@app/components/Settings/SettingsDocker/AliasList';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
@@ -80,6 +81,7 @@ const SettingsDocker = () => {
         service="qbittorrent"
         title={intl.formatMessage(messages.qbittorrent)}
       />
+      <AliasList />
     </>
   );
 };

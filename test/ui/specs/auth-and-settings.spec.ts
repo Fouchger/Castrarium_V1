@@ -31,3 +31,12 @@ test.describe('Settings tabs', () => {
     });
   }
 });
+
+test('Docker settings lists the shell aliases', async ({ page }) => {
+  await page.goto('/settings/docker');
+  await expect(page.getByRole('heading', { name: 'Shell aliases' })).toBeVisible();
+  await page.getByText('Show the install script').click();
+  await expect(page.locator('pre')).toContainText("alias dcup='dcrun up -d");
+  await expect(page.getByText('Disk space used by Docker')).toBeVisible();
+  await page.screenshot({ path: '/evidence/docker-aliases.png', fullPage: true });
+});
