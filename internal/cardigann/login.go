@@ -44,6 +44,7 @@ func FetchAuthenticated(ctx context.Context, def *Definition, config map[string]
 	if err != nil {
 		return nil, err
 	}
+	applyCertPins(client, def)
 	if err := Login(ctx, def, client, config); err != nil {
 		return nil, err
 	}
