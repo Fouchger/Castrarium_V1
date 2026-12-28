@@ -77,3 +77,32 @@ func TestMappingFile(t *testing.T) {
 		}
 	}
 }
+
+// Ways a later upstream commit could assert something the extractor does not read.
+func TestExtractFailsOnAssertionsItWouldDrop(t *testing.T) {
+	const last = "result.EpisodeNumbers.First().Should().Be(episode);"
+	for _, extra := range []string{
+		"Assert.That(result.Special, Is.True);",
+		"result.SeriesTitle.ShouldBe(title);",
+		"CollectionAssert.IsEmpty(result.AbsoluteEpisodeNumbers);",
+	} {
+		src := strings.Replace(sample, last, last+"\n"+extra, 1)
+		if _, err := extractSample(t, src, &mapping{op: "series"}); err == nil {
+			t.Errorf("%s: want an error", extra)
+		}
+	}
+	if _, err := parseFixture(strings.Replace(sample, "public void", "[Ignore(\"broken\")]\npublic void", 1)); err == nil {
+		t.Error("[Ignore]: want an error")
+	}
+}
+
+// A [Test] method is a test whatever it is called and however it asserts.
+func TestParseFixtureMarksTests(t *testing.T) {
+	fx, err := parseFixture(`public class F { [Test] public void odd_name() { } private void Helper() { } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fx.methods[0].test || fx.methods[1].test {
+		t.Errorf("got %v and %v", fx.methods[0].test, fx.methods[1].test)
+	}
+}

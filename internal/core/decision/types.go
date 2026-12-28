@@ -53,11 +53,16 @@ type Rejection struct {
 	Temporary bool
 }
 
-// Decision is the outcome for one candidate. The grab service takes approved decisions, in order.
+// Decision is the outcome for one candidate. The grab service takes approved decisions, in order. Step 4 adds each
+// rule's result and the candidate's position (decision-engine.md, section 8).
 type Decision struct {
 	Candidate  Candidate
-	Rejections []Rejection // empty when approved
+	Evaluated  bool        // set once the rules have run
+	Rejections []Rejection // empty when no rule objected
 }
 
-// Approved reports whether the candidate may be grabbed.
-func (d Decision) Approved() bool { return len(d.Rejections) == 0 }
+// Approved reports whether the candidate may be grabbed: it matched something, the rules ran and none objected. The
+// zero value is not approved.
+func (d Decision) Approved() bool {
+	return d.Evaluated && len(d.Rejections) == 0 && d.Candidate.Target.Matched()
+}

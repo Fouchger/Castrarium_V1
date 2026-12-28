@@ -170,7 +170,7 @@ func run(dirs map[string]string, out string) error {
 			sum.TestCaseLines = total
 			seen := 0
 			for _, meth := range fx.methods {
-				if len(meth.cases) == 0 && len(meth.sources) == 0 && !isTest(meth) {
+				if !meth.test {
 					continue // a helper or set-up method
 				}
 				seen += len(meth.cases)
@@ -267,15 +267,6 @@ func countTestCases(src string) (int, error) {
 		}
 	}
 	return n, nil
-}
-
-func isTest(m *method) bool {
-	for _, x := range m.body {
-		if x.kind == tIdent && (x.text == "Should" || x.text == "ParseAndVerifyQuality") {
-			return m.name != "ParseAndVerifyQuality"
-		}
-	}
-	return strings.HasPrefix(m.name, "should_")
 }
 
 func fixtureFiles(root string) ([]string, error) {
@@ -390,6 +381,9 @@ func extract(fx *fixture, meth *method, m *mapping, qualities map[string]string)
 			return nil, fmt.Errorf("case %d: %w", n+1, err)
 		}
 		e := &env{values: values, used: map[string]bool{}, locals: map[string]any{}}
+		if err := checkAssertions(meth.body, m.op); err != nil {
+			return nil, err
+		}
 		cases, err := evaluate(meth, m, e, qualities)
 		if err != nil {
 			return nil, fmt.Errorf("case %d: %w", n+1, err)
@@ -402,6 +396,47 @@ func extract(fx *fixture, meth *method, m *mapping, qualities map[string]string)
 		out = append(out, cases...)
 	}
 	return out, nil
+}
+
+// fixedAssertions is how many Should() assertions the operations that do not interpret them expect. Any other
+// number means upstream added one that the operation would drop.
+var fixedAssertions = map[string]int{
+	"verifyQuality":        0,
+	"verifyQualityFormats": 0,
+	"ownQualityName":       1,
+	"wordFormats":          1,
+	"movieTitles":          2,
+}
+
+// checkAssertions fails on any form of assertion the extractor would pass over.
+func checkAssertions(body []token, op string) error {
+	found := 0
+	for _, st := range statements(body) {
+		for _, x := range st {
+			if x.kind == tIdent && (x.text == "Assert" || strings.HasSuffix(x.text, "Assert")) {
+				return fmt.Errorf("%s assertions are not supported", x.text)
+			}
+		}
+		should := 0
+		for _, x := range st {
+			if x.kind == tIdent && strings.HasPrefix(x.text, "Should") {
+				should++
+			}
+		}
+		if should == 0 {
+			continue
+		}
+		if _, _, _, ok, err := assertion(st); err != nil {
+			return err
+		} else if !ok || should > 1 {
+			return fmt.Errorf("unsupported assertion %q", render(st))
+		}
+		found++
+	}
+	if want, fixed := fixedAssertions[op]; fixed && found != want {
+		return fmt.Errorf("%s expects %d assertions, the method has %d", op, want, found)
+	}
+	return nil
 }
 
 func str(v any) (string, error) {

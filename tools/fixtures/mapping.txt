@@ -13,8 +13,8 @@ Sonarr AnimeMetadataParserFixture.should_parse_release_hashes_with_10b_or_8b ser
 Sonarr AnimeVersionFixture.should_be_able_to_parse_repack quality
 Sonarr CrapParserFixture.should_not_parse_crap series
 Sonarr CrapParserFixture.should_parse_unknown_formats_without_error series noError
-Sonarr CrapParserFixture.should_not_parse_md5 exclude random input, covered by a Go test with the parser
-Sonarr CrapParserFixture.should_not_parse_random exclude random input, covered by a Go test with the parser
+Sonarr CrapParserFixture.should_not_parse_md5 exclude random input, to be covered by a Go test in the parser change, #753
+Sonarr CrapParserFixture.should_not_parse_random exclude random input, to be covered by a Go test in the parser change, #753
 Sonarr CrapParserFixture.should_not_parse_file_name_without_proper_spacing series
 Sonarr CrapParserFixture.should_not_parse_invalid_release_name series
 Sonarr CrapParserFixture.should_not_parse_special_with_part_number series
@@ -220,8 +220,8 @@ Sonarr UrlFixture.should_not_parse_url_in_group releaseGroup
 Sonarr ValidateParsedEpisodeInfoFixture.* exclude checks a parsed release against the series type, ported in step 4
 Radarr AnimeVersionFixture.should_be_able_to_parse_repack quality
 Radarr CrapParserFixture.should_not_parse_crap movie
-Radarr CrapParserFixture.should_not_parse_md5 exclude random input, covered by a Go test with the parser
-Radarr CrapParserFixture.should_not_parse_random exclude random input, covered by a Go test with the parser
+Radarr CrapParserFixture.should_not_parse_md5 exclude random input, to be covered by a Go test in the parser change, #753
+Radarr CrapParserFixture.should_not_parse_random exclude random input, to be covered by a Go test in the parser change, #753
 Radarr CrapParserFixture.should_not_parse_file_name_without_proper_spacing movie
 Radarr CrapParserFixture.should_not_parse_invalid_release_name movie
 Radarr EditionParserFixture.should_parse_edition movie

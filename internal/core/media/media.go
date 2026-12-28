@@ -21,3 +21,14 @@ type Target struct {
 	// Empty for a movie.
 	EpisodeIDs []int
 }
+
+// Matched reports whether the target names something to deliver.
+func (t Target) Matched() bool {
+	switch t.Kind {
+	case Movie:
+		return t.MovieID > 0
+	case Series:
+		return t.SeriesID > 0 && len(t.EpisodeIDs) > 0
+	}
+	return false
+}

@@ -29,12 +29,12 @@
   "excluded": [
    {
     "method": "should_not_parse_md5",
-    "reason": "random input, covered by a Go test with the parser",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
     "testCases": 0
    },
    {
     "method": "should_not_parse_random",
-    "reason": "random input, covered by a Go test with the parser",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
     "testCases": 2
    }
   ]
@@ -349,12 +349,12 @@
   "excluded": [
    {
     "method": "should_not_parse_md5",
-    "reason": "random input, covered by a Go test with the parser",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
     "testCases": 0
    },
    {
     "method": "should_not_parse_random",
-    "reason": "random input, covered by a Go test with the parser",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
     "testCases": 2
    }
   ]

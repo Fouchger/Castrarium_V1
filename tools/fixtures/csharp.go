@@ -166,7 +166,7 @@ type method struct {
 	params  []param
 	cases   [][]token // the argument list of each [TestCase(...)]
 	sources []string  // names given to [TestCaseSource]
-	ignored string    // reason from [Ignore]
+	test    bool      // has [Test], [TestCase] or [TestCaseSource]
 	body    []token
 }
 
@@ -317,8 +317,10 @@ func attribute(m *method, t []token) error {
 		}
 		switch a[0].text {
 		case "TestCase":
+			m.test = true
 			m.cases = append(m.cases, args)
 		case "TestCaseSource":
+			m.test = true
 			// Either "Name" or nameof(Name).
 			name := args[0]
 			if name.text == "nameof" {
@@ -326,8 +328,11 @@ func attribute(m *method, t []token) error {
 			}
 			m.sources = append(m.sources, name.text)
 		case "Ignore":
-			m.ignored = args[0].text
-		case "Test", "TestFixture", "SetUp":
+			// Upstream does not run it, so its expectations cannot be trusted: map it by hand when one appears.
+			return fmt.Errorf("[Ignore] is not supported")
+		case "Test":
+			m.test = true
+		case "TestFixture", "SetUp":
 		default:
 			return fmt.Errorf("unknown attribute [%s]", a[0].text)
 		}
