@@ -445,7 +445,7 @@ func TestImportRefusesAnythingButVideo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Film.2024.2160p.WEB-DL.mkv.exe", "Film.scr", "Film.lnk", "Film.zipx", "Film.rar", "Film.srt", "Film"} {
+	for _, name := range []string{"Film.2024.2160p.WEB-DL.mkv.exe", "Film.2160p.iso", "Film.img", "Film.vob", "Film.scr", "Film.lnk", "Film.zipx", "Film.rar", "Film.srt", "Film"} {
 		src := writeSourceFile(t, downloads, name, "not a film")
 		if _, err := Movie(src, root, "Film", 2024); err != ErrRejectedExtension {
 			t.Errorf("%s: err = %v, want ErrRejectedExtension", name, err)

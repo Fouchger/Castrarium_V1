@@ -27,3 +27,16 @@ func TestImportExtrasNeverImportsOtherTypes(t *testing.T) {
 		t.Errorf("imported %v, want only the subtitle", entries)
 	}
 }
+
+func TestIsVideo(t *testing.T) {
+	for _, name := range []string{"a.MKV", "a.divx", "a.xvid", "a.ogm", "a.ogv", "a.3gp", "a.m2v", "a.wtv", "a.mk3d"} {
+		if !IsVideo(name) {
+			t.Errorf("IsVideo(%q) = false", name)
+		}
+	}
+	for _, name := range []string{"a.iso", "a.img", "a.vob", "a.exe", "a.m3u", "a.strm", "a.bin", "mkv"} {
+		if IsVideo(name) {
+			t.Errorf("IsVideo(%q) = true", name)
+		}
+	}
+}
