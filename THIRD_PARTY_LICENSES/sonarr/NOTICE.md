@@ -41,3 +41,4 @@ Each file below carries a header naming the upstream files it is based on.
 | 2026-12-28 | `internal/httpapi/connect_events.go`, `internal/httpapi/connect_health.go`, `internal/httpapi/connect_handlers.go` | `NotificationService.cs`, `HealthCheck/`, `Sonarr.Api.V3/Notifications/` | What publishes each event, and the API. #542, #543 |
 | 2026-12-28 | `web/src/components/Settings/SettingsConnect/` | `frontend/src/Settings/Notifications/` | The page, provider picker and connection dialog, restyled with Tailwind. #542 |
 | 2026-12-28 | `docs/design/theme-purple.css` | `frontend/src/Styles/Themes/themes.css` | Sonarr v5 colour tokens with neutral and accent hues changed to purple. Design asset, not yet used by the app. #729 |
+| 2026-12-28 | `internal/httpapi/series_path.go` | `Validation/Paths/SeriesPathValidator.cs`, `Validation/Paths/SeriesAncestorValidator.cs`, `MediaFiles/MediaFileDeletionService.cs` | Which folders a series may have and be deleted from. #631 |
