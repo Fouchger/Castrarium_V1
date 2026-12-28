@@ -1,0 +1,509 @@
+[
+ {
+  "source": "Sonarr",
+  "file": "AbsoluteEpisodeNumberParserFixture.cs",
+  "testCaseLines": 168,
+  "extractedCases": 168,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "AnimeMetadataParserFixture.cs",
+  "testCaseLines": 36,
+  "extractedCases": 36,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "AnimeVersionFixture.cs",
+  "testCaseLines": 6,
+  "extractedCases": 6,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "CrapParserFixture.cs",
+  "testCaseLines": 30,
+  "extractedCases": 28,
+  "excludedTestCases": 2,
+  "excluded": [
+   {
+    "method": "should_not_parse_md5",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
+    "testCases": 0
+   },
+   {
+    "method": "should_not_parse_random",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
+    "testCases": 2
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "DailyEpisodeParserFixture.cs",
+  "testCaseLines": 57,
+  "extractedCases": 58,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "ExtendedQualityParserRegex.cs",
+  "testCaseLines": 30,
+  "extractedCases": 30,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "HashedReleaseFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 20,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "IsPossibleSpecialEpisodeFixture.cs",
+  "testCaseLines": 5,
+  "extractedCases": 5,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "should_not_treat_files_without_a_series_title_as_a_special",
+    "reason": "tests a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   },
+   {
+    "method": "should_return_true_when_episode_numbers_is_empty",
+    "reason": "tests a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "IsoLanguagesFixture.cs",
+  "testCaseLines": 29,
+  "extractedCases": 29,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "LanguageParserFixture.cs",
+  "testCaseLines": 227,
+  "extractedCases": 228,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "MiniSeriesEpisodeParserFixture.cs",
+  "testCaseLines": 11,
+  "extractedCases": 11,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "MultiEpisodeParserFixture.cs",
+  "testCaseLines": 77,
+  "extractedCases": 77,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "NormalizeEpisodeTitleFixture.cs",
+  "testCaseLines": 6,
+  "extractedCases": 6,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "NormalizeSeriesTitleFixture.cs",
+  "testCaseLines": 41,
+  "extractedCases": 107,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "ParsedEpisodeInfoFixture.cs",
+  "testCaseLines": 8,
+  "extractedCases": 4,
+  "excludedTestCases": 4,
+  "excluded": [
+   {
+    "method": "should_be_possible_scene_season_special_for_e00_in_a_regular_season",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   },
+   {
+    "method": "should_not_be_possible_scene_season_special_in_season_zero",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   },
+   {
+    "method": "should_not_be_possible_scene_season_special_without_a_season",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   },
+   {
+    "method": "should_not_be_possible_special_episode_without_a_season_or_series_title",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   },
+   {
+    "method": "should_be_possible_special_episode_in_season_zero_without_series_title",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   },
+   {
+    "method": "should_format_full_season",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 4
+   },
+   {
+    "method": "should_format_episode_with_first_season",
+    "reason": "tests properties of a constructed ParsedEpisodeInfo, not the parser",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "ParserFixture.cs",
+  "testCaseLines": 56,
+  "extractedCases": 57,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "ParsingServiceTests/GetEpisodesFixture.cs",
+  "testCaseLines": 21,
+  "extractedCases": 0,
+  "excludedTestCases": 21,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "matching against the library, ported in step 4 with the decision engine",
+    "testCases": 21
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "ParsingServiceTests/GetSeriesFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "matching against the library, ported in step 4 with the decision engine",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "ParsingServiceTests/MapFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "matching against the library, ported in step 4 with the decision engine",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "PathParserFixture.cs",
+  "testCaseLines": 33,
+  "extractedCases": 33,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "QualityParserFixture.cs",
+  "testCaseLines": 290,
+  "extractedCases": 362,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "ReleaseComparerFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "compares indexer results, not release names",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "ReleaseGroupParserFixture.cs",
+  "testCaseLines": 151,
+  "extractedCases": 152,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "SceneCheckerFixture.cs",
+  "testCaseLines": 13,
+  "extractedCases": 13,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "SeasonNumbersFormatterFixture.cs",
+  "testCaseLines": 8,
+  "extractedCases": 0,
+  "excludedTestCases": 8,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "formats season numbers for display, not parsing",
+    "testCases": 8
+   }
+  ]
+ },
+ {
+  "source": "Sonarr",
+  "file": "SeasonParserFixture.cs",
+  "testCaseLines": 76,
+  "extractedCases": 77,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "SeasonTitleParserFixture.cs",
+  "testCaseLines": 21,
+  "extractedCases": 21,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "SeriesTitleInfoFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 5,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "SingleEpisodeParserFixture.cs",
+  "testCaseLines": 185,
+  "extractedCases": 185,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "SubGroupParserFixture.cs",
+  "testCaseLines": 1,
+  "extractedCases": 1,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "UnicodeReleaseParserFixture.cs",
+  "testCaseLines": 56,
+  "extractedCases": 56,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "UrlFixture.cs",
+  "testCaseLines": 31,
+  "extractedCases": 31,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Sonarr",
+  "file": "ValidateParsedEpisodeInfoFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "checks a parsed release against the series type, ported in step 4",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "AnimeVersionFixture.cs",
+  "testCaseLines": 6,
+  "extractedCases": 6,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "CrapParserFixture.cs",
+  "testCaseLines": 25,
+  "extractedCases": 23,
+  "excludedTestCases": 2,
+  "excluded": [
+   {
+    "method": "should_not_parse_md5",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
+    "testCases": 0
+   },
+   {
+    "method": "should_not_parse_random",
+    "reason": "random input, to be covered by a Go test in the parser change, #753",
+    "testCases": 2
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "EditionParserFixture.cs",
+  "testCaseLines": 53,
+  "extractedCases": 53,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "ExtendedQualityParserRegex.cs",
+  "testCaseLines": 30,
+  "extractedCases": 30,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "HashedReleaseFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 11,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "IsoLanguagesFixture.cs",
+  "testCaseLines": 54,
+  "extractedCases": 54,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "LanguageParserFixture.cs",
+  "testCaseLines": 203,
+  "extractedCases": 203,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "NormalizeTitleFixture.cs",
+  "testCaseLines": 39,
+  "extractedCases": 111,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "ParserFixture.cs",
+  "testCaseLines": 117,
+  "extractedCases": 118,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "ParsingServiceTests/GetMovieFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "matching against the library, ported in step 4 with the decision engine",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "ParsingServiceTests/MapFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "matching against the library, ported in step 4 with the decision engine",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "ParsingServiceTests/ParseQualityDefinitionFixture.cs",
+  "testCaseLines": 16,
+  "extractedCases": 0,
+  "excludedTestCases": 16,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "user defined quality definitions, ported with custom formats",
+    "testCases": 16
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "QualityParserFixture.cs",
+  "testCaseLines": 282,
+  "extractedCases": 338,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "ReleaseGroupParserFixture.cs",
+  "testCaseLines": 154,
+  "extractedCases": 154,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "RomanNumeralTests/RomanNumeralConversionFixture.cs",
+  "testCaseLines": 0,
+  "extractedCases": 0,
+  "excludedTestCases": 0,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "title matching helper, ported in step 4",
+    "testCases": 0
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "SceneCheckerFixture.cs",
+  "testCaseLines": 12,
+  "extractedCases": 12,
+  "excludedTestCases": 0
+ },
+ {
+  "source": "Radarr",
+  "file": "SlugParserFixture.cs",
+  "testCaseLines": 75,
+  "extractedCases": 0,
+  "excludedTestCases": 75,
+  "excluded": [
+   {
+    "method": "*",
+    "reason": "builds URL slugs, not release parsing",
+    "testCases": 75
+   }
+  ]
+ },
+ {
+  "source": "Radarr",
+  "file": "UrlFixture.cs",
+  "testCaseLines": 22,
+  "extractedCases": 22,
+  "excludedTestCases": 0
+ }
+]

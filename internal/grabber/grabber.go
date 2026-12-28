@@ -13,25 +13,17 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Fouchger/Castrarium/internal/jobqueue"
 )
 
 // App holds the Grabber service's shared dependencies — the same shape as
 // internal/httpapi.Server, trimmed to what this module needs.
 type App struct {
-	DB    *pgxpool.Pool
-	Queue *jobqueue.Queue
+	DB *pgxpool.Pool
 }
 
-// New constructs an App ready to have its routes and job handlers wired up.
-func New(pool *pgxpool.Pool, queue *jobqueue.Queue) *App {
-	return &App{DB: pool, Queue: queue}
-}
-
-// RegisterJobs wires every asynq handler this service owns onto its Queue.
-// Empty for now (#387); #389/#390's background engines register themselves
-// here once built.
-func (a *App) RegisterJobs() {
+// New constructs an App ready to have its routes wired up.
+func New(pool *pgxpool.Pool) *App {
+	return &App{DB: pool}
 }
 
 // Router builds the Grabber service's HTTP surface: a health check for
