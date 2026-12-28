@@ -469,10 +469,14 @@ func searchOnePath(ctx context.Context, def *Definition, path SearchPath, q Quer
 	if err != nil {
 		return nil, err
 	}
-	if responseType(path) == "json" {
+	switch responseType(path) {
+	case "json":
 		return ParseJSONResults(def, body, config)
+	case "xml":
+		return ParseXMLResults(def, body, config)
+	default:
+		return ParseResults(def, string(body), config)
 	}
-	return ParseResults(def, string(body), config)
 }
 
 // searchAcrossPaths selects every search path matching categories and
@@ -593,7 +597,8 @@ func applySearchHeaders(def *Definition, client *http.Client, config map[string]
 
 // responseType is path's declared response format, defaulting to "html"
 // (goquery/CSS selectors) when unset -- the only format every definition
-// before #383 used.
+// before #383 used. "json" (#383) and "xml" (#430) are the other two
+// Jackett's own schema allows.
 func responseType(path SearchPath) string {
 	if path.Response == nil || path.Response.Type == "" {
 		return "html"
@@ -639,22 +644,7 @@ func ParseResults(def *Definition, html string, config map[string]string) ([]Res
 	if err != nil {
 		return nil, fmt.Errorf("cardigann: %s: parse response: %w", def.ID, err)
 	}
-
-	var results []Result
-	var rowErr error
-	doc.Find(def.Search.Rows.Selector).EachWithBreak(func(_ int, row *goquery.Selection) bool {
-		values, err := extractRow(row, def.Search.Fields, config)
-		if err != nil {
-			rowErr = fmt.Errorf("cardigann: %s: row %d: %w", def.ID, len(results), err)
-			return false
-		}
-		results = append(results, resultFromValues(values))
-		return true
-	})
-	if rowErr != nil {
-		return nil, rowErr
-	}
-	return results, nil
+	return resultsFromDocument(def, doc, config)
 }
 
 // ParseJSONResults parses an already-fetched JSON response body into
