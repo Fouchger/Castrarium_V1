@@ -30,6 +30,7 @@ test_series
 test_settings
 test_frontend_support
 test_media_management
+test_connect
 test_access
 
 {

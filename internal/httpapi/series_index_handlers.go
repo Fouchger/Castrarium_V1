@@ -256,11 +256,16 @@ func (s *Server) deleteEpisodeFiles(ctx context.Context, series models.SeriesLib
 		applog.Warnf("Series", "listing files of %q: %v", series.Title, err)
 		return
 	}
+	before, _ := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+	deleted := map[string]bool{}
 	for _, file := range files {
 		if err := mediamanage.Current().Delete(file); err != nil {
 			applog.Warnf("Series", "deleting %s: %v", file, err)
+			continue
 		}
+		deleted[file] = true
 	}
+	s.deletedEpisodeFiles(ctx, series, before, func(path string) bool { return deleted[path] })
 	s.scanSeries(ctx, series)
 	mediamanage.Current().RemoveEmptyFolders(dir, true)
 }
@@ -280,7 +285,12 @@ func (s *Server) deleteSeries(ctx context.Context, id int, deleteFiles bool) err
 			return err
 		}
 	}
-	return db.RemoveSeriesFromLibrary(ctx, s.DB, id)
+	media := connectSeries(ctx, s.DB, series)
+	if err := db.RemoveSeriesFromLibrary(ctx, s.DB, id); err != nil {
+		return err
+	}
+	publishSeriesDeleted(media, s.DB, deleteFiles)
+	return nil
 }
 
 // handleRemoveSeries implements DELETE /api/v1/series/{id}?deleteFiles=true.

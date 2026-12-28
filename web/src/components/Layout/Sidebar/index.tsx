@@ -9,6 +9,7 @@ import {
   FolderOpenIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
+  BellAlertIcon,
   BellIcon,
   BoltIcon,
   ChartBarIcon,
@@ -93,6 +94,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsrootfolders: 'Folders',
   settingsprofiles: 'Profiles',
   settingsmediamanagement: 'Media Management',
+  settingsconnect: 'Connect',
 });
 
 interface SidebarProps {
@@ -343,6 +345,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsmediamanagement',
     svgIcon: <FolderOpenIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/mediamanagement/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/connect',
+    messagesKey: 'settingsconnect',
+    svgIcon: <BellAlertIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/connect/,
     requiredPermission: Permission.ADMIN,
   },
   {

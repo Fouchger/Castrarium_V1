@@ -28,6 +28,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/nextjs"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/Fouchger/Castrarium/internal/version"
 )
 
 // stopRetryingIfPermanent wraps a grab error asynq won't get anywhere
@@ -49,6 +50,10 @@ func stopRetryingIfPermanent(err error) error {
 // plexScanJobID is the Jobs table's one registered scheduled job for now
 // (see internal/jobs) — a periodic re-run of the same library scan the
 // Plex settings page can already trigger manually.
+// The checks behind Connect's Health Issue trigger (#543).
+const healthCheckJobID = "health-check"
+const healthCheckInterval = 15 * time.Minute
+
 const plexScanJobID = "plex-library-scan"
 
 // plexScanInterval is fixed for now; Settings > Jobs & Cache doesn't yet
@@ -212,6 +217,10 @@ func main() {
 	})
 	jobs.Register(downloadMonitorJobID, "Download Monitor", downloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedDownloads(ctx, pool)
+	})
+	httpapi.PublishApplicationUpdate(ctx, pool, version.CommitSHA)
+	jobs.Register(healthCheckJobID, "Health Check", healthCheckInterval, func(ctx context.Context) {
+		httpapi.CheckHealth(ctx, pool)
 	})
 	jobs.Register(episodeDownloadMonitorJobID, "Episode Download Monitor", episodeDownloadMonitorInterval, func(ctx context.Context) {
 		httpapi.CheckCompletedEpisodeDownloads(ctx, pool)

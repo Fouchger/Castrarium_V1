@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/connect"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -70,8 +71,31 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 				applog.Warnf("Series", "recording the file of episode %d: %v", e.ID, err)
 			}
 		}
+		s.publishEpisodeImported(ctx, series, held, contentPath, dest, quality, info.Size())
 	}
 	return dest, nil
+}
+
+// publishEpisodeImported reports the files an import replaced, then the
+// import.
+func (s *Server) publishEpisodeImported(ctx context.Context, series models.SeriesLibraryEntry, held []models.SeriesEpisode, source, dest, quality string, size int64) {
+	dir := seriesDir(series)
+	var old []connect.File
+	seen := map[string]bool{}
+	for _, e := range held {
+		if e.Path == "" || seen[e.Path] {
+			continue
+		}
+		seen[e.Path] = true
+		file := connectFile(dir, e.Path, e.Quality, e.Size)
+		old = append(old, file)
+		publishEpisodeFileDeleted(ctx, s.DB, series, held, file, true)
+	}
+	episodes := connectEpisodes(held)
+	event := importEvent(connect.Media{Title: series.Title, Type: series.SeriesType}, connect.Series, episodes, quality)
+	event.Files, event.DeletedFiles, event.IsUpgrade = []connect.File{connectFile(dir, dest, quality, size)}, old, len(old) > 0
+	event.SourcePath = source
+	publishSeries(ctx, s.DB, series, event)
 }
 
 // episodeRename is one file whose name is not what the naming gives it.
@@ -131,6 +155,12 @@ func (s *Server) episodeRenames(ctx context.Context, series models.SeriesLibrary
 // were renamed, and what stopped the others.
 func (s *Server) renameEpisodeFiles(ctx context.Context, series models.SeriesLibraryEntry, plan []episodeRename) (int, error) {
 	renamed := 0
+	var files []connect.File
+	defer func() {
+		if len(files) > 0 {
+			publishSeries(ctx, s.DB, series, connect.Event{Trigger: connect.OnRename, Files: files, Title: "Episode Files Renamed", Message: series.Title})
+		}
+	}()
 	var failed error
 	root := seriesDir(series)
 	for _, r := range plan {
@@ -142,6 +172,9 @@ func (s *Server) renameEpisodeFiles(ctx context.Context, series models.SeriesLib
 			continue
 		}
 		renamed++
+		file := connectFile(root, r.renamed, "", 0)
+		file.PreviousPath = r.existing
+		files = append(files, file)
 		renameSidecars(r.existing, r.renamed)
 		for _, e := range r.episodes {
 			if err := db.SetEpisodeFile(ctx, s.DB, e.ID, r.renamed, e.Size); err != nil {

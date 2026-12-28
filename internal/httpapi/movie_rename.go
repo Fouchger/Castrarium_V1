@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
+	"github.com/Fouchger/Castrarium/internal/connect"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -128,6 +129,12 @@ func (s *Server) renameMovieFiles(ctx context.Context, movie models.MovieLibrary
 	}
 	renamed := 0
 	var failed error
+	var files []connect.File
+	defer func() {
+		if len(files) > 0 {
+			publishMovie(ctx, s.DB, movie, connect.Event{Trigger: connect.OnRename, Files: files, Title: "Movie File Renamed", Message: movie.Title})
+		}
+	}()
 	named := db.MovieNaming(ctx, s.DB, movie)
 	for i, f := range records {
 		if ids != nil && !slices.Contains(ids, f.ID) {
@@ -152,6 +159,9 @@ func (s *Server) renameMovieFiles(ctx context.Context, movie models.MovieLibrary
 			continue
 		}
 		renamed++
+		file := connectFile(dir, newPath, f.Quality, f.Size)
+		file.PreviousPath = existing
+		files = append(files, file)
 		renameSidecars(existing, newPath)
 		// Radarr removes the folders a rename leaves empty.
 		for sub := filepath.Dir(existing); sub != dir && within(dir, sub); sub = filepath.Dir(sub) {

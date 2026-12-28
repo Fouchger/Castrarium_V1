@@ -74,6 +74,7 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
 	syncSeriesEpisodes(r.Context(), s.DB, entry.ID, body.TmdbID, details)
+	publishSeriesAdded(r.Context(), s.DB, entry)
 	writeJSON(w, http.StatusOK, entry)
 }
 
@@ -210,6 +211,9 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			}
 		}
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
+		if newlyAdded {
+			publishSeriesAdded(context.Background(), s.DB, entry)
+		}
 		if err := db.MonitorRequestedSeasons(context.Background(), s.DB, entry.ID, req.Seasons, newlyAdded); err != nil {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: monitoring requested seasons of %q: %v", entry.Title, err)
 		}
