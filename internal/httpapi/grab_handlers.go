@@ -312,6 +312,11 @@ func pastedGrab(body grabBody) models.ReleaseGrab {
 // torrent, so CheckCompletedEpisodeDownloads will mark only the episode
 // this release was grabbed for as imported, same as a single-episode grab.
 func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloadURL, title, indexerName string) error {
+	return grabEpisode(ctx, pool, episodeID, downloadURL, title, indexerName, models.ReleaseSourceSearch)
+}
+
+// grabEpisode is GrabEpisodeRelease, recording who chose the release.
+func grabEpisode(ctx context.Context, pool *pgxpool.Pool, episodeID int, downloadURL, title, indexerName, source string) error {
 	episode, err := db.GetEpisodeByID(ctx, pool, episodeID)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrEpisodeNotFound, err)
@@ -342,7 +347,7 @@ func GrabEpisodeRelease(ctx context.Context, pool *pgxpool.Pool, episodeID int, 
 	publishEpisodeGrab(ctx, pool, episode, connect.Release{
 		Title: title, Quality: quality, Indexer: indexerName, ReleaseGroup: models.ParseReleaseGroup(title),
 	}, hash)
-	if err := db.AddEpisodeDownloadHistory(ctx, pool, episodeID, models.DownloadEventGrabbed, title, quality, hash, indexerName); err != nil {
+	if err := db.AddEpisodeDownloadHistory(ctx, pool, episodeID, models.DownloadEventGrabbed, title, quality, hash, indexerName, models.HistoryData{ReleaseSource: source}); err != nil {
 		return fmt.Errorf("grabbed, but failed to record history: %w", err)
 	}
 	return nil
@@ -413,7 +418,7 @@ func (s *Server) handleGrabEpisodeRelease(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	err = GrabEpisodeRelease(r.Context(), s.DB, id, body.DownloadURL, body.Title, body.IndexerName)
+	err = grabEpisode(r.Context(), s.DB, id, body.DownloadURL, body.Title, body.IndexerName, models.ReleaseSourceInteractiveSearch)
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)

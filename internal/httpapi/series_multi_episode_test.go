@@ -70,7 +70,7 @@ func download(t *testing.T, dir, name string) string {
 func TestImportKeepsMultiEpisodeFile(t *testing.T) {
 	s, series, episodes, double := multiEpisodeSeries(t)
 	source := download(t, t.TempDir(), "Show.S01E01.1080p.WEB-DL.mkv")
-	_, err := s.importEpisode(context.Background(), series, episodes[0].ID, source, "WEBDL-1080p", "Show.S01E01.1080p.WEB-DL")
+	_, err := s.importEpisode(context.Background(), series, episodes[0].ID, source, "WEBDL-1080p", "Show.S01E01.1080p.WEB-DL", false)
 	if !errors.Is(err, errFileHoldsOtherEpisodes) {
 		t.Fatalf("err = %v, want errFileHoldsOtherEpisodes", err)
 	}
@@ -89,7 +89,7 @@ func TestSeasonPackSkipsRefusedEpisodes(t *testing.T) {
 	for _, name := range []string{"Show.S01E01.1080p.WEB-DL.mkv", "Show.S01E02.1080p.WEB-DL.mkv", "Show.S01E03.1080p.WEB-DL.mkv"} {
 		download(t, pack, name)
 	}
-	handled, failed := s.importSeasonPack(context.Background(), series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL")
+	handled, failed := s.importSeasonPack(context.Background(), series, pack, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", false)
 	if !handled || failed {
 		t.Errorf("handled, failed = %v, %v; want true, false", handled, failed)
 	}
@@ -103,7 +103,7 @@ func TestSeasonPackAllRefusedIsNotImported(t *testing.T) {
 	s, series, _, _ := multiEpisodeSeries(t)
 	only := t.TempDir()
 	download(t, only, "Show.S01E01.1080p.WEB-DL.mkv")
-	if _, failed := s.importSeasonPack(context.Background(), series, only, "WEBDL-1080p", "Show.S01.1080p.WEB-DL"); !failed {
+	if _, failed := s.importSeasonPack(context.Background(), series, only, "WEBDL-1080p", "Show.S01.1080p.WEB-DL", false); !failed {
 		t.Error("a pack of which nothing was taken counts as imported")
 	}
 }

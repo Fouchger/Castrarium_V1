@@ -188,10 +188,19 @@ func queryInt(r *http.Request, name string) *int {
 	return &n
 }
 
+// replaceable reports whether a pack may replace the file of episode: one below
+// the cutoff, or one of unknown quality if the pack was picked by hand.
+func replaceable(episode models.Episode, byHand bool) bool {
+	if !models.QualityKnown(episode.FileQuality) {
+		return byHand
+	}
+	return episode.Profile.CutoffUnmet(episode.FileQuality)
+}
+
 // importSeasonPack imports the episodes in a finished download that is a
 // folder, which a season pack is. handled is false for anything else, leaving
 // it to the single-file import; failed means it should be retried.
-func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality, release string) (handled, failed bool) {
+func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality, release string, byHand bool) (handled, failed bool) {
 	info, err := os.Stat(contentPath)
 	if err != nil || !info.IsDir() {
 		return false, false
@@ -215,19 +224,18 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	if len(matches) == 0 {
 		return false, false
 	}
-	imported, refused := false, false
+	imported := false
 	for _, m := range matches {
 		episode, err := db.FindEpisode(ctx, s.DB, series.ID, m.season, m.number)
-		if err != nil || (episode.HasFile && (!models.QualityKnown(episode.FileQuality) || !episode.Profile.CutoffUnmet(episode.FileQuality))) {
+		if err != nil || episode.HasFile && !replaceable(episode, byHand) {
 			continue
 		}
 		// Each file of a pack is named after itself, not the pack.
 		scene := strings.TrimSuffix(filepath.Base(m.file), filepath.Ext(m.file))
-		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene); err != nil {
+		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene, byHand); err != nil {
 			applog.Warnf("Series", "importing %s: %v", m.file, err)
 			// Refused for good: retrying would only import the rest again.
-			if errors.Is(err, errFileHoldsOtherEpisodes) {
-				refused = true
+			if errors.Is(err, errFileHoldsOtherEpisodes) || errors.Is(err, errUnknownQualityFile) {
 				continue
 			}
 			failed = true
@@ -243,8 +251,8 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	if imported {
 		s.scanSeries(ctx, series)
 	}
-	// A pack of which nothing could be taken has not been imported.
-	if refused && !imported {
+	// A pack of which nothing was taken has not been imported.
+	if !imported {
 		failed = true
 	}
 	return true, failed

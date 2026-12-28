@@ -23,7 +23,7 @@ func TestImportSeasonPackLeavesOtherDownloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{file, other, filepath.Join(dir, "missing")} {
-		if handled, _ := s.importSeasonPack(context.Background(), models.SeriesLibraryEntry{}, path, "Unknown", ""); handled {
+		if handled, _ := s.importSeasonPack(context.Background(), models.SeriesLibraryEntry{}, path, "Unknown", "", false); handled {
 			t.Errorf("importSeasonPack(%s) handled a download that is not a season pack", path)
 		}
 	}

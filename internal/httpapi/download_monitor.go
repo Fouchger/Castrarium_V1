@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/connect"
@@ -29,6 +30,12 @@ var completedTorrentStates = map[string]bool{
 	"queuedUP":   true,
 	"forcedUP":   true,
 	"checkingUP": true,
+}
+
+// pickedByHand reports whether the user chose the release of this grab from a
+// search, rather than leaving the choice to the app.
+func pickedByHand(grab models.DownloadHistoryEntry) bool {
+	return grab.Data.ReleaseSource == models.ReleaseSourceInteractiveSearch
 }
 
 // CheckCompletedDownloads is this app's own, much smaller equivalent of
@@ -82,13 +89,22 @@ func CheckCompletedDownloads(ctx context.Context, pool *pgxpool.Pool) {
 		if folder == "" {
 			folder = mediaimport.MovieFolder(movie.RootFolder, named)
 		}
-		var replaced []string
+		var replaced, held []string
 		var old []connect.File
 		if records, err := db.ListMovieFiles(ctx, pool, movie.ID); err == nil {
 			for _, f := range records {
 				old = append(old, connectFile(folder, relativeVideoPath(folder, f), f.Quality, f.Size))
 				replaced = append(replaced, relativeVideoPath(folder, f))
+				held = append(held, f.Quality)
 			}
+		}
+		if len(held) == 0 && movie.HasFile {
+			held = []string{movie.FileQuality}
+		}
+		if !pickedByHand(history) && slices.ContainsFunc(held, func(quality string) bool { return !models.QualityKnown(quality) }) {
+			applog.Warnf("Movies", "CheckCompletedDownloads: movie %d: %v", history.MovieID, errUnknownQualityFile)
+			publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectMovie(ctx, pool, movie), connect.Movie)
+			continue
 		}
 		file := importedFile(ctx, t.ContentPath, history.Quality, history.SourceTitle, movie.Title, naming.Current().StandardMovieFormat)
 		destPath, err := mediaimport.MovieInto(t.ContentPath, folder, named, file)
@@ -193,7 +209,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: listing the episodes of %d: %v", series.ID, err)
 			continue
 		}
-		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality, history.SourceTitle); handled {
+		if handled, failed := s.importSeasonPack(ctx, series, t.ContentPath, history.Quality, history.SourceTitle, pickedByHand(history)); handled {
 			if failed {
 				publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectSeries(ctx, pool, series), connect.Series)
 				continue // left in sonarr-download, retried next run
@@ -210,7 +226,7 @@ func CheckCompletedEpisodeDownloads(ctx context.Context, pool *pgxpool.Pool) {
 			}
 			continue
 		}
-		destPath, err := s.importEpisode(ctx, series, episode.ID, t.ContentPath, history.Quality, history.SourceTitle)
+		destPath, err := s.importEpisode(ctx, series, episode.ID, t.ContentPath, history.Quality, history.SourceTitle, pickedByHand(history))
 		if err != nil {
 			applog.Warnf("Series", "CheckCompletedEpisodeDownloads: importing %q for episode %d: %v", t.ContentPath, history.EpisodeID, err)
 			publishImportFailed(ctx, pool, t.Hash, history.SourceTitle, connectSeries(ctx, pool, series), connect.Series)
