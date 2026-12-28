@@ -360,6 +360,7 @@ func (s *Server) importSeriesFolder(ctx context.Context, rootPath string, item s
 		return none, "Added, but its import options could not be saved."
 	}
 	entry.FolderPath, entry.SeriesType = path, item.SeriesType
+	setSeriesExternalIDs(ctx, s.DB, &entry, details.TvdbID, details.ImdbID)
 	publishSeriesAdded(ctx, s.DB, entry)
 	return addedSeries{id: entry.ID, details: details, monitor: item.Monitor}, ""
 }
