@@ -13,7 +13,7 @@ const pages = [
   '/indexers', '/indexers/search', '/indexers/history',
   '/downloaders/gluetun', '/downloaders/qbittorrent', '/downloaders/dockerhub',
   '/settings/main', '/settings/users', '/settings/ui', '/settings/plex', '/settings/metadata', '/settings/docker',
-  '/settings/external-folders', '/settings/rootfolders', '/settings/jobs', '/settings/logs',
+  '/settings/external-folders', '/settings/rootfolders', '/settings/profiles', '/settings/jobs', '/settings/logs',
   '/settings/about',
   ...['discord', 'email', 'gotify', 'ntfy', 'pushbullet', 'pushover', 'slack', 'telegram', 'webhook',
     'webpush'].map((c) => `/settings/notifications/${c}`),

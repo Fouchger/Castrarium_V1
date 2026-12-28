@@ -57,7 +57,7 @@ func (s *Server) handleAutoSearchEpisode(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusServiceUnavailable, "The search queue isn't available.")
 		return
 	}
-	if err := autosearch.EnqueueEpisode(s.Queue, id); err != nil {
+	if err := autosearch.EnqueueUserEpisodeSearch(s.Queue, id); err != nil {
 		writeError(w, http.StatusInternalServerError, "Unable to start the search.")
 		return
 	}

@@ -65,7 +65,7 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID)
+	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID, models.MediaMovie)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
 		return
@@ -120,11 +120,11 @@ func (s *Server) handleAddMovie(w http.ResponseWriter, r *http.Request) {
 
 // resolveQualityProfileID returns requested if it names a real profile, or
 // the default profile if requested is 0.
-func resolveQualityProfileID(ctx context.Context, pool *pgxpool.Pool, requested int) (int, error) {
+func resolveQualityProfileID(ctx context.Context, pool *pgxpool.Pool, requested int, mediaType string) (int, error) {
 	if requested == 0 {
-		return db.DefaultQualityProfileID(ctx, pool)
+		return db.DefaultQualityProfileID(ctx, pool, mediaType)
 	}
-	if _, err := db.GetQualityProfile(ctx, pool, requested); err != nil {
+	if _, err := db.GetLibraryQualityProfile(ctx, pool, requested, mediaType); err != nil {
 		return 0, err
 	}
 	return requested, nil
@@ -176,19 +176,6 @@ func (s *Server) handleSetMovieMonitored(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// handleListQualityProfiles implements GET /api/v1/qualityprofile.
-func (s *Server) handleListQualityProfiles(w http.ResponseWriter, r *http.Request) {
-	profiles, err := db.ListQualityProfiles(r.Context(), s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to retrieve quality profiles.")
-		return
-	}
-	if profiles == nil {
-		profiles = []models.QualityProfile{}
-	}
-	writeJSON(w, http.StatusOK, profiles)
-}
-
 type setQualityProfileBody struct {
 	QualityProfileID int `json:"qualityProfileId"`
 }
@@ -205,7 +192,7 @@ func (s *Server) handleSetMovieQualityProfile(w http.ResponseWriter, r *http.Req
 		writeError(w, http.StatusBadRequest, "Invalid request.")
 		return
 	}
-	if _, err := db.GetQualityProfile(r.Context(), s.DB, body.QualityProfileID); err != nil {
+	if _, err := db.GetLibraryQualityProfile(r.Context(), s.DB, body.QualityProfileID, models.MediaMovie); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
 		return
 	}
@@ -271,7 +258,7 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 				year = y
 			}
 		}
-		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB)
+		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB, models.MediaMovie)
 		if err != nil {
 			applog.Warnf("Movies", "addApprovedMovieToLibrary: no default quality profile: %v", err)
 			return

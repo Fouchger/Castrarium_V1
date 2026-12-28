@@ -210,7 +210,7 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	imported := false
 	for _, m := range matches {
 		episode, err := db.FindEpisode(ctx, s.DB, series.ID, m.season, m.number)
-		if err != nil || (episode.HasFile && !models.IsCutoffUnmet(episode.FileQuality, episode.QualityCutoff)) {
+		if err != nil || (episode.HasFile && !episode.Profile.CutoffUnmet(episode.FileQuality)) {
 			continue
 		}
 		if _, err := mediaimport.EpisodeInto(m.file, seriesDir(series), series.Title, series.Year, m.season, m.number, series.SeasonFolder); err != nil {

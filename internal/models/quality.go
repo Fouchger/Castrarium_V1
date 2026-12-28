@@ -46,15 +46,6 @@ func QualityRank(quality string) int {
 	return 0
 }
 
-// IsCutoffUnmet reports whether fileQuality ranks below cutoff -- the one
-// comparison ListCutoffUnmetMovies/ListCutoffUnmetEpisodes use for
-// reporting, and internal/autosearch's eligibility gate uses to decide
-// whether an already-downloaded item is still worth an automatic
-// re-search (see issue #263).
-func IsCutoffUnmet(fileQuality, cutoff string) bool {
-	return QualityRank(fileQuality) < QualityRank(cutoff)
-}
-
 // tagPattern matches any of tags as a whole word. Release names separate
 // tags with ".", " ", "-", "_" or brackets, so a word is whatever is bounded
 // by non-alphanumeric characters.

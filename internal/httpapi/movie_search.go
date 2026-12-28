@@ -208,7 +208,7 @@ func grabHistoryOf(history []models.DownloadHistoryEntry, d autosearch.Decision)
 	return out
 }
 
-func releaseResourceOf(movieID, weight int, d autosearch.Decision) releaseResource {
+func releaseResourceOf(movieID, weight int, profile models.QualityProfile, d autosearch.Decision) releaseResource {
 	guid := d.Release.GUID
 	if guid == "" {
 		guid = d.Release.DownloadURL
@@ -222,7 +222,7 @@ func releaseResourceOf(movieID, weight int, d autosearch.Decision) releaseResour
 		Title: d.Release.Title, InfoURL: d.Release.InfoURL, Size: d.Release.Size,
 		Seeders: d.Release.Seeders, Leechers: d.Release.Leechers,
 		Quality: d.Quality, Proper: d.Proper, Real: d.Real,
-		QualityWeight: models.QualityRank(d.Quality)*100 + revision,
+		QualityWeight: profile.Rank(d.Quality)*100 + revision,
 		Languages:     models.LanguagesByID(d.LanguageIDs), IndexerFlags: flagNames(d.Release.IndexerFlags),
 		Rejections: append([]string{}, d.Rejections...), DownloadAllowed: d.MovieMatched, ReleaseWeight: weight,
 	}
@@ -248,13 +248,13 @@ func (s *Server) handleSearchMovieReleases(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	decisions, failures, err := s.movieSearcher().Decisions(r.Context(), movie)
+	decisions, failures, err := s.movieSearcher().Decisions(r.Context(), movie, true)
 	if err == nil {
 		var history []models.DownloadHistoryEntry
 		if history, err = db.ListMovieHistory(r.Context(), s.DB, movie.ID); err == nil {
 			releases := make([]releaseResource, len(decisions))
 			for i, d := range decisions {
-				releases[i] = releaseResourceOf(movie.ID, i, d)
+				releases[i] = releaseResourceOf(movie.ID, i, movie.Profile, d)
 				releases[i].History = grabHistoryOf(history, d)
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"releases": releases, "errors": failures})

@@ -255,7 +255,7 @@ func (s *Server) movieFileRecords(ctx context.Context, movie models.MovieLibrary
 		}
 	}
 	for i := range records {
-		records[i].QualityCutoffNotMet = models.IsCutoffUnmet(records[i].Quality, movie.QualityCutoff)
+		records[i].QualityCutoffNotMet = movie.Profile.CutoffUnmet(records[i].Quality)
 	}
 	return records, nil
 }

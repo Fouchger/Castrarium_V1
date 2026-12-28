@@ -13,7 +13,7 @@ SERIES_TEST_ROOT_FOLDER_PATH="/data"
 
 test_series() {
   section "Series: Quality Profiles & Root Folders"
-  api_call GET "/qualityprofile"
+  api_call GET "/qualityprofile?type=series"
   local quality_profiles_file="$LAST_BODY_FILE"
 
   api_call GET "/rootfolder"

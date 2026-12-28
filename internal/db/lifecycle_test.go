@@ -28,7 +28,7 @@ func testDB(t *testing.T) (context.Context, *pgxpool.Pool, int, int) {
 	must(t, err)
 	var userID int
 	must(t, pool.QueryRow(ctx, `INSERT INTO "user" (email, permissions) VALUES ('t@example.test', 2) RETURNING id`).Scan(&userID))
-	profileID, err := DefaultQualityProfileID(ctx, pool)
+	profileID, err := DefaultQualityProfileID(ctx, pool, models.MediaMovie)
 	must(t, err)
 	return ctx, pool, userID, profileID
 }
@@ -102,7 +102,7 @@ func TestSeriesRequestsBySeason(t *testing.T) {
 		id, err := AddSeason(ctx, pool, series.ID, number)
 		must(t, err)
 		for i, date := range airDates {
-			must(t, AddEpisode(ctx, pool, id, i+1, "e", date, ""))
+			must(t, AddEpisode(ctx, pool, id, i+1, "e", date, "", 0))
 		}
 	}
 	addSeason(0, "2020-01-01")

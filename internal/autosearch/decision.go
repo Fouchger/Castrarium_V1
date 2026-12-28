@@ -5,9 +5,9 @@
 // DownloadDecisionComparer.cs and Specifications) and
 // Parser/ReleaseComparer.cs. See THIRD_PARTY_LICENSES/radarr/NOTICE.md.
 //
-// A Castrarium quality profile is only a cutoff: it is both the lowest
-// quality wanted and where upgrading stops. Radarr's custom format, size,
-// language, release profile and delay profile rules have no settings here.
+// The quality profile orders the qualities and limits their size; release and
+// delay profiles are Sonarr's (rules.go). Radarr's custom format and language
+// rules have no settings here.
 
 package autosearch
 
@@ -44,6 +44,10 @@ type Decision struct {
 	// searched for; grabbing it needs confirming.
 	MovieMatched bool
 	Rejections   []string
+	// Runtime is the minutes of what the release holds, 0 when unknown.
+	Runtime int
+	// Pack is a release of a whole season.
+	Pack bool
 }
 
 // Approved reports whether the release may be grabbed unasked.
@@ -57,7 +61,14 @@ type FileState struct {
 
 // MovieContext is what releases are judged against.
 type MovieContext struct {
+	// Rules are the delay and release profiles; the quality profile is the
+	// movie's own.
+	Rules Rules
 	Movie models.MovieLibraryEntry
+	// Runtime in minutes.
+	Runtime int
+	// UserInvoked skips delay profiles, as a search the user asked for does.
+	UserInvoked bool
 	// Titles are the movie's names: its title, original and alternative ones.
 	Titles           []string
 	ImdbID           string
@@ -120,15 +131,18 @@ func compareRevision(a, b FileState) int {
 
 // cutoffNotMet reports whether current may still be replaced by next: it is
 // below the cutoff, or next is a revision of the same quality.
-func cutoffNotMet(cutoff string, current, next FileState) bool {
-	return models.IsCutoffUnmet(current.Quality, cutoff) ||
-		models.QualityRank(current.Quality) == models.QualityRank(next.Quality) && compareRevision(next, current) > 0
+func cutoffNotMet(p models.QualityProfile, current, next FileState) bool {
+	return p.CutoffUnmet(current.Quality) || revisionUpgrade(p, current, next)
+}
+
+func revisionUpgrade(p models.QualityProfile, current, next FileState) bool {
+	return p.Rank(current.Quality) == p.Rank(next.Quality) && compareRevision(next, current) > 0
 }
 
 // upgradeProblem is Radarr's IsUpgradable: "" if next is better than current,
 // else what current is compared with it.
-func upgradeProblem(current, next FileState) string {
-	quality := cmp.Compare(models.QualityRank(next.Quality), models.QualityRank(current.Quality))
+func upgradeProblem(p models.QualityProfile, current, next FileState) string {
+	quality := cmp.Compare(p.Rank(next.Quality), p.Rank(current.Quality))
 	switch {
 	case quality > 0:
 		return ""
@@ -197,21 +211,25 @@ func alreadyImported(history []models.DownloadHistoryEntry, c Candidate) string 
 func rejections(m MovieContext, d Decision) []string {
 	var out []string
 	reject := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
-	cutoff := m.Movie.QualityCutoff
+	profile := m.Movie.Profile
+	cutoff := profile.Cutoff
 	next := FileState{d.Quality, d.Proper, d.Real}
 
 	// There is no Usenet download client.
 	if d.Protocol == models.IndexerProtocolUsenet {
 		reject("Usenet is not enabled for this movie")
+	} else if !m.Rules.Delay.Enabled(d.Protocol) {
+		reject("Torrent is not enabled for this movie")
 	}
-	if models.QualityRank(d.Quality) < models.QualityRank(cutoff) {
-		reject("%s is not wanted in profile", d.Quality)
-	}
+	out = append(out, m.Rules.releaseProblems(profile, d)...)
 	if f := m.File; f != nil {
-		if !cutoffNotMet(cutoff, *f, next) {
+		if !profile.UpgradeAllowed && profile.Rank(next.Quality) > profile.Rank(f.Quality) {
+			reject("Existing file and the Quality profile does not allow upgrades")
+		}
+		if !cutoffNotMet(profile, *f, next) {
 			reject("Existing file meets cutoff: %s", cutoff)
 		} else {
-			switch upgradeProblem(*f, next) {
+			switch upgradeProblem(profile, *f, next) {
 			case "preference":
 				reject("Existing file on disk is of equal or higher preference: %s", f.Quality)
 			case "revision":
@@ -220,10 +238,10 @@ func rejections(m MovieContext, d Decision) []string {
 		}
 	}
 	if q := m.Queued; q != nil {
-		if !cutoffNotMet(cutoff, *q, next) {
+		if !cutoffNotMet(profile, *q, next) {
 			reject("Quality for release in queue already meets cutoff: %s", q.Quality)
 		} else {
-			switch upgradeProblem(*q, next) {
+			switch upgradeProblem(profile, *q, next) {
 			case "preference":
 				reject("Release in queue is of equal or higher preference: %s", q.Quality)
 			case "revision":
@@ -256,6 +274,12 @@ func rejections(m MovieContext, d Decision) []string {
 		return out
 	}
 
+	if !m.UserInvoked {
+		revision := m.File != nil && revisionUpgrade(profile, *m.File, next)
+		if reason := m.Rules.delayProblem(profile, d, revision, time.Now()); reason != "" {
+			reject("%s", reason)
+		}
+	}
 	if m.FreeSpace > 0 && d.Release.Size >= m.FreeSpace {
 		reject("Importing after download will exceed available disk space")
 	}
@@ -289,12 +313,13 @@ func deref(n *int) int {
 	return *n
 }
 
-// compareDecisions is Radarr's DownloadDecisionComparer; positive means a is
+// compareDecisions is the DownloadDecisionComparer; positive means a is
 // preferred.
-func compareDecisions(a, b Decision, now time.Time) int {
+func compareDecisions(p models.QualityProfile, delay models.DelayProfile, a, b Decision, now time.Time) int {
 	c := cmp.Or(
-		cmp.Compare(models.QualityRank(a.Quality), models.QualityRank(b.Quality)),
+		cmp.Compare(p.Rank(a.Quality), p.Rank(b.Quality)),
 		compareRevision(FileState{Proper: a.Proper, Real: a.Real}, FileState{Proper: b.Proper, Real: b.Real}),
+		cmp.Compare(boolInt(a.Protocol == delay.PreferredProtocol), boolInt(b.Protocol == delay.PreferredProtocol)),
 		// A lower number is a higher priority.
 		cmp.Compare(b.IndexerPriority, a.IndexerPriority),
 	)
@@ -309,8 +334,7 @@ func compareDecisions(a, b Decision, now time.Time) int {
 	} else if a.Protocol == models.IndexerProtocolUsenet && b.Protocol == models.IndexerProtocolUsenet {
 		c = cmp.Compare(ageRank(a.Release.PublishDate, now), ageRank(b.Release.PublishDate, now))
 	}
-	const step = 200 << 20
-	return cmp.Or(c, cmp.Compare((a.Release.Size+step/2)/step, (b.Release.Size+step/2)/step))
+	return cmp.Or(c, cmp.Compare(p.PreferredSizeScore(a.Quality, a.Release.Size, a.Runtime), p.PreferredSizeScore(b.Quality, b.Release.Size, b.Runtime)))
 }
 
 // Decide judges the releases found for a movie, the preferred first and
@@ -324,6 +348,7 @@ func Decide(m MovieContext, candidates []Candidate) []Decision {
 			Quality:      models.ParseQuality(c.Release.Title),
 			LanguageIDs:  models.FileLanguages(tags, m.OriginalLanguage),
 			ReleaseGroup: models.ParseReleaseGroup(tags),
+			Runtime:      m.Runtime,
 		}
 		d.Proper, d.Real = models.ParseRevision(tags)
 		matched, reason := matchMovie(m, c.Release)
@@ -336,7 +361,7 @@ func Decide(m MovieContext, candidates []Candidate) []Decision {
 	}
 	now := time.Now()
 	slices.SortStableFunc(out, func(a, b Decision) int {
-		return cmp.Or(cmp.Compare(boolInt(b.MovieMatched), boolInt(a.MovieMatched)), compareDecisions(b, a, now))
+		return cmp.Or(cmp.Compare(boolInt(b.MovieMatched), boolInt(a.MovieMatched)), compareDecisions(m.Movie.Profile, m.Rules.Delay, b, a, now))
 	})
 	return out
 }

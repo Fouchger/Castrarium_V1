@@ -19,7 +19,7 @@ type MovieLibraryEntry struct {
 	RootFolder       string    `json:"rootFolder"`
 	HasFile          bool      `json:"hasFile"`
 	FileQuality      string    `json:"fileQuality,omitempty"`
-	QualityCutoff    string    `json:"-"`
+	Profile          QualityProfile `json:"-"`
 	CutoffUnmet      bool      `json:"cutoffUnmet"`
 	AddedAt          time.Time `json:"addedAt"`
 	// FolderPath is the movie's own folder, "" if not recorded yet.

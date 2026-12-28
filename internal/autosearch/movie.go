@@ -53,14 +53,29 @@ func (s MovieSearcher) context(ctx context.Context, movie models.MovieLibraryEnt
 		return m, query, err
 	}
 	m.ImdbID, m.OriginalLanguage, query.ImdbID = meta.ImdbID, meta.OriginalLanguage, meta.ImdbID
+	tags, err := db.MovieTagIDs(ctx, s.Pool, movie.ID)
+	if err != nil {
+		return m, query, err
+	}
+	if m.Rules, err = loadRules(ctx, s.Pool, models.MediaMovie, tags); err != nil {
+		return m, query, err
+	}
+	m.Runtime = meta.Runtime
 	if meta.OriginalTitle != "" {
 		m.Titles = append(m.Titles, meta.OriginalTitle)
 	}
 	// Alternative titles only widen what matches, so TMDB being away is fine.
 	if details, err := tmdb.GetMovieDetails(movie.TmdbID); err == nil {
+		if details.Runtime > 0 {
+			m.Runtime = details.Runtime
+		}
 		for _, t := range details.AlternativeTitles {
 			m.Titles = append(m.Titles, t.Title)
 		}
+	}
+	// Radarr's median movie length, for a movie without one.
+	if m.Runtime <= 0 {
+		m.Runtime = 110
 	}
 	if m.Library, err = db.ListMovieLibrary(ctx, s.Pool); err != nil {
 		return m, query, err
@@ -95,11 +110,12 @@ func (s MovieSearcher) context(ctx context.Context, movie models.MovieLibraryEnt
 
 // Decisions searches every enabled indexer for a movie and judges what is
 // found, for both an automatic and an interactive search.
-func (s MovieSearcher) Decisions(ctx context.Context, movie models.MovieLibraryEntry) ([]Decision, []IndexerFailure, error) {
+func (s MovieSearcher) Decisions(ctx context.Context, movie models.MovieLibraryEntry, userInvoked bool) ([]Decision, []IndexerFailure, error) {
 	m, query, err := s.context(ctx, movie)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading %q: %w", movie.Title, err)
 	}
+	m.UserInvoked = userInvoked
 	list, err := db.ListIndexers(ctx, s.Pool)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing indexers: %w", err)
@@ -164,7 +180,7 @@ func (s MovieSearcher) SearchAndGrab(ctx context.Context, movieID int, userInvok
 			return 0, err
 		}
 	}
-	decisions, _, err := s.Decisions(ctx, movie)
+	decisions, _, err := s.Decisions(ctx, movie, userInvoked)
 	if err != nil {
 		return 0, fmt.Errorf("autosearch: %w", err)
 	}
@@ -187,7 +203,7 @@ func (s MovieSearcher) SearchAndGrab(ctx context.Context, movieID int, userInvok
 func wantedUnasked(movie models.MovieLibraryEntry) (bool, error) {
 	// A movie with a file below its profile's cutoff is still worth
 	// searching (#263).
-	if !movie.Monitored || movie.HasFile && !models.IsCutoffUnmet(movie.FileQuality, movie.QualityCutoff) {
+	if !movie.Monitored || movie.HasFile && !movie.Profile.CutoffUnmet(movie.FileQuality) {
 		applog.Infof("AutoSearch", "skipping %q: no longer wanted", movie.Title)
 		return false, nil
 	}

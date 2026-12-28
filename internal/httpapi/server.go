@@ -290,7 +290,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameMovie)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveMovie)
 		})
-		r.With(auth.RequirePermission(0)).Get("/qualityprofile", s.handleListQualityProfiles)
+		s.profileRoutes(r)
 		r.Route("/wanted", func(r chi.Router) {
 			r.With(auth.RequirePermission(0)).Get("/missing", s.handleListMissingMovies)
 			r.With(auth.RequirePermission(0)).Get("/cutoffunmet", s.handleListCutoffUnmetMovies)
@@ -349,6 +349,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Put("/{id}/qualityprofile", s.handleSetSeriesQualityProfile)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Delete("/{id}", s.handleRemoveSeries)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/{id}/rename", s.handleRenameSeries)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/{id}/releases", s.handleSearchEpisodeReleases)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/grab", s.handleGrabEpisodeRelease)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/search", s.handleAutoSearchEpisode)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/episodes/{id}/rename", s.handleRenameEpisode)

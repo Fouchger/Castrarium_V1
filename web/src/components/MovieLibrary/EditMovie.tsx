@@ -247,7 +247,7 @@ export const EditMovieDialog = ({
 }) => {
   const t = useT();
   const { data: profiles } =
-    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile');
+    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile?type=movie');
   const [monitored, setMonitored] = useState(movie.monitored);
   const [availability, setAvailability] = useState(movie.minimumAvailability);
   const [profile, setProfile] = useState(movie.qualityProfileId);

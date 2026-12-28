@@ -186,7 +186,7 @@ func (s *Server) handleMovieHistory(w http.ResponseWriter, r *http.Request) {
 			DownloadHistoryEntry: h,
 			Languages:            models.LanguagesByID(languages),
 			IndexerFlags:         flagNames(h.Data.IndexerFlags),
-			QualityCutoffNotMet:  models.IsCutoffUnmet(h.Quality, movie.QualityCutoff),
+			QualityCutoffNotMet:  movie.Profile.CutoffUnmet(h.Quality),
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

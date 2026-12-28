@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 )
 
@@ -66,7 +67,7 @@ func TestRefreshCollections(t *testing.T) {
 		return tmdb.MovieDetails{}, fmt.Errorf("tmdb movie %d: offline", id)
 	}
 
-	profile, err := db.DefaultQualityProfileID(ctx, pool)
+	profile, err := db.DefaultQualityProfileID(ctx, pool, models.MediaMovie)
 	ok(err)
 	owned, err := db.AddMovieToLibrary(ctx, pool, 1, "Owned", 2000, "", profile, "/movies")
 	ok(err)

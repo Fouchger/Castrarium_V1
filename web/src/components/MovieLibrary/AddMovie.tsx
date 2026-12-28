@@ -37,7 +37,7 @@ const AddMovie = ({
   const { addToast } = useToasts();
   const { data: profiles } =
     useSWR<{ id: number; name: string; isDefault: boolean }[]>(
-      '/api/v1/qualityprofile'
+      '/api/v1/qualityprofile?type=movie'
     );
   const { data: allRoots } = useSWR<RootFolder[]>('/api/v1/rootfolder');
   const roots = allRoots?.filter((r) => r.mediaType === 'movie');

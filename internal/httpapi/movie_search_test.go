@@ -26,7 +26,7 @@ func TestReleaseResourceOf(t *testing.T) {
 		},
 		Quality: "Bluray-1080p", Proper: true, MovieMatched: true,
 	}
-	got := releaseResourceOf(12, 0, d)
+	got := releaseResourceOf(12, 0, models.QualityProfile{}, d)
 	if got.GUID != "magnet:?x" || !got.DownloadAllowed || got.Rejections == nil || len(got.IndexerFlags) != 1 {
 		t.Fatalf("unexpected resource: %+v", got)
 	}
@@ -66,7 +66,7 @@ func TestGrabHistoryOf(t *testing.T) {
 }
 
 func TestHandleGrabFoundReleaseRefusals(t *testing.T) {
-	releaseResourceOf(5, 0, autosearch.Decision{Candidate: autosearch.Candidate{
+	releaseResourceOf(5, 0, models.QualityProfile{}, autosearch.Decision{Candidate: autosearch.Candidate{
 		Release: indexers.Release{Title: "x", GUID: "kept"}, IndexerID: 1,
 	}})
 	cases := []struct {

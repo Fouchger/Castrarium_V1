@@ -256,6 +256,9 @@ func (s *Server) importMovieFolder(r *http.Request, rootPath string, item librar
 	if !validRelativePath(item.RelativePath) || !minimumAvailabilities[item.MinimumAvailability] {
 		return "Invalid request."
 	}
+	if _, err := db.GetLibraryQualityProfile(r.Context(), s.DB, item.QualityProfileID, models.MediaMovie); err != nil {
+		return "Invalid quality profile."
+	}
 	path := filepath.Join(rootPath, item.RelativePath)
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return "That folder no longer exists."

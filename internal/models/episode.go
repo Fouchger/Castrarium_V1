@@ -2,7 +2,7 @@ package models
 
 // Episode is one episode row (see 0020_series_episodes.sql), optionally
 // carrying its parent series' own context (SeriesID/SeriesTitle,
-// QualityCutoff) -- populated when a handler lists episodes across every
+// Profile) -- populated when a handler lists episodes across every
 // series (Wanted, Calendar) rather than one series' own season list,
 // where that context would be redundant.
 type Episode struct {
@@ -17,6 +17,10 @@ type Episode struct {
 	FileQuality   string `json:"fileQuality,omitempty"`
 	SeriesID      int    `json:"seriesId,omitempty"`
 	SeriesTitle   string `json:"seriesTitle,omitempty"`
-	QualityCutoff string `json:"-"`
+	Profile       QualityProfile `json:"-"`
+	// Runtime is the minutes TMDB gives the episode, SeriesRuntime the
+	// series' usual one; 0 when unknown.
+	Runtime       int `json:"-"`
+	SeriesRuntime int `json:"-"`
 	CutoffUnmet   bool   `json:"cutoffUnmet"`
 }

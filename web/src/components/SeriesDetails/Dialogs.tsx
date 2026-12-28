@@ -4,7 +4,10 @@ import { Dialog } from '@app/components/SeriesLibrary/Dialogs';
 import seriesMessages from '@app/components/SeriesLibrary/messages';
 import { formatBytes, formatDate } from '@app/components/SeriesLibrary/utils';
 import useToasts from '@app/hooks/useToasts';
-import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowDownTrayIcon,
+  ExclamationCircleIcon,
+} from '@heroicons/react/24/outline';
 import { BookmarkIcon } from '@heroicons/react/24/solid';
 import axios from 'axios';
 import { useState } from 'react';
@@ -92,7 +95,7 @@ export const History = ({
 interface Release {
   title: string;
   downloadUrl: string;
-  magnetUrl?: string;
+  quality: string;
   infoUrl?: string;
   size: number;
   publishDate: string;
@@ -108,55 +111,38 @@ export const InteractiveSearch = ({
   series,
   season,
   episode,
-  episodes,
   onGrabbed,
 }: {
   series: SeriesDetail;
   season: number;
   episode?: Episode;
-  episodes: Episode[];
   onGrabbed: () => void;
 }) => {
   const intl = useIntl();
   const { addToast } = useToasts();
   const [grabbing, setGrabbing] = useState<string>();
-  const query = `${series.title} ${code(season, episode?.episodeNumber)}`;
-  const { data } = useSWR<
-    { indexerName: string; releases?: Release[]; error?: string }[]
-  >(`/api/v1/indexer/search?query=${encodeURIComponent(query)}`, {
-    revalidateOnFocus: false,
-  });
+  const { data } = useSWR<{
+    releases: (Release & {
+      indexer: string;
+      rejections: string[];
+      episodeId: number;
+    })[];
+    errors: { indexerName: string; error: string }[];
+  }>(
+    `/api/v1/series/${series.id}/releases?season=${season}${
+      episode ? `&episodeId=${episode.id}` : ''
+    }`,
+    { revalidateOnFocus: false }
+  );
+  const releases = data?.releases ?? [];
 
-  const releases = (data ?? [])
-    .flatMap((r) =>
-      (r.releases ?? []).map((release) => ({
-        ...release,
-        indexer: r.indexerName,
-      }))
-    )
-    .sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0));
-
-  // A release is recorded against one episode: the one it names, else the
-  // first of the season still wanted. A pack then imports every episode.
-  const episodeFor = (title: string) => {
-    if (episode) return episode;
-    const named = /s\d{1,2}[ ._-]?e(\d{1,3})/i.exec(title);
-    const inSeason = episodes.filter((e) => e.seasonNumber === season);
-    return (
-      (named &&
-        inSeason.find((e) => e.episodeNumber === Number(named[1]))) ??
-      inSeason.find((e) => e.monitored && !e.hasFile) ??
-      inSeason[0]
-    );
-  };
-
-  const grab = async (release: Release & { indexer: string }) => {
-    const target = episodeFor(release.title);
-    if (!target) return;
+  const grab = async (
+    release: Release & { indexer: string; episodeId: number }
+  ) => {
     setGrabbing(release.downloadUrl);
     try {
-      await axios.post(`/api/v1/series/episodes/${target.id}/grab`, {
-        downloadUrl: release.magnetUrl || release.downloadUrl,
+      await axios.post(`/api/v1/series/episodes/${release.episodeId}/grab`, {
+        downloadUrl: release.downloadUrl,
         title: release.title,
         indexerName: release.indexer,
       });
@@ -179,16 +165,14 @@ export const InteractiveSearch = ({
   if (!data) return <p>{intl.formatMessage(messages.searching)}</p>;
   return (
     <div className="max-h-96 overflow-auto">
-      {data
-        .filter((r) => r.error)
-        .map((r) => (
-          <p key={r.indexerName} className="text-sm text-yellow-500">
-            {intl.formatMessage(messages.indexerfailed, {
-              indexer: r.indexerName,
-              error: r.error,
-            })}
-          </p>
-        ))}
+      {data.errors.map((r) => (
+        <p key={r.indexerName} className="text-sm text-yellow-500">
+          {intl.formatMessage(messages.indexerfailed, {
+            indexer: r.indexerName,
+            error: r.error,
+          })}
+        </p>
+      ))}
       {!releases.length ? (
         <p>{intl.formatMessage(messages.noresults)}</p>
       ) : (
@@ -201,11 +185,13 @@ export const InteractiveSearch = ({
                 messages.indexer,
                 messages.size,
                 messages.peers,
+                messages.quality,
               ].map((m) => (
                 <th key={m.id} className="p-2">
                   {intl.formatMessage(m)}
                 </th>
               ))}
+              <th />
               <th />
             </tr>
           </thead>
@@ -234,6 +220,17 @@ export const InteractiveSearch = ({
                 <td className="p-2">
                   {r.seeders ?? '-'} / {r.leechers ?? '-'}
                 </td>
+                <td className="whitespace-nowrap p-2">{r.quality}</td>
+                <td className="p-2">
+                  {r.rejections.length > 0 && (
+                    <span
+                      title={r.rejections.join('\n')}
+                      aria-label={r.rejections.join('. ')}
+                    >
+                      <ExclamationCircleIcon className="h-5 w-5 text-red-500" />
+                    </span>
+                  )}
+                </td>
                 <td className="p-2">
                   <button
                     type="button"
@@ -259,14 +256,12 @@ export const EpisodeDialog = ({
   series,
   episode,
   initialTab,
-  episodes,
   onClose,
   onChanged,
 }: {
   series: SeriesDetail;
   episode: Episode;
   initialTab: EpisodeTab;
-  episodes: Episode[];
   onClose: () => void;
   onChanged: () => void;
 }) => {
@@ -329,7 +324,6 @@ export const EpisodeDialog = ({
           series={series}
           season={episode.seasonNumber}
           episode={episode}
-          episodes={episodes}
           onGrabbed={onChanged}
         />
       )}

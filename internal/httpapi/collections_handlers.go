@@ -119,7 +119,7 @@ func (s *Server) editCollections(w http.ResponseWriter, r *http.Request, b colle
 		return bad("Invalid minimumAvailability.")
 	}
 	if b.QualityProfileID != nil {
-		if _, err := db.GetQualityProfile(ctx, s.DB, *b.QualityProfileID); err != nil {
+		if _, err := db.GetLibraryQualityProfile(ctx, s.DB, *b.QualityProfileID, models.MediaMovie); err != nil {
 			return bad("Invalid qualityProfileId.")
 		}
 	}
