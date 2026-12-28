@@ -86,6 +86,13 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 			if err := db.SetEpisodeFile(ctx, s.DB, e.ID, dest, info.Size()); err != nil {
 				applog.Warnf("Series", "recording the file of episode %d: %v", e.ID, err)
 			}
+			// The caller marks the episode grabbed; the file's others have the
+			// same quality.
+			if e.ID != episodeID {
+				if err := db.MarkEpisodeImported(ctx, s.DB, e.ID, quality); err != nil {
+					applog.Warnf("Series", "marking episode %d imported: %v", e.ID, err)
+				}
+			}
 		}
 		s.publishEpisodeImported(ctx, series, held, contentPath, dest, quality, info.Size())
 	}

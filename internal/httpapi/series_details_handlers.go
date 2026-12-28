@@ -197,6 +197,20 @@ func replaceable(episode models.Episode, byHand bool) bool {
 	return episode.Profile.CutoffUnmet(episode.FileQuality)
 }
 
+// alreadyImported reports whether the library file at path is source, linked
+// or copied there.
+func alreadyImported(path, source string) bool {
+	if path == "" {
+		return false
+	}
+	held, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	wanted, err := os.Stat(source)
+	return err == nil && (os.SameFile(held, wanted) || held.Size() == wanted.Size())
+}
+
 // importSeasonPack imports the episodes in a finished download that is a
 // folder, which a season pack is. handled is false for anything else, leaving
 // it to the single-file import; failed means it should be retried.
@@ -224,10 +238,28 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	if len(matches) == 0 {
 		return false, false
 	}
-	imported := false
+	listed, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+	if err != nil {
+		applog.Warnf("Series", "listing the episodes of %d: %v", series.ID, err)
+		return true, true
+	}
+	paths := map[int]string{}
+	for _, e := range listed {
+		paths[e.ID] = e.Path
+	}
+	// inPlace: a file of this pack is already in the library, from an
+	// earlier run which did not get as far as recategorizing the torrent.
+	imported, inPlace := false, false
 	for _, m := range matches {
 		episode, err := db.FindEpisode(ctx, s.DB, series.ID, m.season, m.number)
-		if err != nil || episode.HasFile && !replaceable(episode, byHand) {
+		if err != nil {
+			continue
+		}
+		if alreadyImported(paths[episode.ID], m.file) {
+			inPlace = true
+			continue
+		}
+		if episode.HasFile && !replaceable(episode, byHand) {
 			continue
 		}
 		// Each file of a pack is named after itself, not the pack.
@@ -252,7 +284,7 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 		s.scanSeries(ctx, series)
 	}
 	// A pack of which nothing was taken has not been imported.
-	if !imported {
+	if !imported && !inPlace {
 		failed = true
 	}
 	return true, failed

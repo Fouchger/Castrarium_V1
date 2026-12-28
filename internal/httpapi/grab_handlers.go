@@ -58,7 +58,7 @@ func gluetunHealthy(status dockerctl.Status) bool {
 // not just an explicit "unhealthy" -- is treated conservatively as "not
 // confirmed up", since the point is to never silently send a release
 // outside the tunnel.
-func vpnTunnelHealthy(ctx context.Context) bool {
+var vpnTunnelHealthy = func(ctx context.Context) bool {
 	status, err := dockerctl.GetStatus(ctx, dockerctl.Gluetun)
 	if err != nil {
 		return false
@@ -80,7 +80,7 @@ const (
 
 // qbittorrentClient logs into qbittorrent's WebUI using this app's own
 // stored settings, ready for AddTorrent/ListTorrents/SetTorrentCategory.
-func qbittorrentClient(ctx context.Context) (*qbittorrent.Client, error) {
+var qbittorrentClient = func(ctx context.Context) (*qbittorrent.Client, error) {
 	settings, err := downloaders.GetQbittorrentSettings()
 	if err != nil {
 		return nil, err
