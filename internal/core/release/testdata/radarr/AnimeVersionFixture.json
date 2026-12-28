@@ -1,0 +1,49 @@
+{
+ "source": "Radarr",
+ "commit": "165227518482f001ed3a18c86175e2a12072b9cb",
+ "file": "src/NzbDrone.Core.Test/ParserTests/AnimeVersionFixture.cs",
+ "methods": [
+  {
+   "name": "should_be_able_to_parse_repack",
+   "op": "quality",
+   "cases": [
+    {
+     "input": "Anime Title - 2018 - (BD 1080p HEVC FLAC) [Dual Audio] [Group]",
+     "expect": {
+      "revisionVersion": 1
+     }
+    },
+    {
+     "input": "Anime Title - 2018v2 - (BD 1080p HEVC FLAC) [Dual Audio] [Group]",
+     "expect": {
+      "revisionVersion": 2
+     }
+    },
+    {
+     "input": "Anime Title - 2018 v2 - (BD 1080p HEVC FLAC) [Dual Audio] [Group]",
+     "expect": {
+      "revisionVersion": 2
+     }
+    },
+    {
+     "input": "[SubsPlease] Anime Title - 01 (1080p) [B1F227CF]",
+     "expect": {
+      "revisionVersion": 1
+     }
+    },
+    {
+     "input": "[SubsPlease] Anime Title - 01v2 (1080p) [B1F227CF]",
+     "expect": {
+      "revisionVersion": 2
+     }
+    },
+    {
+     "input": "[SubsPlease] Anime Title - 01 v2 (1080p) [B1F227CF]",
+     "expect": {
+      "revisionVersion": 2
+     }
+    }
+   ]
+  }
+ ]
+}

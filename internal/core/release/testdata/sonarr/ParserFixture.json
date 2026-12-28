@@ -1,0 +1,464 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/ParserFixture.cs",
+ "methods": [
+  {
+   "name": "should_parse_series_name",
+   "op": "seriesName",
+   "cases": [
+    {
+     "input": "Series Title - 4x05 - Title",
+     "expect": {
+      "cleanTitleOf": "seriestitle"
+     }
+    },
+    {
+     "input": "Series & Title - 4x05 - Title",
+     "expect": {
+      "cleanTitleOf": "seriestitle"
+     }
+    },
+    {
+     "input": "Bad Format",
+     "expect": {
+      "cleanTitleOf": "badformat"
+     }
+    },
+    {
+     "input": "Mad Series - Season 1 [Bluray720p]",
+     "expect": {
+      "cleanTitleOf": "madseries"
+     }
+    },
+    {
+     "input": "Mad Series - Season 1 [Bluray1080p]",
+     "expect": {
+      "cleanTitleOf": "madseries"
+     }
+    },
+    {
+     "input": "The Daily Series -",
+     "expect": {
+      "cleanTitleOf": "thedailyseries"
+     }
+    },
+    {
+     "input": "The Series Bros. (2006)",
+     "expect": {
+      "cleanTitleOf": "theseriesbros2006"
+     }
+    },
+    {
+     "input": "Series (2011)",
+     "expect": {
+      "cleanTitleOf": "series2011"
+     }
+    },
+    {
+     "input": "Series Time S02 720p HDTV x264 CRON",
+     "expect": {
+      "cleanTitleOf": "seriestime"
+     }
+    },
+    {
+     "input": "Series Title 0",
+     "expect": {
+      "cleanTitleOf": "seriestitle0"
+     }
+    },
+    {
+     "input": "Series of the Day",
+     "expect": {
+      "cleanTitleOf": "seriesday"
+     }
+    },
+    {
+     "input": "Series of the Day 2",
+     "expect": {
+      "cleanTitleOf": "seriesday2"
+     }
+    },
+    {
+     "input": "[ www.Torrenting.com ] - Series.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "cleanTitleOf": "series"
+     }
+    },
+    {
+     "input": "www.Torrenting.com - Series.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "cleanTitleOf": "series"
+     }
+    },
+    {
+     "input": "Series S02E09 HDTV x264-2HD [eztv]-[rarbg.com]",
+     "expect": {
+      "cleanTitleOf": "series"
+     }
+    },
+    {
+     "input": "Series.911.S01.DVDRip.DD2.0.x264-DEEP",
+     "expect": {
+      "cleanTitleOf": "series 911"
+     }
+    },
+    {
+     "input": "www.Torrenting.org - Series.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "cleanTitleOf": "series"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_series_title_info",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 0
+     }
+    },
+    {
+     "input": "Series.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 0
+     }
+    },
+    {
+     "input": "Series-S03E14-720p-HDTV-X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 0
+     }
+    },
+    {
+     "input": "Series_S03E14_720p_HDTV_X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 0
+     }
+    },
+    {
+     "input": "Series 2022 S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2022
+     }
+    },
+    {
+     "input": "Series (2022) S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2022
+     }
+    },
+    {
+     "input": "Series.2022.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2022
+     }
+    },
+    {
+     "input": "Series-2022-S03E14-720p-HDTV-X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2022
+     }
+    },
+    {
+     "input": "Series_2022_S03E14_720p_HDTV_X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2022
+     }
+    },
+    {
+     "input": "1234 S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 0
+     }
+    },
+    {
+     "input": "1234.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 0
+     }
+    },
+    {
+     "input": "1234-S03E14-720p-HDTV-X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 0
+     }
+    },
+    {
+     "input": "1234_S03E14_720p_HDTV_X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 0
+     }
+    },
+    {
+     "input": "1234 2022 S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 2022
+     }
+    },
+    {
+     "input": "1234 (2022) S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 2022
+     }
+    },
+    {
+     "input": "1234.2022.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 2022
+     }
+    },
+    {
+     "input": "1234-2022-S03E14-720p-HDTV-X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 2022
+     }
+    },
+    {
+     "input": "1234_2022_S03E14_720p_HDTV_X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "1234",
+      "year": 2022
+     }
+    },
+    {
+     "input": "Series 2099 S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2099
+     }
+    },
+    {
+     "input": "Series 2099 (2026) S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series 2099",
+      "year": 2026
+     }
+    },
+    {
+     "input": "Series.2099.2026.S03E14.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series 2099",
+      "year": 2026
+     }
+    },
+    {
+     "input": "Series (2022) (US) S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series",
+      "year": 2022
+     }
+    },
+    {
+     "input": "Series 2099 (2026) {tvdb-12345} S03E14 720p HDTV X264-DIMENSION",
+     "expect": {
+      "titleWithoutYear": "Series 2099",
+      "year": 2026
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_remove_accents_from_title",
+   "op": "cleanTitle",
+   "cases": [
+    {
+     "input": "Seriàes",
+     "expect": {
+      "cleanTitle": "seriaes"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_clean_up_invalid_path_characters",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Sonar TV - Series Title : 02 Road From Code [S04].mp4",
+     "expect": {}
+    }
+   ]
+  },
+  {
+   "name": "should_remove_request_info_from_title",
+   "op": "series",
+   "cases": [
+    {
+     "input": "[scnzbefnet][509103] 2.Developers.Series.S03E18.720p.HDTV.X264-DIMENSION",
+     "expect": {
+      "title": "2 Developers Series"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_quality_from_extension",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.S01E02.Chained.Title.mkv",
+     "expect": {
+      "qualityNot": "Unknown",
+      "resolutionDetection": "Extension",
+      "sourceDetection": "Extension"
+     }
+    },
+    {
+     "input": "Show - S01E01 - Title.avi",
+     "expect": {
+      "qualityNot": "Unknown",
+      "resolutionDetection": "Extension",
+      "sourceDetection": "Extension"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_releasetitle",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.S01E02.Chained.Title.mkv",
+     "expect": {
+      "releaseTitle": "Series.S01E02.Chained.Title"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_multiple_series_titles",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Босх: Спадок (S2E1) / Series: Legacy (S2E1) (2023) WEB-DL 1080p Ukr/Eng | sub Eng",
+     "expect": {
+      "allTitles": [
+       "Босх: Спадок",
+       "Series: Legacy"
+      ]
+     }
+    },
+    {
+     "input": "Босх: Спадок / Series: Legacy / S2E1-4 of 10 (2023) WEB-DL 1080p Ukr/Eng | sub Eng",
+     "expect": {
+      "allTitles": [
+       "Босх: Спадок",
+       "Series: Legacy"
+      ]
+     }
+    },
+    {
+     "input": "Босх: Спадок AKA Series: Legacy S02 1080p NF WEB-DL Dual- Audio DD+ 5.1 Atmos H.264-APEX",
+     "expect": {
+      "allTitles": [
+       "Босх: Спадок",
+       "Series: Legacy"
+      ]
+     }
+    },
+    {
+     "input": "Босх.Спадок.AKA.Series.Legacy.S02.1080p.NF.WEB-DL.DUAL.DDP5.1.Atmos.H.264-APEX",
+     "expect": {
+      "allTitles": [
+       "Босх Спадок",
+       "Series Legacy"
+      ]
+     }
+    },
+    {
+     "input": "[Judas] Series E (Series J) (Season 04) [1080p][HEVC x265 10bit][Dual-Audio][Multi-Subs] (Batch)",
+     "expect": {
+      "allTitles": [
+       "Series E",
+       "Series J"
+      ]
+     }
+    },
+    {
+     "input": "Serie / Series [S01E02] [MULTI] [1080p] [HMAX] [WEB-DL] [H.264] [DDP5.1.Atmos-K83] [Lektor i Napisy PL]",
+     "expect": {
+      "allTitles": [
+       "Serie",
+       "Series"
+      ]
+     }
+    },
+    {
+     "input": "Serie / Series / Seriale [S01E02] [MULTI] [1080p] [HMAX] [WEB-DL] [H.264] [DDP5.1.Atmos-K83] [Lektor i Napisy PL]",
+     "expect": {
+      "allTitles": [
+       "Serie",
+       "Series",
+       "Seriale"
+      ]
+     }
+    },
+    {
+     "input": "[JRx7] 成何体统 | Series Pinyin | Series Title | Series Alias - 05 (1080p AVC)",
+     "expect": {
+      "allTitles": [
+       "Series Pinyin",
+       "Series Title",
+       "Series Alias"
+      ]
+     }
+    },
+    {
+     "input": "[JRx7] 长生界 | Series Pinyin | Series Title - 06 (1080p HEVC HBR)",
+     "expect": {
+      "allTitles": [
+       "Series Pinyin",
+       "Series Title"
+      ]
+     }
+    },
+    {
+     "input": "[SubGroup] Series Title / 仙逆 / Series Alias - EP171",
+     "expect": {
+      "allTitles": [
+       "Series Title",
+       "仙逆",
+       "Series Alias"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_after_parsing_title",
+   "op": "series",
+   "cases": [
+    {
+     "input": "[Reza] Series in Russian - S01E08 [WEBRip 1080p HEVC AAC] (Dual Audio) (Tokidoki Bosotto Russiago de Dereru Tonari no Alya-san)",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
