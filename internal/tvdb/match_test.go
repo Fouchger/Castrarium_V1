@@ -45,6 +45,25 @@ func TestMatch(t *testing.T) {
 			want:    map[int]int{1: 10},
 		},
 		{
+			name: "sources a day apart on a daily show",
+			library: []LibraryEpisode{local(1, 1, 1, "Episode 1", "2021-01-02"), local(2, 1, 2, "Episode 2", "2021-01-03"),
+				local(3, 1, 3, "Episode 3", "2021-01-04")},
+			remote:   []Episode{remote(10, 1, 1, "", "2021-01-01"), remote(20, 1, 2, "", "2021-01-02"), remote(30, 1, 3, "", "2021-01-03")},
+			unmapped: []int{1, 2, 3},
+		},
+		{
+			name:    "a daily show the sources agree on",
+			library: []LibraryEpisode{local(1, 1, 1, "", "2021-01-01"), local(2, 1, 2, "", "2021-01-02")},
+			remote:  []Episode{remote(10, 2, 1, "", "2021-01-01"), remote(20, 2, 2, "", "2021-01-02")},
+			want:    map[int]int{1: 10, 2: 20},
+		},
+		{
+			name:    "a day one side lacks does not reach a week away",
+			library: []LibraryEpisode{local(1, 1, 1, "", "2021-01-01"), local(2, 1, 2, "", "2021-01-08")},
+			remote:  []Episode{remote(10, 1, 1, "", "2021-01-01")},
+			want:    map[int]int{1: 10}, unmapped: []int{2},
+		},
+		{
 			name:     "a repeated title far from its date",
 			library:  []LibraryEpisode{local(1, 1, 1, "Pilot", "2019-03-03")},
 			remote:   []Episode{remote(10, 1, 1, "Pilot", "2005-01-01")},
