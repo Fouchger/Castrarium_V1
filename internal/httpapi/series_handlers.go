@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
@@ -22,6 +23,39 @@ type addSeriesBody struct {
 	TmdbID           int    `json:"tmdbId"`
 	QualityProfileID int    `json:"qualityProfileId"`
 	RootFolder       string `json:"rootFolder"`
+	Monitor          string `json:"monitor"`
+	SeriesType       string `json:"seriesType"`
+	SeasonFolder     *bool  `json:"seasonFolder"`
+	Tags             []int  `json:"tags"`
+	SearchForMissing bool   `json:"searchForMissingEpisodes"`
+	SearchForCutoff  bool   `json:"searchForCutoffUnmetEpisodes"`
+}
+
+// applyDefaults fills in what the caller left out, and refuses what is not a
+// choice. A series without a root folder goes to a series one (#630).
+func (b *addSeriesBody) applyDefaults(ctx context.Context, pool *pgxpool.Pool) error {
+	if b.Monitor == "" {
+		b.Monitor = "all"
+	}
+	if !db.ValidEpisodeMonitor(b.Monitor) {
+		return errors.New("Invalid monitor.")
+	}
+	if b.SeriesType == "" {
+		b.SeriesType = "standard"
+	}
+	if !slices.Contains([]string{"standard", "daily", "anime"}, b.SeriesType) {
+		return errors.New("Invalid seriesType.")
+	}
+	var err error
+	if b.RootFolder == "" {
+		b.RootFolder, err = defaultRootFolder(ctx, pool, "tv")
+	} else {
+		b.RootFolder, err = resolveRootFolder(ctx, pool, b.RootFolder)
+	}
+	if err != nil {
+		return errors.New("Invalid rootFolder. Add one under Settings > Root Folders first.")
+	}
+	return nil
 }
 
 // handleAddSeries implements POST /api/v1/series: adds a title to the
@@ -33,6 +67,11 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 	var body addSeriesBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TmdbID == 0 {
 		writeError(w, http.StatusBadRequest, "A valid tmdbId is required.")
+		return
+	}
+
+	if err := body.applyDefaults(r.Context(), s.DB); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -55,13 +94,7 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rootFolder, err := resolveRootFolder(r.Context(), s.DB, body.RootFolder)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "Invalid rootFolder. Add one under Settings > Root Folders first.")
-		return
-	}
-
-	entry, err := db.AddSeriesToLibrary(r.Context(), s.DB, body.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+	entry, err := db.AddSeriesToLibrary(r.Context(), s.DB, body.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, body.RootFolder)
 	if err != nil {
 		if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
 			writeError(w, http.StatusConflict, "This series is already in the library.")
@@ -70,12 +103,65 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Unable to add this series.")
 		return
 	}
+	entry, err = db.GetSeriesLibraryEntry(r.Context(), s.DB, entry.ID)
+	if err == nil {
+		entry.SeriesType, entry.Monitored = body.SeriesType, body.Monitor != "none"
+		if body.SeasonFolder != nil {
+			entry.SeasonFolder = *body.SeasonFolder
+		}
+		err = db.UpdateSeries(r.Context(), s.DB, entry)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "The series was added, but its options could not be saved.")
+		return
+	}
 	if mediamanage.Current().CreateEmptySeriesFolders {
 		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
 	syncSeriesEpisodes(r.Context(), s.DB, entry.ID, body.TmdbID, details)
+	s.applyAddOptions(r.Context(), entry, body)
 	publishSeriesAdded(r.Context(), s.DB, entry)
 	writeJSON(w, http.StatusOK, entry)
+}
+
+// applyAddOptions applies the choices which need the episodes to exist, in
+// Sonarr's order: files already there, monitoring, then the searches.
+func (s *Server) applyAddOptions(ctx context.Context, series models.SeriesLibraryEntry, body addSeriesBody) {
+	if len(body.Tags) > 0 {
+		if err := db.ApplySeriesTags(ctx, s.DB, series.ID, body.Tags, "replace"); err != nil {
+			applog.Warnf("Series", "tagging series %d: %v", series.ID, err)
+		}
+	}
+	s.scanSeries(ctx, series)
+	if err := db.ApplyEpisodeMonitor(ctx, s.DB, series.ID, body.Monitor); err != nil {
+		applog.Warnf("Series", "monitoring the episodes of %d: %v", series.ID, err)
+		return // a search now could grab what was not asked for
+	}
+	if s.Queue == nil {
+		return
+	}
+	var wanted []models.Episode
+	for _, search := range []struct {
+		asked bool
+		list  func(context.Context, *pgxpool.Pool) ([]models.Episode, error)
+	}{{body.SearchForMissing, db.ListMissingEpisodes}, {body.SearchForCutoff, db.ListCutoffUnmetEpisodes}} {
+		if !search.asked {
+			continue
+		}
+		episodes, err := search.list(ctx, s.DB)
+		if err != nil {
+			applog.Warnf("Series", "listing the wanted episodes of %d: %v", series.ID, err)
+		}
+		wanted = append(wanted, episodes...)
+	}
+	for _, episode := range wanted {
+		if episode.SeriesID != series.ID {
+			continue
+		}
+		if err := autosearch.EnqueueUserEpisodeSearch(s.Queue, episode.ID); err != nil {
+			applog.Warnf("Series", "queueing search for episode %d: %v", episode.ID, err)
+		}
+	}
 }
 
 // syncSeriesEpisodes populates season/episode rows (see
