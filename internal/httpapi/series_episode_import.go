@@ -185,9 +185,6 @@ func (s *Server) renameEpisodeFiles(ctx context.Context, series models.SeriesLib
 		if dir := filepath.Dir(r.existing); dir != root && within(root, dir) {
 			_ = os.Remove(dir) // fails unless empty
 		}
-		if history, err := db.FindLatestEpisodeGrab(ctx, s.DB, r.episodes[0].ID); err == nil {
-			relocateTorrentIfGrabbed(ctx, history.TorrentHash, r.existing, r.renamed)
-		}
 	}
 	return renamed, failed
 }
