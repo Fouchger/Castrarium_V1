@@ -21,7 +21,8 @@ import (
 )
 
 func namingSeries(s models.SeriesLibraryEntry) naming.Series {
-	return naming.Series{Title: s.Title, Year: s.Year, TmdbID: s.TmdbID, Type: s.SeriesType}
+	return naming.Series{Title: s.Title, Year: s.Year, TmdbID: s.TmdbID, TvdbID: s.TvdbID, ImdbID: s.ImdbID,
+		Type: s.SeriesType}
 }
 
 func namingEpisode(e models.SeriesEpisode) naming.Episode {

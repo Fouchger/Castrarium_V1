@@ -6,6 +6,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 )
 
 // A series added without a root folder goes to a series folder, not to
@@ -65,13 +66,13 @@ func TestApplyAddOptions(t *testing.T) {
 func TestNewSeriesFolderIsItsOwn(t *testing.T) {
 	s, series, _, root := oneEpisodeSeries(t)
 	ctx := context.Background()
-	if err := s.checkNewSeriesFolder(ctx, 2, series.Title, series.Year, root); err == nil {
+	if err := s.checkNewSeriesFolder(ctx, requested(2, series.Title, series.Year, root)); err == nil {
 		t.Error("a second series was given the folder of the first")
 	}
-	if err := s.checkNewSeriesFolder(ctx, 2, "Another", series.Year, root); err != nil {
+	if err := s.checkNewSeriesFolder(ctx, requested(2, "Another", series.Year, root)); err != nil {
 		t.Errorf("a folder of its own: %v", err)
 	}
-	if err := s.checkNewSeriesFolder(ctx, series.TmdbID, series.Title, series.Year, root); err != nil {
+	if err := s.checkNewSeriesFolder(ctx, requested(series.TmdbID, series.Title, series.Year, root)); err != nil {
 		t.Errorf("already in the library: %v", err)
 	}
 }
@@ -80,15 +81,40 @@ func TestNewSeriesFolderIsItsOwn(t *testing.T) {
 func TestRequestedSeriesFolderIsItsOwn(t *testing.T) {
 	s, series, _, root := oneEpisodeSeries(t)
 	ctx := context.Background()
-	if _, _, err := s.addRequestedSeries(ctx, 2, series.Title, series.Year, "", series.QualityProfileID, root); err == nil {
+	if _, _, err := s.addRequestedSeries(ctx, requested(2, series.Title, series.Year, root), series.QualityProfileID); err == nil {
 		t.Error("a requested series was given the folder of another")
 	}
-	entry, added, err := s.addRequestedSeries(ctx, series.TmdbID, series.Title, series.Year, "", series.QualityProfileID, root)
+	entry, added, err := s.addRequestedSeries(ctx, requested(series.TmdbID, series.Title, series.Year, root), series.QualityProfileID)
 	if err != nil || added || entry.ID != series.ID {
 		t.Errorf("already in the library: %v, %v, %v", entry.ID, added, err)
 	}
-	if _, added, err = s.addRequestedSeries(ctx, 3, "Another", series.Year, "", series.QualityProfileID, root); err != nil || !added {
+	if _, added, err = s.addRequestedSeries(ctx, requested(3, "Another", series.Year, root), series.QualityProfileID); err != nil || !added {
 		t.Errorf("a folder of its own: %v, %v", added, err)
+	}
+}
+
+func requested(tmdbID int, title string, year int, root string) models.SeriesLibraryEntry {
+	return models.SeriesLibraryEntry{TmdbID: tmdbID, Title: title, Year: year, RootFolder: root}
+}
+
+// The folder checked is the one the series will have, its ids included.
+func TestNewSeriesFolderCheckUsesIDs(t *testing.T) {
+	s, series, _, root := oneEpisodeSeries(t)
+	ctx := context.Background()
+	previous := naming.Current()
+	t.Cleanup(func() { naming.Set(previous) })
+	config := previous
+	config.SeriesFolderFormat = "{Series Title} {tvdb-{TvdbId}}"
+	naming.Set(config)
+
+	// Without an id the two would have one folder name. With its id the new one has its own.
+	taken := requested(2, series.Title, series.Year, root)
+	if err := s.checkNewSeriesFolder(ctx, taken); err == nil {
+		t.Error("a second series was given the folder of the first")
+	}
+	taken.TvdbID = 42
+	if err := s.checkNewSeriesFolder(ctx, taken); err != nil {
+		t.Errorf("the id gives it a folder of its own: %v", err)
 	}
 }
 

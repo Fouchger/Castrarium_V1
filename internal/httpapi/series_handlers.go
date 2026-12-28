@@ -99,7 +99,8 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.checkNewSeriesFolder(r.Context(), body.TmdbID, details.Name, year, body.RootFolder); err != nil {
+	candidate := newSeries(body.TmdbID, year, details, body.RootFolder)
+	if err := s.checkNewSeriesFolder(r.Context(), candidate); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -129,6 +130,7 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "The series was added, but its options could not be saved.")
 		return
 	}
+	setSeriesExternalIDs(ctx, s.DB, &entry, details.TvdbID, details.ImdbID, true)
 	if mediamanage.Current().CreateEmptySeriesFolders {
 		createEmptyFolder(entry.RootFolder, seriesDir(entry))
 	}
@@ -138,13 +140,19 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entry)
 }
 
+// newSeries is a series as it will be once added: its folder name may use any of this.
+func newSeries(tmdbID, year int, details tmdb.TvDetails, root string) models.SeriesLibraryEntry {
+	return models.SeriesLibraryEntry{TmdbID: tmdbID, TvdbID: details.TvdbID, ImdbID: details.ImdbID,
+		Title: details.Name, Year: year, PosterPath: details.PosterPath, RootFolder: root}
+}
+
 // checkNewSeriesFolder refuses a new series whose folder another title uses.
 // One already in the library is left for the add to report as such.
-func (s *Server) checkNewSeriesFolder(ctx context.Context, tmdbID int, title string, year int, root string) error {
-	if _, err := db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, tmdbID); err == nil {
+func (s *Server) checkNewSeriesFolder(ctx context.Context, series models.SeriesLibraryEntry) error {
+	if _, err := db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, series.TmdbID); err == nil {
 		return nil
 	}
-	return s.checkSeriesPath(ctx, 0, seriesDir(models.SeriesLibraryEntry{Title: title, Year: year, TmdbID: tmdbID, RootFolder: root}))
+	return s.checkSeriesPath(ctx, 0, seriesDir(series))
 }
 
 // applyAddOptions applies the choices which need the episodes to exist, in
@@ -273,13 +281,13 @@ func (s *Server) handleSetSeriesQualityProfile(w http.ResponseWriter, r *http.Re
 // addRequestedSeries returns the library entry for an approved request, adding
 // it if it is not there. As in handleAddSeries, a new series is not given a
 // folder which another title uses.
-func (s *Server) addRequestedSeries(ctx context.Context, tmdbID int, title string, year int, poster string, qualityProfileID int, root string) (models.SeriesLibraryEntry, bool, error) {
-	if err := s.checkNewSeriesFolder(ctx, tmdbID, title, year, root); err != nil {
+func (s *Server) addRequestedSeries(ctx context.Context, series models.SeriesLibraryEntry, qualityProfileID int) (models.SeriesLibraryEntry, bool, error) {
+	if err := s.checkNewSeriesFolder(ctx, series); err != nil {
 		return models.SeriesLibraryEntry{}, false, err
 	}
-	entry, err := db.AddSeriesToLibrary(ctx, s.DB, tmdbID, title, year, poster, qualityProfileID, root)
+	entry, err := db.AddSeriesToLibrary(ctx, s.DB, series.TmdbID, series.Title, series.Year, series.PosterPath, qualityProfileID, series.RootFolder)
 	if errors.Is(err, db.ErrSeriesAlreadyInLibrary) {
-		entry, err = db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, tmdbID)
+		entry, err = db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, series.TmdbID)
 		return entry, false, err
 	}
 	return entry, err == nil, err
@@ -321,11 +329,12 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no root folder registered: %v", err)
 			return
 		}
-		entry, newlyAdded, err := s.addRequestedSeries(context.Background(), req.Media.TmdbID, details.Name, year, details.PosterPath, qualityProfileID, rootFolder)
+		entry, newlyAdded, err := s.addRequestedSeries(context.Background(), newSeries(req.Media.TmdbID, year, details, rootFolder), qualityProfileID)
 		if err != nil {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: failed to add tmdbId %d: %v", req.Media.TmdbID, err)
 			return
 		}
+		setSeriesExternalIDs(context.Background(), s.DB, &entry, details.TvdbID, details.ImdbID, newlyAdded)
 		syncSeriesEpisodes(context.Background(), s.DB, entry.ID, req.Media.TmdbID, details)
 		if newlyAdded {
 			publishSeriesAdded(context.Background(), s.DB, entry)
