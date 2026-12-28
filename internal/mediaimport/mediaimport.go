@@ -35,17 +35,10 @@ var ErrMultiFileTorrent = errors.New("mediaimport: multi-file torrents are not s
 // ErrNoFreeSpace is why nothing is imported onto a nearly full disk.
 var ErrNoFreeSpace = errors.New("mediaimport: not enough free space to import")
 
-// ErrRejectedExtension is why a file of a type the user refuses is left alone.
-var ErrRejectedExtension = errors.New("mediaimport: the file's extension is rejected")
+// ErrRejectedExtension is why a file which is not video, or is of a type the
+// user refuses, is left alone.
+var ErrRejectedExtension = errors.New("mediaimport: not a video file, or its extension is rejected")
 
-// videoExtensions are the files an import is allowed to delete as the
-// superseded copy of a title. Everything else sharing the title's name --
-// subtitles, .nfo, artwork -- is a sidecar and is left alone.
-var videoExtensions = map[string]bool{
-	".avi": true, ".flv": true, ".iso": true, ".m2ts": true, ".m4v": true,
-	".mkv": true, ".mov": true, ".mp4": true, ".mpeg": true, ".mpg": true,
-	".ts": true, ".webm": true, ".wmv": true,
-}
 
 // MovieFolder is the folder a movie is imported into.
 func MovieFolder(rootFolder string, m naming.Movie) string {
@@ -211,7 +204,7 @@ func place(src, dir, baseName, ext string) (string, error) {
 // It does nothing when dest itself isn't a video, which would otherwise
 // delete the only playable copy.
 func removeOtherVideos(dest, baseName string) error {
-	if !videoExtensions[strings.ToLower(filepath.Ext(dest))] {
+	if !mediamanage.IsVideo(dest) {
 		return nil
 	}
 	dir := filepath.Dir(dest)
@@ -222,7 +215,7 @@ func removeOtherVideos(dest, baseName string) error {
 	var others []string
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
-		if !e.IsDir() && videoExtensions[strings.ToLower(ext)] && strings.TrimSuffix(e.Name(), ext) == baseName {
+		if !e.IsDir() && mediamanage.IsVideo(e.Name()) && strings.TrimSuffix(e.Name(), ext) == baseName {
 			others = append(others, filepath.Join(dir, e.Name()))
 		}
 	}
@@ -239,7 +232,7 @@ func singleFileExt(contentPath string) (string, error) {
 	if info.IsDir() {
 		return "", ErrMultiFileTorrent
 	}
-	if mediamanage.Current().Rejected([]string{contentPath}) != "" {
+	if !mediamanage.IsVideo(contentPath) || mediamanage.Current().Rejected([]string{contentPath}) != "" {
 		return "", ErrRejectedExtension
 	}
 	return filepath.Ext(contentPath), nil

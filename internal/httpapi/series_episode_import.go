@@ -23,6 +23,8 @@ import (
 
 var errEpisodeTitleUnknown = errors.New("the episode has no title yet")
 
+var errFileHoldsOtherEpisodes = errors.New("the file it would replace also holds episodes which this one does not")
+
 // importEpisode imports the file of a download which holds an episode, and
 // returns where it went. The files it replaces are removed.
 func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryEntry, episodeID int, contentPath, quality, release string) (string, error) {
@@ -43,6 +45,12 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 				held = append(held, e)
 			}
 		}
+	}
+	// Checked before anything is written. Ported from Sonarr (GPL-3.0), commit
+	// f8e9c8e: src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/
+	// SameEpisodesImportSpecification.cs.
+	if !coversReplacedFiles(episodes, held) {
+		return "", errFileHoldsOtherEpisodes
 	}
 	var named []naming.Episode
 	var replaced []string
@@ -74,6 +82,22 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 		s.publishEpisodeImported(ctx, series, held, contentPath, dest, quality, info.Size())
 	}
 	return dest, nil
+}
+
+// coversReplacedFiles reports whether every episode of each file held has is
+// among held, so that replacing those files loses no episode (#626).
+func coversReplacedFiles(episodes, held []models.SeriesEpisode) bool {
+	replaced := map[string]bool{}
+	covered := map[int]bool{}
+	for _, e := range held {
+		covered[e.ID] = true
+		if e.Path != "" {
+			replaced[e.Path] = true
+		}
+	}
+	return !slices.ContainsFunc(episodes, func(e models.SeriesEpisode) bool {
+		return replaced[e.Path] && !covered[e.ID]
+	})
 }
 
 // publishEpisodeImported reports the files an import replaced, then the
