@@ -35,16 +35,11 @@ const (
 	TypeMediaAutoRequested = 4096
 )
 
-// hasType mirrors upstream's hasNotificationType: test notifications always
-// pass, regardless of which types an agent/user opted into.
-func hasType(enabledTypes, value int) bool {
-	if enabledTypes == 0 {
-		return true
-	}
-	if value&TypeTest == 0 {
-		value += TypeTest
-	}
-	return enabledTypes&value != 0
+// hasType mirrors upstream's hasNotificationType as its callers use it: an
+// agent or user gets the types they ticked, none if they ticked none. A test
+// send always passes.
+func hasType(ticked, notifType int) bool {
+	return notifType == TypeNone || notifType&TypeTest != 0 || ticked&notifType != 0
 }
 
 // Extra is one "field" of extra context shown in richer agents (Discord
@@ -152,7 +147,7 @@ func Notify(ctx context.Context, pool *pgxpool.Pool, notifType int, payload Payl
 	if n.Ntfy.Enabled && hasType(n.Ntfy.Types, notifType) {
 		dispatch("ntfy", func() error { return sendNtfy(n.Ntfy, payload) })
 	}
-	if n.Email.Enabled && hasType(n.Email.Types, notifType) && userWantsEmail(ctx, pool, notifType, payload.NotifyUser) {
+	if n.Email.Enabled && userWantsEmail(ctx, pool, notifType, payload.NotifyUser) {
 		dispatch("email", func() error { return sendEmail(n.Email, payload) })
 	}
 
@@ -185,9 +180,7 @@ func notifyAdmins(ctx context.Context, pool *pgxpool.Pool, notifType int, n sett
 			applog.Warnf("Notifications", "unable to load user %d settings: %v", user.ID, err)
 			continue
 		}
-		// Email is the one agent a user gets without having chosen it.
-		types, chosen := us.NotificationTypes["email"]
-		if n.Email.Enabled && hasType(n.Email.Types, notifType) && (!chosen || types&notifType != 0) {
+		if n.Email.Enabled && hasType(us.NotificationTypes["email"], notifType) {
 			own := payload
 			own.NotifyUser = &user
 			dispatch("email (admin)", func() error { return sendEmail(n.Email, own) })
@@ -239,8 +232,7 @@ func adminAgents(n settingsapi.NotificationsSettings, us db.UserNotificationSett
 	return agents
 }
 
-// userWantsEmail applies the recipient's own Email tab choices. Someone who
-// never saved that tab gets every type, as upstream does.
+// userWantsEmail applies the recipient's own Email tab choices.
 func userWantsEmail(ctx context.Context, pool *pgxpool.Pool, notifType int, user *models.User) bool {
 	if user == nil || user.ID == 0 {
 		return true
@@ -249,8 +241,7 @@ func userWantsEmail(ctx context.Context, pool *pgxpool.Pool, notifType int, user
 	if err != nil {
 		return true
 	}
-	types, chosen := us.NotificationTypes["email"]
-	return !chosen || hasType(types, notifType)
+	return hasType(us.NotificationTypes["email"], notifType)
 }
 
 func notifyUserPersonalAgents(ctx context.Context, pool *pgxpool.Pool, notifType int, n settingsapi.NotificationsSettings, user models.User, payload Payload) {
