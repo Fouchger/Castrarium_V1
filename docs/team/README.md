@@ -5,9 +5,9 @@ brief. If a brief and the design disagree, the design wins: raise it.
 
 | Developer | Owns | Brief |
 |---|---|---|
-| 1 | Download pipeline: grab, track, import, worker, events, Grabber, cross-seed | [developer-1-pipeline.md](developer-1-pipeline.md) |
-| 2 | Decisions: release parsing, matching, rules, series numbering, indexers | [developer-2-decisions.md](developer-2-decisions.md) |
-| 3 | Platform, security, database safety, Seerr features, frontend | [developer-3-platform-ui.md](developer-3-platform-ui.md) |
+| 1 | Download pipeline, worker, events and notifications, downloaders, Grabber, cross-seed; later subtitles | [developer-1-pipeline.md](developer-1-pipeline.md) |
+| 2 | Release parsing and matching, series numbering, indexers, solver, library parity; later music and books | [developer-2-decisions.md](developer-2-decisions.md) |
+| 3 | CI, platform, security, database safety, Seerr features, purple Sonarr frontend | [developer-3-platform-ui.md](developer-3-platform-ui.md) |
 
 Controller: **Fouchger**, helped by Claude on request (see "Control" below).
 
@@ -39,25 +39,68 @@ Controller: **Fouchger**, helped by Claude on request (see "Control" below).
 
 ## Sequence and handovers
 
-| Order | Developer 1 | Developer 2 | Developer 3 |
+| Phase | Developer 1 | Developer 2 | Developer 3 |
 |---|---|---|---|
-| First | Step 0: stop data loss | Step 2: parser and test cases | CI gates, database tests, backup and restore |
-| Then | Step 1: core skeleton and tables | Step 3: series numbering | Security findings, platform findings |
-| Then | Steps 5 and 6: grab, track, import, events | Step 4: matching and rules; indexer findings | Purple theme and Sonarr shell |
-| Last | Steps 7 and 9: removal, push, cross-seed | Step 8: RSS and parallel search; custom formats | Worker container, Seerr features, URL redirects |
+| A | Stop data loss | Parser test cases and parser | CI and database safety |
+| B | Core foundation | Series identity | Platform and containers |
+| C | Grab, track, import, worker | Matching and rules | Security |
+| D | Request to available, notifications | Indexers and solver | Theme, shell, frontend quality |
+| E | Downloaders, Grabber, cross-seed | RSS sync | Seerr features |
+| F | Subtitles (gated) | Library parity | Documentation |
+| G | | Music, then books (gated) | |
 
-Step numbers are those in the [pipeline design](../design/download-pipeline.md), section 8.
+Each developer works through their own phases; phases in different columns do not have to move together.
 
 | Waiting | Needs | From |
 |---|---|---|
-| 1, step 1 (new tables) | Backup and restore (#718), migration protection (#724) | 3 |
-| 1, step 5 | Worker container; decision types agreed | 3, 2 |
-| 2, step 3 | Review of the episode-row changes | 1 |
-| 2, step 8 | Scheduler and grab service | 1 |
-| 3, restyling queue or search pages | Those pages merged | 1, 2 |
+| 1, phase B (new tables) | Backup and restore (#718), migration protection (#724) | 3 |
+| 1, worker process (#735) | Agreed decision types; then 3 adds the container (#736) | 2, 3 |
+| 2, series identity | Review of the episode-row changes | 1 |
+| 2, RSS sync (#598) | Scheduler and grab service | 1 |
+| 2, library screens | Theme and shell (#737, #738) | 3 |
+| 3, restyling queue, search or library pages | Those pages merged | 1, 2 |
+| 3, System pages (#740) | Persisted scheduler (#571) | 1 |
 
-After movies and series are reliable (all P0 and P1 findings closed): subtitles (3), music (2), books (1). Nobody
-starts these earlier.
+**Gate:** subtitles, music and books start only when every P0 and P1 issue in all three briefs is closed. Each starts
+with a design pull request.
+
+A new issue belongs to the developer who owns that area; a controller review adds it to their brief.
+
+## Coverage: the application we agreed
+
+Finished means every row is true on a clean install.
+
+| Part of the design | Who | Main issues | Finished when |
+|---|---|---|---|
+| Only qBittorrent, Gluetun, PostgreSQL 19, Redis and the socket proxy run unmodified | 3 | #566, #575, #717 | Compose files match the design's container table, versions pinned |
+| `app` serves the web and API; `worker` does all background work; `grabber` only pushes | 1, 3 | #735, #736, #602 | No scheduled work in `app`; no grabbing or importing in `grabber` |
+| State in Postgres only; Redis loses nothing | 1 | #571, #735 | Flushing Redis loses no job or download |
+| Only `app` reaches Docker; VPN checked through Gluetun | 1, 3 | #557, #735 | Worker and grabber have no Docker access |
+| Seerr: discover, search, requests, issues, watchlist, quotas | 3 | #689, #694, #696, #741 | Seerr comparison table has no gap |
+| Seerr: users, sign-in, permissions, media server sync | 3 | #576, #690 | Sub-issues closed |
+| Request status and notifications | 1 | #683, #686, #742 | Request reaches available end to end |
+| Radarr movies | 2, 1 | #609 | Sub-issues closed |
+| Sonarr series | 2, 1 | #623 | Sub-issues closed |
+| Queue, tracking, import, failed downloads | 1 | #593 | Safety invariants and end-to-end test pass |
+| Profiles and custom formats | 2 | #615, #745 | Upstream decision test cases pass |
+| Connect, tasks, backups, events, logs, health | 1, 3 | #571, #718, #740 | System pages work; a backup restores |
+| Prowlarr indexers, Jackett definitions | 2 | #640, #648 | Sub-issues closed; definitions can be updated |
+| Our own Cloudflare solver | 2 | #655, #656 | Contract tests pass |
+| autobrr, cross-seed, qbit_manage features | 1 | #671, #674, #669, #673 | Grabber comparison table has no gap |
+| Sonarr 5 look, purple theme, logo, light and dark | 3 | #737, #738, #739 | Every page is inside the shell |
+| Every source URL works | 3 | #703 | URL test passes |
+| Import lists, metadata files, add and edit options | 2 | #743, #744, #746 | Behaves as Sonarr and Radarr |
+| Subtitles (Bazarr) | 1 | #748 | Designed, built, `castrarium-subtitles` optional |
+| Music (Lidarr) | 2 | #749 | Designed and built |
+| Books (Readarr, Hardcover) | 2 | #750 | Designed and built |
+| No Usenet | 2 | #654 | Usenet cannot be added |
+| Licence ledger correct | all | rule 6 | Every ported file has a notice row |
+
+The last step is [#751](https://github.com/Fouchger/Castrarium/issues/751): the controller demonstrates every row and
+reviews the running application against its sources again.
+
+The gap issues came from the design and the Phase 4 review's comparison tables. That review did not cover
+subtitles, music or books, so #748 to #750 will grow into their own issue lists once designed.
 
 ## Decisions (accepted 28 December 2026)
 
@@ -82,5 +125,6 @@ On "controller review", Claude reads this page and checks, then reports without 
 - each open pull request against the design, the author's area, and the rules above;
 - work that has no issue, or an assigned issue with no activity;
 - design changes made in code but not in `docs/design/`;
-- progress against the sequence, and which handover is blocking someone;
+- progress against the sequence and the coverage table, and which handover is blocking someone;
+- every open issue is in exactly one brief;
 - that the board matches reality.
