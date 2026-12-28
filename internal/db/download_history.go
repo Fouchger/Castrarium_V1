@@ -173,3 +173,14 @@ func nullableString(v string) any {
 	}
 	return v
 }
+
+// HasImportedHistory reports whether the torrent's files have been imported
+// into the library.
+func HasImportedHistory(ctx context.Context, pool *pgxpool.Pool, torrentHash string) (bool, error) {
+	var found bool
+	err := pool.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM download_history WHERE torrent_hash = $1 AND event_type = $2)`,
+		torrentHash, models.DownloadEventImported,
+	).Scan(&found)
+	return found, err
+}

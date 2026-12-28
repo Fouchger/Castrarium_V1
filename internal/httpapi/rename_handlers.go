@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 
@@ -10,22 +9,6 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 )
-
-// relocateTorrentIfGrabbed points qbittorrent at renamedPath, the same way
-// pointTorrentAtImportedFile does for an auto-import, for whichever
-// torrent movieOrEpisodeHash names -- if there's no grab record, or that
-// torrent isn't present anymore, renaming the file on disk has already
-// succeeded and this is simply skipped rather than failing the rename.
-func relocateTorrentIfGrabbed(ctx context.Context, hash, oldPath, renamedPath string) {
-	if hash == "" {
-		return
-	}
-	client, err := qbittorrentClient(ctx)
-	if err != nil {
-		return
-	}
-	pointTorrentAtImportedFile(ctx, client, hash, oldPath, renamedPath)
-}
 
 // handleRenameEpisode implements POST
 // /api/v1/series/episodes/{id}/rename (#392): RenameMovie's per-episode
