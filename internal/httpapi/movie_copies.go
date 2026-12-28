@@ -82,6 +82,8 @@ func (s *Server) addImportedMovie(ctx context.Context, rootPath, path string, it
 			applog.Warnf("LibraryImport", "Adding tmdbId %d failed: %v", item.TmdbID, err)
 			return none, path, "Unable to add to the library."
 		}
+		entry.FolderPath = path
+		publishMovieAdded(ctx, s.DB, entry)
 		return entry, path, ""
 	}
 	if !item.KeepVersion {
@@ -99,6 +101,8 @@ func (s *Server) addImportedMovie(ctx context.Context, rootPath, path string, it
 		applog.Warnf("LibraryImport", "Adding version %d of tmdbId %d failed: %v", version, item.TmdbID, err)
 		return none, renamed, "Renamed, but unable to add to the library."
 	}
+	entry.FolderPath = renamed
+	publishMovieAdded(ctx, s.DB, entry)
 	return entry, renamed, ""
 }
 

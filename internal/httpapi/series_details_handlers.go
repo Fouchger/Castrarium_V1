@@ -137,8 +137,12 @@ func (s *Server) handleDeleteEpisodeFiles(w http.ResponseWriter, r *http.Request
 	for _, id := range body.EpisodeIDs {
 		wanted[id] = true
 	}
+	deleted := map[string]bool{}
+	defer func() {
+		s.deletedEpisodeFiles(r.Context(), series, episodes, func(path string) bool { return deleted[path] })
+	}()
 	for _, e := range episodes {
-		if !wanted[e.ID] || e.Path == "" {
+		if !wanted[e.ID] || e.Path == "" || deleted[e.Path] {
 			continue
 		}
 		if !s.insideRootFolder(r.Context(), e.Path) {
@@ -150,6 +154,7 @@ func (s *Server) handleDeleteEpisodeFiles(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusInternalServerError, "Unable to delete the file.")
 			return
 		}
+		deleted[e.Path] = true
 	}
 	s.scanSeries(r.Context(), series)
 	mediamanage.Current().RemoveEmptyFolders(seriesDir(series), true)

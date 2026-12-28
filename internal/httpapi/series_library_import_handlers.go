@@ -356,6 +356,8 @@ func (s *Server) importSeriesFolder(ctx context.Context, rootPath string, item s
 		applog.Warnf("LibraryImport", "Saving import options for tmdbId %d failed: %v", item.TmdbID, err)
 		return none, "Added, but its import options could not be saved."
 	}
+	entry.FolderPath, entry.SeriesType = path, item.SeriesType
+	publishSeriesAdded(ctx, s.DB, entry)
 	return addedSeries{id: entry.ID, details: details, monitor: item.Monitor}, ""
 }
 

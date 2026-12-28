@@ -423,6 +423,7 @@ func (s *Server) handleDeleteMovieFiles(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		recordFileDeleted(ctx, s.DB, movie.ID, f.RelativePath, f.Quality, f.Size)
+		publishMovieFileDeleted(ctx, s.DB, movie, connectFile(dir, relativeVideoPath(dir, f), f.Quality, f.Size), false)
 		if err := db.DeleteMovieFileRecord(ctx, s.DB, f.ID); err != nil {
 			writeError(w, http.StatusInternalServerError, "Deleted, but unable to update the movie.")
 			return
