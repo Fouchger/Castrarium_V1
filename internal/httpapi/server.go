@@ -373,6 +373,12 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Get("/categories", s.handleListIndexerCategories)
 				r.Post("/test", s.handleTestIndexerSettings)
 				r.Post("/testall", s.handleTestAllIndexers)
+				// Add Indexer's "add every public indexer that passes a
+				// test" action (#465) -- a background job, polled for
+				// progress, since testing ~28 sites in sequence would make
+				// a single blocking request time out.
+				r.Post("/bulk-add/start", s.handleStartBulkAddIndexers)
+				r.Get("/bulk-add/{jobId}", s.handleGetBulkAddIndexersJob)
 				r.Put("/editor", s.handleBulkEditIndexers)
 				r.Delete("/editor", s.handleBulkDeleteIndexers)
 				r.Get("/{id}", s.handleGetIndexer)
