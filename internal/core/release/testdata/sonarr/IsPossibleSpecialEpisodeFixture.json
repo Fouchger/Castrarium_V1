@@ -1,0 +1,55 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/IsPossibleSpecialEpisodeFixture.cs",
+ "methods": [
+  {
+   "name": "IsPossibleSpecialEpisode_should_be_true",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Title.the.Series.S02.Special-Inside.Chesters.Mill.HDTV.x264-BAJSKORV",
+     "expect": {
+      "possibleSpecial": true
+     }
+    },
+    {
+     "input": "Title.the.Series.S02.Special-Inside.Chesters.Mill.720p.HDTV.x264-BAJSKORV",
+     "expect": {
+      "possibleSpecial": true
+     }
+    },
+    {
+     "input": "Title.the.Series.S05.Special.HDTV.x264-2HD",
+     "expect": {
+      "possibleSpecial": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "IsPossibleSpecialEpisode_should_be_true_if_e00_special",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Title.the.Series.S11E00.A.Christmas.Carol.Special.720p.HDTV-FieldOfView",
+     "expect": {
+      "possibleSpecial": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "IsPossibleSpecialEpisode_should_be_false_for_Special_in_title",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Big.Special.Show.S05.HDTV.x264-2HD",
+     "expect": {
+      "possibleSpecial": false
+     }
+    }
+   ]
+  }
+ ]
+}
