@@ -87,6 +87,16 @@ func (a *App) handleTorznabSearch(w http.ResponseWriter, r *http.Request) {
 			categories = append(categories, n)
 		}
 	}
+	// #350: forward the external client's own per-mode parameters (t=
+	// mode plus season/ep/imdbid/tvdbid) to every indexer this fans out
+	// to, same as handleIndexerFeed does for a single indexer's own feed.
+	params := indexers.SearchParams{
+		Mode:   q.Get("t"),
+		Season: q.Get("season"),
+		Ep:     q.Get("ep"),
+		IMDBID: q.Get("imdbid"),
+		TVDBID: q.Get("tvdbid"),
+	}
 
 	list, err := db.ListIndexers(r.Context(), a.DB)
 	if err != nil {
@@ -99,7 +109,7 @@ func (a *App) handleTorznabSearch(w http.ResponseWriter, r *http.Request) {
 		if !ix.Enabled {
 			continue
 		}
-		releases, err := httpapi.SearchIndexer(r.Context(), a.DB, ix, query, categories)
+		releases, err := httpapi.SearchIndexer(r.Context(), a.DB, ix, query, categories, params)
 		if err != nil {
 			// One indexer failing (down, rate-limited, login expired)
 			// shouldn't fail the whole merged search — the same tolerance

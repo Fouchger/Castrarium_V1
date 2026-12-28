@@ -127,7 +127,7 @@ func (a *App) crossSeedOne(ctx context.Context, client *qbittorrent.Client, t qb
 // downloading it again. Always records the attempt (hit or miss).
 func (a *App) tryCrossSeedMatch(ctx context.Context, client *qbittorrent.Client, t qbittorrent.Torrent, ix db.Indexer) {
 	ixID := ix.ID
-	releases, err := httpapi.SearchIndexer(ctx, a.DB, ix, t.Name, nil)
+	releases, err := httpapi.SearchIndexer(ctx, a.DB, ix, t.Name, nil, indexers.SearchParams{})
 	if err != nil {
 		_ = db.RecordCrossSeedMatch(ctx, a.DB, t.Hash, &ixID, nil, db.CrossSeedStatusRejected)
 		return

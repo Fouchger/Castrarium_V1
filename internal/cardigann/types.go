@@ -207,6 +207,20 @@ type SearchPath struct {
 	// body (#434) instead of the default: appended to Path as a GET query
 	// string.
 	Method string `yaml:"method,omitempty"`
+	// Inputs (#350) are this path's own extra/override request parameters,
+	// on top of (or, with InheritInputs false, instead of) the search-level
+	// SearchBlock.Inputs -- Jackett's own per-path convention
+	// (https://github.com/Jackett/Jackett/wiki/Definition-format#search):
+	// "list of (extra) arguments which should be added for this path."
+	// Rendered the same way SearchBlock.Inputs is, via effectiveSearchInputs.
+	Inputs map[string]string `yaml:"inputs,omitempty"`
+	// InheritInputs (#350) is Jackett's own "boolean option to disable input
+	// inheritance from the search level inputs list" -- default true
+	// (unset/nil) when the search-level Inputs are used as this path's base
+	// and its own Inputs are added/overridden on top; false uses this
+	// path's Inputs alone, ignoring the search-level list entirely. A
+	// pointer so "unset" (true) and "explicitly false" are distinguishable.
+	InheritInputs *bool `yaml:"inheritinputs,omitempty"`
 }
 
 // ResponseBlock names the response body's format. An empty/missing block
