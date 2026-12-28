@@ -84,7 +84,7 @@ func GetCategories(path string) (map[string]Category, error) {
 // Only safe to call while qbittorrent is not running: see
 // SetWebUICredentials's own doc comment for why.
 func SetCategories(path string, categories map[string]Category) error {
-	data, err := json.MarshalIndent(categories, "", "    ")
+	data, err := json.MarshalIndent(keepingFiles(categories), "", "    ")
 	if err != nil {
 		return fmt.Errorf("encoding categories: %w", err)
 	}

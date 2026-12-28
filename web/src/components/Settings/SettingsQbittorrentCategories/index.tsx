@@ -40,7 +40,6 @@ const messages = defineMessages('components.Settings.SettingsQbittorrentCategori
   actionDefault: 'Default (Stop torrent)',
   actionStop: 'Stop torrent',
   actionRemove: 'Remove torrent',
-  actionRemoveWithContent: 'Remove torrent and its files',
   actionEnableSuperSeeding: 'Enable super seeding for torrent',
   categoryRequired: 'Category name is required',
   categoryTaken: 'A category with this name already exists',
@@ -363,9 +362,6 @@ const SettingsQbittorrentCategories = () => {
                       <option value="Default">{intl.formatMessage(messages.actionDefault)}</option>
                       <option value="Stop">{intl.formatMessage(messages.actionStop)}</option>
                       <option value="Remove">{intl.formatMessage(messages.actionRemove)}</option>
-                      <option value="RemoveWithContent">
-                        {intl.formatMessage(messages.actionRemoveWithContent)}
-                      </option>
                       <option value="EnableSuperSeeding">
                         {intl.formatMessage(messages.actionEnableSuperSeeding)}
                       </option>
