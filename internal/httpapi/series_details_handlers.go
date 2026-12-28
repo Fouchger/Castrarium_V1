@@ -188,17 +188,41 @@ func queryInt(r *http.Request, name string) *int {
 	return &n
 }
 
+// replaceable reports whether a pack may replace the file of episode: one below
+// the cutoff, or one of unknown quality if the pack was picked by hand.
+func replaceable(episode models.Episode, byHand bool) bool {
+	if !models.QualityKnown(episode.FileQuality) {
+		return byHand
+	}
+	return episode.Profile.CutoffUnmet(episode.FileQuality)
+}
+
+// alreadyImported reports whether the library file at path is source, linked
+// or copied there.
+func alreadyImported(path, source string) bool {
+	if path == "" {
+		return false
+	}
+	held, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	wanted, err := os.Stat(source)
+	return err == nil && (os.SameFile(held, wanted) || held.Size() == wanted.Size())
+}
+
 // importSeasonPack imports the episodes in a finished download that is a
 // folder, which a season pack is. handled is false for anything else, leaving
-// it to the single-file import; failed means it should be retried.
-func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality, release string) (handled, failed bool) {
+// it to the single-file import; failed means it was not imported, and refused
+// that it never will be automatically, for a file of unknown quality.
+func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality, release string, byHand bool) (handled, failed, refused bool) {
 	info, err := os.Stat(contentPath)
 	if err != nil || !info.IsDir() {
-		return false, false
+		return false, false, false
 	}
 	files, err := seriesVideoFiles(contentPath)
 	if err != nil {
-		return false, false
+		return false, false, false
 	}
 	type match struct {
 		file   string
@@ -213,21 +237,40 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 		}
 	}
 	if len(matches) == 0 {
-		return false, false
+		return false, false, false
 	}
-	imported, refused := false, false
+	listed, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+	if err != nil {
+		applog.Warnf("Series", "listing the episodes of %d: %v", series.ID, err)
+		return true, true, false
+	}
+	paths := map[int]string{}
+	for _, e := range listed {
+		paths[e.ID] = e.Path
+	}
+	// inPlace: a file of this pack is already in the library, from an
+	// earlier run which did not get as far as recategorizing the torrent.
+	imported, inPlace := false, false
 	for _, m := range matches {
 		episode, err := db.FindEpisode(ctx, s.DB, series.ID, m.season, m.number)
-		if err != nil || (episode.HasFile && !episode.Profile.CutoffUnmet(episode.FileQuality)) {
+		if err != nil {
+			continue
+		}
+		if alreadyImported(paths[episode.ID], m.file) {
+			inPlace = true
+			continue
+		}
+		if episode.HasFile && !replaceable(episode, byHand) {
+			refused = refused || !byHand && !models.QualityKnown(episode.FileQuality)
 			continue
 		}
 		// Each file of a pack is named after itself, not the pack.
 		scene := strings.TrimSuffix(filepath.Base(m.file), filepath.Ext(m.file))
-		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene); err != nil {
+		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene, byHand); err != nil {
 			applog.Warnf("Series", "importing %s: %v", m.file, err)
 			// Refused for good: retrying would only import the rest again.
-			if errors.Is(err, errFileHoldsOtherEpisodes) {
-				refused = true
+			if errors.Is(err, errFileHoldsOtherEpisodes) || errors.Is(err, errUnknownQualityFile) {
+				refused = refused || errors.Is(err, errUnknownQualityFile)
 				continue
 			}
 			failed = true
@@ -243,9 +286,12 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	if imported {
 		s.scanSeries(ctx, series)
 	}
-	// A pack of which nothing could be taken has not been imported.
-	if refused && !imported {
+	errored := failed
+	// A pack of which nothing was taken has not been imported.
+	if !imported && !inPlace {
 		failed = true
 	}
-	return true, failed
+	// Refused for good only if that alone is why nothing was taken.
+	refused = refused && !imported && !inPlace && !errored
+	return true, failed, refused
 }
