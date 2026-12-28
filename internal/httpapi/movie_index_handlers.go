@@ -26,7 +26,9 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/jobs"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,7 +43,7 @@ func movieDir(m models.MovieLibraryEntry) string {
 	if m.FolderPath != "" {
 		return m.FolderPath
 	}
-	return mediaimport.MovieFolder(m.RootFolder, m.Title, m.Year)
+	return mediaimport.MovieFolder(m.RootFolder, naming.Movie{Title: m.Title, Year: m.Year, TmdbID: m.TmdbID, Version: m.Version})
 }
 
 // movieStatus is Radarr's release status, from TMDB's dates.
@@ -182,7 +184,7 @@ func refreshMovie(ctx context.Context, pool *pgxpool.Pool, id, tmdbID int) error
 // refreshAndScanMovie is Radarr's RefreshMovie: metadata, then the disk. It
 // reports each step to progress, and returns why the disk was left unscanned
 // (warning) or what failed, in Radarr's words.
-func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry, progress func(string)) (warning string, failed error) {
+func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.MovieLibraryEntry, manual bool, progress func(string)) (warning string, failed error) {
 	progress("Updating info for " + movie.Title)
 	if err := refreshMovie(ctx, pool, movie.ID, movie.TmdbID); err != nil {
 		if strings.HasSuffix(err.Error(), "status 404") {
@@ -194,6 +196,10 @@ func refreshAndScanMovie(ctx context.Context, pool *pgxpool.Pool, movie models.M
 		if warning = rootFolderProblem(movie.RootFolder); warning != "" {
 			return warning, failed
 		}
+	}
+	// "Rescan Movie Folder after Refresh".
+	if rescan := mediamanage.Current().RescanAfterRefresh; rescan == "never" || rescan == "afterManual" && !manual {
+		return "", failed
 	}
 	progress("Scanning disk for " + movie.Title)
 	var result diskScanResult
@@ -226,7 +232,7 @@ func RefreshMovies(ctx context.Context, pool *pgxpool.Pool, unrefreshedOnly bool
 	for _, m := range movies {
 		if !unrefreshedOnly || only[m.ID] {
 			// Failures are logged where they happen.
-			_, _ = refreshAndScanMovie(ctx, pool, m, func(string) {})
+			_, _ = refreshAndScanMovie(ctx, pool, m, false, func(string) {})
 		}
 	}
 }
@@ -375,7 +381,7 @@ func (s *Server) handleMovieCommand(w http.ResponseWriter, r *http.Request) {
 			var messages []string
 			var failed error
 			for _, movie := range library {
-				warning, err := refreshAndScanMovie(ctx, s.DB, movie, progress)
+				warning, err := refreshAndScanMovie(ctx, s.DB, movie, true, progress)
 				if warning != "" {
 					messages = append(messages, warning)
 				}
@@ -459,7 +465,7 @@ func (s *Server) deleteMovieFiles(ctx context.Context, movie models.MovieLibrary
 	}
 	for file := findMovieFile(dir); file != ""; file = findMovieFile(dir) {
 		info, statErr := os.Stat(file)
-		if err := os.Remove(file); err != nil {
+		if err := mediamanage.Current().Delete(file); err != nil {
 			return err
 		}
 		if statErr == nil {
@@ -468,7 +474,8 @@ func (s *Server) deleteMovieFiles(ctx context.Context, movie models.MovieLibrary
 		}
 	}
 	if movie.HasFile && isDir(dir) {
-		return db.MarkMovieFileMissing(ctx, s.DB, movie.ID)
+		mediamanage.Current().RemoveEmptyFolders(dir, true)
+		return markMovieFileMissing(ctx, s.DB, movie.ID)
 	}
 	return nil
 }
@@ -488,7 +495,7 @@ func (s *Server) deleteMovie(ctx context.Context, id int, deleteFiles, addExclus
 		if err != nil {
 			return fmt.Errorf("%w: %v", errSharedFolder, err)
 		}
-		if err := os.RemoveAll(dir); err != nil {
+		if err := mediamanage.Current().Delete(dir); err != nil {
 			return err
 		}
 		if movie.HasFile {

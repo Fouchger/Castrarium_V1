@@ -145,6 +145,17 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Delete("/{id}", s.handleRemoveExternalMount)
 			})
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/folders", s.handleListFolders)
+			r.Route("/mediamanagement", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleGetMediaManagement)
+				r.Put("/", s.handleSaveMediaManagement)
+			})
+			r.Route("/naming", func(r chi.Router) {
+				r.Use(auth.RequirePermission(models.PermissionAdmin))
+				r.Get("/", s.handleGetNaming)
+				r.Put("/", s.handleSaveNaming)
+				r.Get("/examples", s.handleNamingExamples)
+			})
 
 			r.Route("/notifications", func(r chi.Router) {
 				r.Use(auth.RequirePermission(models.PermissionAdmin))

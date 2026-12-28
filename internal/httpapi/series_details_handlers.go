@@ -11,10 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
-	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
@@ -144,13 +145,14 @@ func (s *Server) handleDeleteEpisodeFiles(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusBadRequest, "The file is not inside a folder from Settings > Folders.")
 			return
 		}
-		if err := os.Remove(e.Path); err != nil && !os.IsNotExist(err) {
+		if err := mediamanage.Current().Delete(e.Path); err != nil {
 			applog.Warnf("Series", "deleting %s: %v", e.Path, err)
 			writeError(w, http.StatusInternalServerError, "Unable to delete the file.")
 			return
 		}
 	}
 	s.scanSeries(r.Context(), series)
+	mediamanage.Current().RemoveEmptyFolders(seriesDir(series), true)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -183,7 +185,7 @@ func queryInt(r *http.Request, name string) *int {
 // importSeasonPack imports the episodes in a finished download that is a
 // folder, which a season pack is. handled is false for anything else, leaving
 // it to the single-file import; failed means it should be retried.
-func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality string) (handled, failed bool) {
+func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibraryEntry, contentPath, quality, release string) (handled, failed bool) {
 	info, err := os.Stat(contentPath)
 	if err != nil || !info.IsDir() {
 		return false, false
@@ -213,7 +215,9 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 		if err != nil || (episode.HasFile && !episode.Profile.CutoffUnmet(episode.FileQuality)) {
 			continue
 		}
-		if _, err := mediaimport.EpisodeInto(m.file, seriesDir(series), series.Title, series.Year, m.season, m.number, series.SeasonFolder); err != nil {
+		// Each file of a pack is named after itself, not the pack.
+		scene := strings.TrimSuffix(filepath.Base(m.file), filepath.Ext(m.file))
+		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene); err != nil {
 			applog.Warnf("Series", "importing %s: %v", m.file, err)
 			failed = true
 			continue

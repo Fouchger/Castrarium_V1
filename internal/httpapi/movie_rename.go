@@ -21,6 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -35,12 +36,12 @@ type movieRename struct {
 
 // renamePreviews are the recorded files whose names are not the canonical
 // one.
-func renamePreviews(movie models.MovieLibraryEntry, files []models.MovieFile) []movieRename {
+func renamePreviews(movie models.MovieLibraryEntry, named naming.Movie, files []models.MovieFile) []movieRename {
 	dir := movieDir(movie)
 	var out []movieRename
 	for _, f := range files {
 		existing := relativeVideoPath(dir, f)
-		renamed := mediaimport.MovieRenamePath(existing, dir, movie.Title, movie.Year, movie.Version)
+		renamed := mediaimport.MovieRenamePath(existing, dir, named, movieRecordFile(f))
 		if renamed != existing {
 			newPath, _ := filepath.Rel(dir, renamed)
 			out = append(out, movieRename{movie.ID, f.ID, dir, f.RelativePath, filepath.ToSlash(newPath)})
@@ -71,7 +72,7 @@ func (s *Server) handlePreviewMovieRename(w http.ResponseWriter, r *http.Request
 			writeError(w, http.StatusInternalServerError, "Error loading previews")
 			return
 		}
-		out = append(out, renamePreviews(movie, files)...)
+		out = append(out, renamePreviews(movie, db.MovieNaming(r.Context(), s.DB, movie), files)...)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -127,6 +128,7 @@ func (s *Server) renameMovieFiles(ctx context.Context, movie models.MovieLibrary
 	}
 	renamed := 0
 	var failed error
+	named := db.MovieNaming(ctx, s.DB, movie)
 	for i, f := range records {
 		if ids != nil && !slices.Contains(ids, f.ID) {
 			continue
@@ -135,12 +137,11 @@ func (s *Server) renameMovieFiles(ctx context.Context, movie models.MovieLibrary
 		if !within(dir, existing) {
 			continue
 		}
-		newPath, err := mediaimport.RenameMovie(existing, dir, movie.Title, movie.Year, movie.Version)
-		if err != nil {
+		newPath := mediaimport.MovieRenamePath(existing, dir, named, movieRecordFile(f))
+		if err := mediaimport.Rename(existing, newPath); err != nil {
 			applog.Warnf("Movies", "renaming %s: %v", existing, err)
 			if errors.Is(err, mediaimport.ErrDestinationExists) {
-				err = fmt.Errorf("File not renamed, there is already a file at the destination: %s",
-					mediaimport.MovieRenamePath(existing, dir, movie.Title, movie.Year, movie.Version))
+				err = fmt.Errorf("File not renamed, there is already a file at the destination: %s", newPath)
 			} else {
 				err = fmt.Errorf("Failed to rename file: %s", existing)
 			}
@@ -222,14 +223,14 @@ func (s *Server) handleRenameMovie(w http.ResponseWriter, r *http.Request) {
 }
 
 // movieFolderName is the folder name the naming pattern gives a movie.
-func movieFolderName(movie models.MovieLibraryEntry) string {
-	return filepath.Base(mediaimport.MovieFolder("", movie.Title, movie.Year)) + mediaimport.VersionSuffix(movie.Version)
+func movieFolderName(named naming.Movie) string {
+	return naming.Current().MovieFolder(named)
 }
 
 // handleMovieFolderName implements GET /api/v1/movies/{id}/folder, what
 // Radarr's Update Movie Path appends to a root folder.
 func (s *Server) handleMovieFolderName(w http.ResponseWriter, r *http.Request) {
 	if movie, ok := s.movieForFiles(w, r); ok {
-		writeJSON(w, http.StatusOK, map[string]string{"folder": movieFolderName(movie)})
+		writeJSON(w, http.StatusOK, map[string]string{"folder": movieFolderName(db.MovieNaming(r.Context(), s.DB, movie))})
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediainfo"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
@@ -132,8 +133,10 @@ func (s *Server) handleGetEpisodeFile(w http.ResponseWriter, r *http.Request) {
 			applog.Warnf("Series", "recording the file of episode %d: %v", episodeID, err)
 		}
 	}
-	if res.MediaInfo, err = mediainfo.ProbeEpisode(r.Context(), path); err != nil {
-		applog.Warnf("Series", "reading media info: %v", err)
+	if mediamanage.Current().EnableMediaInfo {
+		if res.MediaInfo, err = mediainfo.ProbeEpisode(r.Context(), path); err != nil {
+			applog.Warnf("Series", "reading media info: %v", err)
+		}
 	}
 	writeJSON(w, http.StatusOK, res)
 }

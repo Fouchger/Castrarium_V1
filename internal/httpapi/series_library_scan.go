@@ -18,6 +18,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
 )
@@ -87,6 +88,9 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 	found := map[int]string{} // episode id -> quality
 	sizes := map[int]int64{}
 	paths := map[int]string{}
+	if mediamanage.Current().CreateEmptySeriesFolders {
+		createEmptyFolder(series.RootFolder, dir)
+	}
 	if _, err := os.Stat(dir); err != nil {
 		// Sonarr skips when the root folder is gone or empty, so an
 		// unmounted drive doesn't mark everything missing. A series with no
@@ -126,6 +130,10 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 		if _, ok := found[ep.ID]; !ok {
 			if err := db.ClearEpisodeFile(ctx, s.DB, ep.ID); err != nil {
 				applog.Warnf("LibraryScan", "Clearing episode %d: %v", ep.ID, err)
+			} else if mediamanage.Current().UnmonitorDeletedEpisodes {
+				if err := db.SetEpisodesMonitored(ctx, s.DB, []int{ep.ID}, false); err != nil {
+					applog.Warnf("LibraryScan", "Unmonitoring episode %d: %v", ep.ID, err)
+				}
 			}
 		}
 	}
@@ -143,6 +151,16 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 	for id, size := range sizes {
 		if err := db.SetEpisodeFile(ctx, s.DB, id, paths[id], size); err != nil {
 			applog.Warnf("LibraryScan", "Recording the file of episode %d: %v", id, err)
+		}
+	}
+	// "Change File Date" on rescan.
+	if mediamanage.Current().FileDate != "none" {
+		if episodes, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID); err == nil {
+			for _, e := range episodes {
+				if path, ok := paths[e.ID]; ok {
+					setEpisodeFileDate(path, e.AirDate)
+				}
+			}
 		}
 	}
 	if added > 0 {

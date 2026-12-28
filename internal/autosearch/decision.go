@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/indexers"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
@@ -126,6 +127,10 @@ func boolInt(b bool) int {
 
 // compareRevision is Radarr's Revision.CompareTo: REAL, then PROPER.
 func compareRevision(a, b FileState) int {
+	// "Do not Prefer" leaves propers and repacks out of it altogether.
+	if mediamanage.Current().DownloadPropersAndRepacks == "doNotPrefer" {
+		return 0
+	}
 	return cmp.Or(cmp.Compare(boolInt(a.Real), boolInt(b.Real)), cmp.Compare(boolInt(a.Proper), boolInt(b.Proper)))
 }
 
@@ -136,7 +141,8 @@ func cutoffNotMet(p models.QualityProfile, current, next FileState) bool {
 }
 
 func revisionUpgrade(p models.QualityProfile, current, next FileState) bool {
-	return p.Rank(current.Quality) == p.Rank(next.Quality) && compareRevision(next, current) > 0
+	return mediamanage.Current().DownloadPropersAndRepacks == "preferAndUpgrade" &&
+		p.Rank(current.Quality) == p.Rank(next.Quality) && compareRevision(next, current) > 0
 }
 
 // upgradeProblem is Radarr's IsUpgradable: "" if next is better than current,
@@ -150,8 +156,10 @@ func upgradeProblem(p models.QualityProfile, current, next FileState) string {
 		return "preference"
 	}
 	switch revision := compareRevision(next, current); {
-	case revision > 0:
+	case revision > 0 && mediamanage.Current().DownloadPropersAndRepacks == "preferAndUpgrade":
 		return ""
+	case revision > 0:
+		return "revision"
 	case revision < 0:
 		return "revision"
 	}
@@ -280,8 +288,8 @@ func rejections(m MovieContext, d Decision) []string {
 			reject("%s", reason)
 		}
 	}
-	if m.FreeSpace > 0 && d.Release.Size >= m.FreeSpace {
-		reject("Importing after download will exceed available disk space")
+	if reason := freeSpaceProblem(m.FreeSpace, d.Release.Size); reason != "" {
+		reject("%s", reason)
 	}
 	return out
 }

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,8 +16,8 @@ import (
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/db"
-	"github.com/Fouchger/Castrarium/internal/mediaimport"
 	"github.com/Fouchger/Castrarium/internal/models"
+	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -46,7 +45,7 @@ func collectionResourceOf(c models.MovieCollection, movies []models.CollectionMo
 	out := collectionResource{MovieCollection: c, ID: c.TmdbID, SortTitle: collectionSortTitle(c.Title), Movies: []models.CollectionMovie{}}
 	for _, m := range movies {
 		m.Status = movieStatus(m.InCinemas, m.DigitalRelease, m.PhysicalRelease, now)
-		m.Folder = filepath.Base(mediaimport.MovieFolder("", m.Title, m.Year))
+		m.Folder = naming.Current().MovieFolder(naming.Movie{Title: m.Title, Year: m.Year, TmdbID: m.TmdbID})
 		minimum := m.MinimumAvailability
 		if !m.IsExisting {
 			minimum = c.MinimumAvailability
