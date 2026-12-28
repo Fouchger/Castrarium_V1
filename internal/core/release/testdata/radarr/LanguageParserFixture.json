@@ -1,0 +1,2018 @@
+{
+ "source": "Radarr",
+ "commit": "165227518482f001ed3a18c86175e2a12072b9cb",
+ "file": "src/NzbDrone.Core.Test/ParserTests/LanguageParserFixture.cs",
+ "methods": [
+  {
+   "name": "should_parse_language_english",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.English.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "English"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 1994 Eng 1080p XviD-GROUP",
+     "expect": {
+      "languagesContain": [
+       "English"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 1994 EN 1080p XviD-GROUP",
+     "expect": {
+      "languagesContain": [
+       "English"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_unknown",
+   "op": "language",
+   "cases": [
+    {
+     "input": "The Danish Movie 2015",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2018.2160p.WEBRip.x265.10bit.HDR.DD5.1-GASMASK",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2010.720p.BluRay.x264.-[YTS.LT]",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2010.SUBFRENCH.1080p.WEB.x264-GROUP",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2010.En.1080p.WEB.x264-GROUP",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "The.Irishman.2019.1080p.WEB.x264-GROUP",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_subtitle_language_english",
+   "op": "subtitleLang",
+   "cases": [
+    {
+     "input": "Movie Title - 2022.en.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.EN.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.eng.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.ENG.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.English.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.english.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.en.cc.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.en.sdh.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.en.forced.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title - 2022.en.sdh.forced.sub",
+     "expect": {
+      "language": "English"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_french",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.French.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title : Other Title 2011 AVC.1080p.Blu-ray HD.VOSTFR.VFF",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title - Other Title 2011 Bluray 4k HDR HEVC AC3 VFF",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title  2019 AVC.1080p.Blu-ray Remux HD.VOSTFR.VFF",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title  : Other Title 2010 x264.720p.Blu-ray Rip HD.VOSTFR.VFF. ONLY",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title  2019 HEVC.2160p.Blu-ray 4K.VOSTFR.VFF. JATO",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1956.MULTi.VF.Bluray.1080p.REMUX.AC3.x264",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.ENG-ITA-FRA.AAC.1080p.WebDL.x264",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2016 (BDrip 1080p ENG-ITA-FRA) Multisub x264",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.ENG-ITA-FRE.AAC.1080p.WebDL.x264",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2016 (BDrip 1080p ENG-ITA-FRE) Multisub x264",
+     "expect": {
+      "languagesContain": [
+       "French"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_french_english",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie 1990 1080p Eng Fra [mkvonly]",
+     "expect": {
+      "languagesContain": [
+       "French",
+       "English"
+      ]
+     }
+    },
+    {
+     "input": "Movie Directory 25 Anniversary 1990 Eng Fre Multi Subs 720p [H264 mp4]",
+     "expect": {
+      "languagesContain": [
+       "French",
+       "English"
+      ]
+     }
+    },
+    {
+     "input": "Foreign-Words-Here-Movie-(1990)-[DVDRip]-H264-Fra-Ac3-2-0-Eng-5-1",
+     "expect": {
+      "languagesContain": [
+       "French",
+       "English"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_spanish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Spanish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title (2020)[BDRemux AVC 1080p][E-AC3 DD Plus 5.1 Castellano-Inglés Subs]",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title (2020) [UHDRemux2160p HDR][DTS-HD MA 5.1 AC3 5.1 Castellano - True-HD 7.1 Atmos Inglés Subs]",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title (2016) [UHDRemux 2160p SDR] [Castellano DD 5.1 - Inglés DTS-HD MA 5.1 Subs]",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2022 [HDTV 720p][Cap.101][AC3 5.1 Castellano][www.pctnew.ORG]",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2022 [HDTV 720p][Cap.206][AC3 5.1 Español Castellano]",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2022 [Remux-1080p 8-bit h264 DTS-HD MA 2.0][ES.EN]-HiFi",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2022 [BDRemux 1080p AVC ES DTS-HD MA 5.1 Subs][HDO].mkv",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Name.2022.BluRay.1080p.H264.DTS[EN+ES].[EN+ES+IT]",
+     "expect": {
+      "languagesContain": [
+       "Spanish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_german",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.German.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.GERMAN.DUBBED.WS.WEBRiP.XviD.REPACK-TVP",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2016 - Kampfhaehne - mkv - by Videomann",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.Ger.Dub.AAC.1080p.WebDL.x264-TKP21",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.Ger.AAC.1080p.WebDL.x264-TKP21",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.Hun/Ger/Ita.AAC.1080p.WebDL.x264-TKP21",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.1080p.10Bit.HEVC.WEBRip.HIN-ENG-GER.DD5.1.H.265",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.HU-IT-DE.AAC.1080p.WebDL.x264",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.SwissGerman.WEB-DL.h264-RlsGrp",
+     "expect": {
+      "languagesContain": [
+       "German"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_italian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Italian.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Italian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.ENG-FRE-ITA.AAC.1080p.WebDL.x264",
+     "expect": {
+      "languagesContain": [
+       "Italian"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2016 (BDrip 1080p ENG-FRE-ITA) Multisub x264",
+     "expect": {
+      "languagesContain": [
+       "Italian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_danish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Danish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Danish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_dutch",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Dutch.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Dutch"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_japanese",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Japanese.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Japanese"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title (1988) 2160p HDR 5.1 Eng - Jap x265 10bit",
+     "expect": {
+      "languagesContain": [
+       "Japanese"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title (1985) (1080p.AC3 ITA-ENG-JAP)",
+     "expect": {
+      "languagesContain": [
+       "Japanese"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_icelandic",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Icelandic.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Icelandic"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_chinese",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Chinese.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Chinese"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_russian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Russian.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Russian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2020.WEB-DLRip.AVC.AC3.EN.RU.ENSub.RUSub-LOL",
+     "expect": {
+      "languagesContain": [
+       "Russian"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title (2020) WEB-DL (720p) Rus-Eng",
+     "expect": {
+      "languagesContain": [
+       "Russian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_romanian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Romanian.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Romanian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.1080p.XviD.RoDubbed-LOL",
+     "expect": {
+      "languagesContain": [
+       "Romanian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_hindi",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Hindi.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Hindi"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_thai",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Thai.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Thai"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_bulgarian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Bulgarian.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Bulgarian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.BGAUDIO.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Bulgarian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.BG.AUDIO.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Bulgarian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_brazilian_portuguese",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Dublado.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "PortugueseBR"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2.2019.1080p.Bluray.Dublado.WWW.TPF.GRATIS",
+     "expect": {
+      "languagesContain": [
+       "PortugueseBR"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2014.1080p.Bluray.Brazilian.WWW.TPF.GRATIS",
+     "expect": {
+      "languagesContain": [
+       "PortugueseBR"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2014.1080p.AMZN.WEB-DL.DDP2.0.H.264.pt-BR.ENG-LCD",
+     "expect": {
+      "languagesContain": [
+       "PortugueseBR"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_polish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Polish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.PL.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.PLDUB.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.DUBPL.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.PL-DUB.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.DUB-PL.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.PLLEK.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.LEKPL.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.PL-LEK.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Polish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_polish_subbed",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.PL-SUB.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.PLSUB.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.SUB-PL.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Unknown"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_vietnamese",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Vietnamese.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Vietnamese"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.VIE.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Vietnamese"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_swedish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Swedish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Swedish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_norwegian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Norwegian.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Norwegian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_finnish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Finnish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Finnish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_turkish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Turkish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Turkish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_portuguese",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Portuguese.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Portuguese"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_flemish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Flemish.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Flemish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_greek",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Greek.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Greek"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_korean",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Korean.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Korean"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title [2006] BDRip 720p [Kor Rus] GROUP",
+     "expect": {
+      "languagesContain": [
+       "Korean"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2019.KOR.1080p.HDRip.H264.AAC-GROUP",
+     "expect": {
+      "languagesContain": [
+       "Korean"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_hungarian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Hungarian.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Hungarian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_hebrew",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Hebrew.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Hebrew"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.1080p.BluRay.HebDubbed.Also.English.x264-P2P",
+     "expect": {
+      "languagesContain": [
+       "Hebrew"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_lithuanian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.AC3.LT.EN-CNN",
+     "expect": {
+      "languagesContain": [
+       "Lithuanian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_czech",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.CZ.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Czech"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_arabic",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2019.ARABIC.WEBRip.x264-VXT",
+     "expect": {
+      "languagesContain": [
+       "Arabic"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_ukrainian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title [1989, BDRip] MVO + DVO + UKR (MVO) + Sub",
+     "expect": {
+      "languagesContain": [
+       "Ukrainian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title (2006) BDRemux 1080p 2xUkr | Sub Ukr",
+     "expect": {
+      "languagesContain": [
+       "Ukrainian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title [1984, BDRip 720p] MVO + MVO + Dub + AVO + 3xUkr",
+     "expect": {
+      "languagesContain": [
+       "Ukrainian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2019.UKRAINIAN.WEBRip.x264-VXT",
+     "expect": {
+      "languagesContain": [
+       "Ukrainian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_ukrainian_multi",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title [1937, BDRip 1080p] Dub UKR/Eng + Sub rus",
+     "expect": {
+      "languagesContain": [
+       "Ukrainian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.[2003.BDRemux.1080p].Dub.MVO.(2xUkr/Fra).Sub.(Rus/Fra)",
+     "expect": {
+      "languagesContain": [
+       "Ukrainian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_persian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2019.PERSIAN.WEBRip.x264-VXT",
+     "expect": {
+      "languagesContain": [
+       "Persian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_bengali",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2019.BENGALI.WEBRip.x264-VXT",
+     "expect": {
+      "languagesContain": [
+       "Bengali"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_telugu",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title (2018) Telugu DVDScr X264 AAC 700 MB",
+     "expect": {
+      "languagesContain": [
+       "Telugu"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.Tel.WEBRip.x264-VXT",
+     "expect": {
+      "languagesContain": [
+       "Telugu"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title (2019) Proper HDRip - 720p - x264 - HQ Line Auds - [Telugu + Tamil + Hindi + English] - 1.1GB",
+     "expect": {
+      "languagesContain": [
+       "Telugu"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_slovak",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.HDTV.x264.SK-iCZi",
+     "expect": {
+      "languagesContain": [
+       "Slovak"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2019.1080p.HDTV.x265.iNTERNAL.SK-iCZi",
+     "expect": {
+      "languagesContain": [
+       "Slovak"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2018.SLOVAK.DUAL.2160p.UHD.BluRay.x265-iCZi",
+     "expect": {
+      "languagesContain": [
+       "Slovak"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1990.SLOVAK.HDTV.x264-iCZi",
+     "expect": {
+      "languagesContain": [
+       "Slovak"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_latvian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2022.LV.WEBRip.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Latvian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.lv.WEBRip.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Latvian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.LATVIAN.WEBRip.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Latvian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.Latvian.WEBRip.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Latvian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.1080p.WEB-DL.DDP5.1.Atmos.H.264.Lat.Eng",
+     "expect": {
+      "languagesContain": [
+       "Latvian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.1080p.WEB-DL.LAV.RUS-NPPK",
+     "expect": {
+      "languagesContain": [
+       "Latvian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_spanish_latino",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2019.720p_Eng-Spa(Latino)_MovieClubMx",
+     "expect": {
+      "firstLanguage": "SpanishLatino"
+     }
+    },
+    {
+     "input": "Movie.Title.1.WEB-DL.720p.Complete.Latino.YG",
+     "expect": {
+      "firstLanguage": "SpanishLatino"
+     }
+    },
+    {
+     "input": "Movie.Title.1080p.WEB.H264.Latino.YG",
+     "expect": {
+      "firstLanguage": "SpanishLatino"
+     }
+    },
+    {
+     "input": "Movie Title latino",
+     "expect": {
+      "firstLanguage": "SpanishLatino"
+     }
+    },
+    {
+     "input": "Movie Title (Temporada 11 Completa) Audio Dual Ingles/Latino 1920x1080",
+     "expect": {
+      "firstLanguage": "SpanishLatino"
+     }
+    },
+    {
+     "input": "Movie title 7x4 audio latino",
+     "expect": {
+      "firstLanguage": "SpanishLatino"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_catalan",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Catalan.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Catalan"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2024.Catalán.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Catalan"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.(2024).(Catala.Spanish.Subs).WEBRip.1080p.x264-EAC3",
+     "expect": {
+      "languagesContain": [
+       "Catalan"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.(2024).(Spanish.Catala.English.Subs).BDRip.1080p.x264-EAC3",
+     "expect": {
+      "languagesContain": [
+       "Catalan"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title [2024] [BDrip 1080p-x264-AC3 5.1 català-español-english+sub]",
+     "expect": {
+      "languagesContain": [
+       "Catalan"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_malayalam",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title (2024) Malayalam BRRip 1080p x264 DTS 5.1 E-subs-MBRHDRG",
+     "expect": {
+      "languagesContain": [
+       "Malayalam"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2024.Malayalam.1080p.AMZN.WEB-DL.DD+5.1.H.264-Shadow.BonsaiHD",
+     "expect": {
+      "languagesContain": [
+       "Malayalam"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2024.2160p.Malayalam.WEB-DL.H.265.SDR.DDP5.1-NbT",
+     "expect": {
+      "languagesContain": [
+       "Malayalam"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_kannada",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title (2024) Kannada 1080p HD AVC MP4 x264 .9.8GB TEAMTR",
+     "expect": {
+      "languagesContain": [
+       "Kannada"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2024.Kannada.1080p.AMZN.WEB-DL.DD+2.0.x264-Telly",
+     "expect": {
+      "languagesContain": [
+       "Kannada"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_albanian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title (2024) Albanian 1080p HD AVC MP4 x264 .9.8GB TEAMTR",
+     "expect": {
+      "languagesContain": [
+       "Albanian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2024.Albanian.1080p.AMZN.WEB-DL.DD+2.0.x264-Telly",
+     "expect": {
+      "languagesContain": [
+       "Albanian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_afrikaans",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title (2024) Afrikaans 1080p HD AVC MP4 x264 .9.8GB TEAMTR",
+     "expect": {
+      "languagesContain": [
+       "Afrikaans"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2024.Afrikaans.1080p.AMZN.WEB-DL.DD+2.0.x264-Telly",
+     "expect": {
+      "languagesContain": [
+       "Afrikaans"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_marathi",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title 2015 Marathi 1080p WebRip x264 AC3 5.1 ESubs [TMB]",
+     "expect": {
+      "languagesContain": [
+       "Marathi"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.(2018).720p.CensorRip.Marathi.x264.AAC.-.LHDm@Telly",
+     "expect": {
+      "languagesContain": [
+       "Marathi"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_tagalog",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title 2024 1080p Tagalog WEB-DL HEVC x265 BONE",
+     "expect": {
+      "languagesContain": [
+       "Tagalog"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.720p.Tagalog.WEB-DL.AAC.x264-Mkvking",
+     "expect": {
+      "languagesContain": [
+       "Tagalog"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_urdu",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie Title 2024 1080p Urdu WEB-DL HEVC x265 BONE",
+     "expect": {
+      "languagesContain": [
+       "Urdu"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2022.720p.Urdu.WEB-DL.AAC.x264-Mkvking",
+     "expect": {
+      "languagesContain": [
+       "Urdu"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_romansh",
+   "op": "language",
+   "cases": [
+    {
+     "input": "The.Movie.Name.2016.Romansh.WEB-DL.h264-RlsGrp",
+     "expect": {
+      "languagesContain": [
+       "Romansh"
+      ]
+     }
+    },
+    {
+     "input": "The.Movie.Name.2016.Rumantsch.WEB.DL.h264-RlsGrp",
+     "expect": {
+      "languagesContain": [
+       "Romansh"
+      ]
+     }
+    },
+    {
+     "input": "The Movie Name 2016 Romansch WEB DL h264-RlsGrp",
+     "expect": {
+      "languagesContain": [
+       "Romansh"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_mongolian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2025.Mongolian.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Mongolian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2025.Khalkha.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Mongolian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_georgian",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.Georgian.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Georgian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.Geo.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Georgian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.KA.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Georgian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.RU-KA.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Georgian"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_language_irish",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2016.Irish.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Irish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.Gaeilge.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Irish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2016.EN-Irish.WEB-DL.h264",
+     "expect": {
+      "languagesContain": [
+       "Irish"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_subtitle_language",
+   "op": "subtitleLang",
+   "cases": [
+    {
+     "input": "Movie.Title.en.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie Title.eng.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie.Title.eng.forced.sub",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "Movie-Title-eng-forced.sub",
+     "expect": {
+      "language": "English"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_subtitle_language_unknown",
+   "op": "subtitleLang",
+   "cases": [
+    {
+     "input": "Movie Title.sub",
+     "expect": {
+      "language": "Unknown"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_add_original_language_to_german_release_with_dl_tag",
+   "op": "language",
+   "cases": [
+    {
+     "input": "The.Movie.Name.2016.German.DTS.DL.720p.BluRay.x264-RlsGrp",
+     "expect": {
+      "languageCount": 2,
+      "languagesContain": [
+       "German",
+       "Original"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_add_original_language_to_german_release_when_title_contains_web_dl",
+   "op": "language",
+   "cases": [
+    {
+     "input": "The.Movie.Name.2016.GERMAN.WEB-DL.h264-RlsGrp",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "The.Movie.Name.2016.GERMAN.WEB.DL.h264-RlsGrp",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "The Movie Name 2016 GERMAN WEB DL h264-RlsGrp",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "German"
+      ]
+     }
+    },
+    {
+     "input": "The.Movie.Name.2016.GERMAN.WEBDL.h264-RlsGrp",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "German"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_original_title_from_release_name",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.2025.Original.1080P.WEB.H264-RlsGrp",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "Original"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.2025.Orig.1080P.WEB.H264-RlsGrp",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "Original"
+      ]
+     }
+    },
+    {
+     "input": "Movie Title 2025 [HEVC, HDR10, Dolby Vision, WEB-DL 2160p] [Hybrid] 3 XX + Original",
+     "expect": {
+      "languageCount": 1,
+      "languagesContain": [
+       "Original"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_add_original_language_and_english_to_german_release_with_ml_tag",
+   "op": "language",
+   "cases": [
+    {
+     "input": "The.Movie.Name.2023.German.ML.EAC3.720p.NF.WEB.H264-RlsGrp",
+     "expect": {
+      "languageCount": 3,
+      "languagesContain": [
+       "German",
+       "Original",
+       "English"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_title_and_tags",
+   "op": "subtitleInfo",
+   "cases": [
+    {
+     "input": "Name (2020) - [AAC 2.0].testtitle.default.eng.forced.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [
+       "default",
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].eng.default.testtitle.forced.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [
+       "default",
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].default.eng.testtitle.forced.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [
+       "default",
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].testtitle.forced.eng.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].eng.forced.testtitle.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].forced.eng.testtitle.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].testtitle.default.fra.forced.ass",
+     "expect": {
+      "language": "French",
+      "languageTags": [
+       "default",
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].fra.default.testtitle.forced.ass",
+     "expect": {
+      "language": "French",
+      "languageTags": [
+       "default",
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].default.fra.testtitle.forced.ass",
+     "expect": {
+      "language": "French",
+      "languageTags": [
+       "default",
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].testtitle.forced.fra.ass",
+     "expect": {
+      "language": "French",
+      "languageTags": [
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].fra.forced.testtitle.ass",
+     "expect": {
+      "language": "French",
+      "languageTags": [
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].forced.fra.testtitle.ass",
+     "expect": {
+      "language": "French",
+      "languageTags": [
+       "forced"
+      ],
+      "title": "testtitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].ru-something-else.srt",
+     "expect": {
+      "language": "Russian",
+      "languageTags": [],
+      "title": "something-else"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].Full Subtitles.eng.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [],
+      "title": "Full Subtitles"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].mytitle - 1.en.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [],
+      "title": "mytitle"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].mytitle 1.en.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [],
+      "title": "mytitle 1"
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].mytitle.en.ass",
+     "expect": {
+      "language": "English",
+      "languageTags": [],
+      "title": "mytitle"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_parse_false_title",
+   "op": "subtitleInfo",
+   "cases": [
+    {
+     "input": "Name (2020) - [AAC 2.0].default.forced.ass",
+     "expect": {
+      "language": "Unknown",
+      "languageTags": [],
+      "rawTitle": null
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].default.ass",
+     "expect": {
+      "language": "Unknown",
+      "languageTags": [],
+      "rawTitle": null
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].ass",
+     "expect": {
+      "language": "Unknown",
+      "languageTags": [],
+      "rawTitle": null
+     }
+    },
+    {
+     "input": "Name (2020) - [AAC 2.0].testtitle.ass",
+     "expect": {
+      "language": "Unknown",
+      "languageTags": [],
+      "rawTitle": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_parse_uppercase_language_with_turkish_culture",
+   "op": "language",
+   "cases": [
+    {
+     "input": "Movie.Title.1994.ICELANDIC.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Icelandic"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.ITALIAN.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Italian"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.IRISH.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Irish"
+      ]
+     }
+    },
+    {
+     "input": "Movie.Title.1994.HINDI.1080p.XviD-LOL",
+     "expect": {
+      "languagesContain": [
+       "Hindi"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
