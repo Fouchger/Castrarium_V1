@@ -1,5 +1,5 @@
 // Package release parses release names (docs/design/decision-engine.md, section 3). The parsers, ported from Sonarr
-// and Radarr, follow in the next part of issue #733; testdata holds the upstream cases they must pass.
+// and Radarr, take a name in and give a Parsed out; testdata holds the upstream cases they must pass.
 package release
 
 // Quality is what a release name says about the video. Name keeps the values Castrarium already stores.
