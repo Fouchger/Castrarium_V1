@@ -7,6 +7,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -214,7 +215,7 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	if len(matches) == 0 {
 		return false, false
 	}
-	imported := false
+	imported, refused := false, false
 	for _, m := range matches {
 		episode, err := db.FindEpisode(ctx, s.DB, series.ID, m.season, m.number)
 		if err != nil || (episode.HasFile && !episode.Profile.CutoffUnmet(episode.FileQuality)) {
@@ -224,6 +225,11 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 		scene := strings.TrimSuffix(filepath.Base(m.file), filepath.Ext(m.file))
 		if _, err := s.importEpisode(ctx, series, episode.ID, m.file, quality, scene); err != nil {
 			applog.Warnf("Series", "importing %s: %v", m.file, err)
+			// Refused for good: retrying would only import the rest again.
+			if errors.Is(err, errFileHoldsOtherEpisodes) {
+				refused = true
+				continue
+			}
 			failed = true
 			continue
 		}
@@ -236,6 +242,10 @@ func (s *Server) importSeasonPack(ctx context.Context, series models.SeriesLibra
 	}
 	if imported {
 		s.scanSeries(ctx, series)
+	}
+	// A pack of which nothing could be taken has not been imported.
+	if refused && !imported {
+		failed = true
 	}
 	return true, failed
 }
