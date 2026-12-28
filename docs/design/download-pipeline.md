@@ -233,7 +233,7 @@ Partial season packs import what passes; the rest is listed on the queue item an
 
 ### 5.4 Removal
 
-After import, seeding limits are applied by one service in the app. It removes a torrent and its data only when
+After import, seeding limits are applied by one service in the worker. It removes a torrent and its data only when
 all of these hold:
 
 - the rule is met;
