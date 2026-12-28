@@ -7,13 +7,15 @@
 //
 // It is a second entrypoint from the same Go module as cmd/server, not a
 // separate service/repo: see docker-compose.yml's grabber service and
-// Dockerfile's grabber build target. It connects to the same Postgres and
-// Redis cmd/server does rather than a second database/cache layer (see
-// issue #386's own scope note), but deliberately does NOT run
-// db.Migrate itself — cmd/server owns schema migrations exclusively, so
-// two processes never race applying the same migration on a cold start.
-// Until cmd/server has migrated, grabber's own queries simply fail and its
-// health check stays unready; there's nothing for it to do yet regardless.
+// Dockerfile's grabber build target. It shares cmd/server's Postgres rather
+// than a second database (#386), but deliberately does NOT run db.Migrate
+// itself — cmd/server owns schema migrations exclusively, so two processes
+// never race applying the same migration on a cold start. Until cmd/server has
+// migrated, grabber's own queries simply fail and its health check stays
+// unready; there's nothing for it to do yet regardless.
+//
+// It takes no jobs from the app's queue: a second consumer of that queue fails
+// every task it has no handler for (#596).
 package main
 
 import (
@@ -28,7 +30,6 @@ import (
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/grabber"
-	"github.com/Fouchger/Castrarium/internal/jobqueue"
 )
 
 func main() {
@@ -42,17 +43,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	queue := jobqueue.New(cfg.RedisAddr)
-	defer queue.Close()
-
-	app := grabber.New(pool, queue)
-	app.RegisterJobs()
-
-	go func() {
-		if err := queue.Start(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("grabber: job queue stopped: %v", err)
-		}
-	}()
+	app := grabber.New(pool)
 
 	go app.StartCrossSeedScan(ctx)
 	go app.StartShareLimitScan(ctx)

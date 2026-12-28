@@ -1,18 +1,10 @@
 name: Test
 
-# Go vet + unit tests, and a frontend typecheck (next build), on every PR
-# and push to dev/main. Until this workflow (#291), neither ran in CI —
-# see test/README.md, which this closes the gap named in.
-#
-# Scope deliberately stops here: the heavier API/UI suites in test/api and
-# test/ui (test/README.md's other two layers) need Docker-in-Docker and
-# external network access (TMDB) and stay a pre-PR, run-by-hand step.
+# Go vet + unit tests, and a frontend typecheck (next build). Called by
+# docker.yml, so nothing is published unless these pass (#560).
 
 on:
-  push:
-    branches: [dev, main]
-  pull_request:
-    branches: [dev, main]
+  workflow_call:
 
 jobs:
   go:
