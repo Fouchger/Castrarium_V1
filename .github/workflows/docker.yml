@@ -49,9 +49,79 @@ jobs:
           fi
           echo "promoted=false" >> "$GITHUB_OUTPUT"
 
-  build:
-    name: build
+  # Nothing below is pushed, retagged or released unless these two pass
+  # (#560). Skipped on a post-promotion push to dev: main's own run of the
+  # same commit is what gates those images.
+  test:
+    name: test
     needs: check
+    if: needs.check.outputs.promoted != 'true'
+    uses: ./.github/workflows/test.yml
+
+  # Boots the stack users install (docker-compose.release.yml) from images
+  # built from this commit, and calls the app and grabber health endpoints and the web UI.
+  smoke:
+    name: smoke
+    needs: check
+    if: needs.check.outputs.promoted != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build app image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          load: true
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
+          tags: ghcr.io/fouchger/castrarium:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build grabber image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          target: grabber
+          load: true
+          build-args: |
+            COMMIT_SHA=${{ github.sha }}
+          tags: ghcr.io/fouchger/castrarium-grabber:latest
+          cache-from: type=gha,scope=grabber
+          cache-to: type=gha,mode=max,scope=grabber
+
+      - name: Build cfsolver image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: ./cfsolver-py
+          load: true
+          tags: ghcr.io/fouchger/castrarium-cfsolver:latest
+          cache-from: type=gha,scope=cfsolver
+          cache-to: type=gha,mode=max,scope=cfsolver
+
+      - name: Start the release stack
+        run: docker compose -f docker-compose.release.yml up -d --wait --wait-timeout 180
+
+      - name: Call the health endpoints
+        run: |
+          # "/" is served by the Next.js child process, the other two by Go.
+          for url in http://localhost:5056/api/v1/settings/public http://localhost:5056/ http://localhost:7070/health; do
+            curl -sS -f -L --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null "$url"
+          done
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.release.yml logs --tail 100
+
+  build-app:
+    name: build-app
+    needs: [check, test, smoke]
     if: needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -94,9 +164,26 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # The required check. It is separate from build-app because GitHub counts a
+  # skipped job as passing: this one always runs, cancelled runs included, and
+  # fails unless everything before it succeeded.
+  build:
+    name: build
+    needs: [check, test, smoke, build-app]
+    if: always() && needs.check.outputs.promoted != 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require tests, smoke test and app image to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+
   build-cfsolver:
     name: build-cfsolver
-    needs: check
+    needs: [check, test, smoke]
     if: needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -139,7 +226,7 @@ jobs:
 
   build-grabber:
     name: build-grabber
-    needs: check
+    needs: [check, test, smoke]
     if: needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -220,11 +307,11 @@ jobs:
             "${{ env.REGISTRY }}/${{ steps.image.outputs.cfsolver_image }}:${{ github.sha }}" \
             "${{ env.REGISTRY }}/${{ steps.image.outputs.grabber_image }}:${{ github.sha }}"
           do
-            for i in $(seq 1 30); do
+            for i in $(seq 1 120); do
               if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
                 continue 2
               fi
-              echo "Waiting for $image (attempt $i/30)..."
+              echo "Waiting for $image (attempt $i/120)..."
               sleep 10
             done
             echo "::error::$image never appeared — main's own build/push for this commit may have failed."
@@ -253,7 +340,8 @@ jobs:
   # commit messages since the previous tag.
   create-release:
     name: create-release
-    needs: check
+    # retag-dev succeeding shows main's gated build pushed this commit's images.
+    needs: [check, retag-dev]
     if: needs.check.outputs.promoted == 'true'
     runs-on: ubuntu-latest
     permissions:

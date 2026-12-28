@@ -7,6 +7,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -216,6 +217,10 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "DeleteSeriesFiles":
+		if err := s.checkDeletable(r.Context(), library); err != nil {
+			writeSeriesDeleteError(w, err, "no files were deleted.")
+			return
+		}
 		runSeriesCommand(body.Name, func(ctx context.Context) {
 			for _, series := range library {
 				s.deleteEpisodeFiles(ctx, series)
@@ -246,9 +251,9 @@ func (s *Server) insideRootFolder(ctx context.Context, dir string) bool {
 
 // deleteEpisodeFiles removes a series' video files, keeping its folder.
 func (s *Server) deleteEpisodeFiles(ctx context.Context, series models.SeriesLibraryEntry) {
-	dir := seriesDir(series)
-	if !s.insideRootFolder(ctx, dir) {
-		applog.Warnf("Series", "not deleting files of %q: %s is not inside a root folder", series.Title, dir)
+	dir, err := s.ownSeriesDir(ctx, series)
+	if err != nil {
+		applog.Warnf("Series", "not deleting files of %q: %v", series.Title, err)
 		return
 	}
 	files, err := seriesVideoFiles(dir)
@@ -277,9 +282,9 @@ func (s *Server) deleteSeries(ctx context.Context, id int, deleteFiles bool) err
 		return err
 	}
 	if deleteFiles {
-		dir := seriesDir(series)
-		if !s.insideRootFolder(ctx, dir) {
-			return fmt.Errorf("%s is not inside a root folder", dir)
+		dir, err := s.ownSeriesDir(ctx, series)
+		if err != nil {
+			return err
 		}
 		if err := mediamanage.Current().Delete(dir); err != nil {
 			return err
@@ -302,6 +307,10 @@ func (s *Server) handleRemoveSeries(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.deleteSeries(r.Context(), id, r.URL.Query().Get("deleteFiles") == "true"); err != nil {
 		applog.Warnf("Series", "deleting series %d: %v", id, err)
+		if errors.Is(err, errSharedSeriesFolder) {
+			writeError(w, http.StatusBadRequest, errSharedSeriesFolder.Error()+", so it was not deleted. Untick Delete Series Files to remove it from the library only.")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "Unable to delete this series.")
 		return
 	}
@@ -317,6 +326,18 @@ func (s *Server) handleDeleteSeriesBulk(w http.ResponseWriter, r *http.Request) 
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.SeriesIDs) == 0 {
 		writeError(w, http.StatusBadRequest, "A valid seriesIds is required.")
 		return
+	}
+	// Check every folder first, so that a refusal deletes nothing.
+	if body.DeleteFiles {
+		library, err := s.seriesByIDs(r.Context(), body.SeriesIDs)
+		if err == nil {
+			err = s.checkDeletable(r.Context(), library)
+		}
+		if err != nil {
+			applog.Warnf("Series", "deleting series: %v", err)
+			writeSeriesDeleteError(w, err, "nothing was deleted. Untick Delete Series Files to remove the series from the library only.")
+			return
+		}
 	}
 	for _, id := range body.SeriesIDs {
 		if err := s.deleteSeries(r.Context(), id, body.DeleteFiles); err != nil {
@@ -412,7 +433,24 @@ func (s *Server) handleEditSeries(w http.ResponseWriter, r *http.Request) {
 			}
 			series.FolderPath = to
 		}
+		if to != from {
+			if err := s.checkSeriesPath(ctx, series.ID, to); err != nil {
+				writeError(w, http.StatusBadRequest, "Invalid path: "+err.Error())
+				return
+			}
+		}
 		if to != from && body.MoveFiles {
+			// Moving a shared folder would take the other titles with it.
+			if _, err := os.Stat(from); err == nil {
+				roots, others, err := s.otherFolders(ctx, series.ID)
+				if err == nil {
+					err = deleteConflict(from, roots, others)
+				}
+				if err != nil {
+					writeError(w, http.StatusBadRequest, "Unable to move the series folder: "+err.Error())
+					return
+				}
+			}
 			if err := s.moveSeriesFolder(ctx, from, to); err != nil {
 				applog.Warnf("Series", "moving %q: %v", series.Title, err)
 				writeError(w, http.StatusBadRequest, "Unable to move the series folder: "+err.Error())

@@ -185,6 +185,10 @@ func (s MovieSearcher) SearchAndGrab(ctx context.Context, movieID int, userInvok
 			return 0, err
 		}
 	}
+	if movie.HasFile && !models.QualityKnown(movie.FileQuality) {
+		applog.Infof("AutoSearch", "skipping %q: the quality of its file is unknown, so it is replaced only by hand", movie.Title)
+		return 0, nil
+	}
 	decisions, _, err := s.Decisions(ctx, movie, userInvoked)
 	if err != nil {
 		return 0, fmt.Errorf("autosearch: %w", err)

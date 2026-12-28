@@ -23,6 +23,8 @@ import useSWR from 'swr';
 const messages = defineMessages('components.MovieWanted', {
   missing: 'Missing',
   cutoffunmet: 'Cutoff Unmet',
+  unknownquality:
+    'A file of unknown quality is not replaced by Search. Use Interactive Search to choose its replacement.',
   empty: 'Nothing here.',
   movietitle: 'Movie Title',
   year: 'Year',
@@ -160,6 +162,11 @@ const MovieWanted = ({ variant }: MovieWantedProps) => {
     <>
       <PageTitle title={title} />
       <Header>{title}</Header>
+      {variant === 'cutoffUnmet' && (
+        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+          {intl.formatMessage(messages.unknownquality)}
+        </p>
+      )}
       <div className="mt-4">
         {!movies ? (
           <LoadingSpinner />

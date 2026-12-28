@@ -23,9 +23,14 @@ import (
 
 var errEpisodeTitleUnknown = errors.New("the episode has no title yet")
 
+var errFileHoldsOtherEpisodes = errors.New("the file it would replace also holds episodes which this one does not")
+
+var errUnknownQualityFile = errors.New("a file of unknown quality is replaced only by a release picked by hand")
+
 // importEpisode imports the file of a download which holds an episode, and
-// returns where it went. The files it replaces are removed.
-func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryEntry, episodeID int, contentPath, quality, release string) (string, error) {
+// returns where it went. The files it replaces are removed. byHand says the
+// user picked the release, which alone may replace a file of unknown quality.
+func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryEntry, episodeID int, contentPath, quality, release string, byHand bool) (string, error) {
 	episodes, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
 	if err != nil {
 		return "", err
@@ -43,6 +48,17 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 				held = append(held, e)
 			}
 		}
+	}
+	// Checked before anything is written. Ported from Sonarr (GPL-3.0), commit
+	// f8e9c8e: src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/
+	// SameEpisodesImportSpecification.cs.
+	if !coversReplacedFiles(episodes, held) {
+		return "", errFileHoldsOtherEpisodes
+	}
+	if !byHand && slices.ContainsFunc(held, func(e models.SeriesEpisode) bool {
+		return e.Path != "" && !models.QualityKnown(e.Quality)
+	}) {
+		return "", errUnknownQualityFile
 	}
 	var named []naming.Episode
 	var replaced []string
@@ -70,10 +86,33 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 			if err := db.SetEpisodeFile(ctx, s.DB, e.ID, dest, info.Size()); err != nil {
 				applog.Warnf("Series", "recording the file of episode %d: %v", e.ID, err)
 			}
+			// The caller marks the episode grabbed; the file's others have the
+			// same quality.
+			if e.ID != episodeID {
+				if err := db.MarkEpisodeImported(ctx, s.DB, e.ID, quality); err != nil {
+					applog.Warnf("Series", "marking episode %d imported: %v", e.ID, err)
+				}
+			}
 		}
 		s.publishEpisodeImported(ctx, series, held, contentPath, dest, quality, info.Size())
 	}
 	return dest, nil
+}
+
+// coversReplacedFiles reports whether every episode of each file held has is
+// among held, so that replacing those files loses no episode (#626).
+func coversReplacedFiles(episodes, held []models.SeriesEpisode) bool {
+	replaced := map[string]bool{}
+	covered := map[int]bool{}
+	for _, e := range held {
+		covered[e.ID] = true
+		if e.Path != "" {
+			replaced[e.Path] = true
+		}
+	}
+	return !slices.ContainsFunc(episodes, func(e models.SeriesEpisode) bool {
+		return replaced[e.Path] && !covered[e.ID]
+	})
 }
 
 // publishEpisodeImported reports the files an import replaced, then the
