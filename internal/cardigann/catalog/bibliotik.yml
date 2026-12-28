@@ -50,7 +50,9 @@ caps:
 
 search:
   paths:
-    - path: "torrents/?search={{ .Keywords }}&orderby=added&order=DESC"
+    # orderby=seeders is a real value upstream's own Sort setting offers
+    # for this site (#550, confirmed against Jackett's own definition).
+    - path: "torrents/?search={{ .Keywords }}&orderby=seeders&order=DESC"
   rows:
     selector: "table#torrents_table > tbody > tr:has(.title)"
   fields:
