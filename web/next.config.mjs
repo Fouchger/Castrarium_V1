@@ -14,6 +14,19 @@ const nextConfig = {
       },
     },
   },
+  // Web Push is not offered until it can be delivered (#697), but Seerr's
+  // URLs for it still lead somewhere.
+  async redirects() {
+    return [
+      ['/settings/notifications', 'email'],
+      ['/profile/settings/notifications', 'discord'],
+      ['/users/:userId/settings/notifications', 'discord'],
+    ].map(([base, tab]) => ({
+      source: `${base}/webpush`,
+      destination: `${base}/${tab}`,
+      permanent: false,
+    }));
+  },
   // The Go server (cmd/server) reverse-proxies everything outside /api/v1/*
   // to this app, and /api/v1/* requests from the browser hit the Go server
   // directly (same origin, same port) — so no rewrites are needed here.
