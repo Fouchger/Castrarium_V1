@@ -56,7 +56,9 @@ search:
     search: "{{ .Keywords }}"
     incl: 1
     searchin: 0
-    sort: 4
+    # 7 is seeders on this NexusPHP-style site's own Sort setting (#530,
+    # confirmed against Jackett's own definition for it).
+    sort: 7
     type: desc
   rows:
     selector: 'table.crowdedtablecenter > tbody > tr:has(a[href^="details.php?id="])'

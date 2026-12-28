@@ -6,11 +6,11 @@
 // have nothing behind them here, so their controls are left out. Custom
 // filters (#348) are implemented below via customFilter.ts/
 // CustomFilterModal. #349's per-indexer settings are split across the
-// Add/Edit Indexer modal's advanced section (Seed Ratio/Seed Time) and
-// the Indexer Proxies page (web/src/components/Indexers/Proxies.tsx) --
-// Download Client and Minimum Seeders are left out: see #349's own
-// comment thread for why those two don't apply to Castrarium's
-// single-download-client architecture.
+// Add/Edit Indexer modal's advanced section (Seed Ratio/Seed Time, and
+// Minimum Seeders as of #528) and the Indexer Proxies page
+// (web/src/components/Indexers/Proxies.tsx) -- Download Client is left
+// out: see #349's own comment thread for why it doesn't apply to
+// Castrarium's single-download-client architecture.
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import { CustomFilterModal } from '@app/components/Indexers/CustomFilterModal';

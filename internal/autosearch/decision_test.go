@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/indexers"
 	"github.com/Fouchger/Castrarium/internal/models"
 )
@@ -14,6 +15,18 @@ func found(title string, size int64, seeders int) Candidate {
 	return Candidate{
 		Release:     indexers.Release{Title: title, Size: size, Seeders: &seeders},
 		IndexerName: "one", Protocol: models.IndexerProtocolTorrent, IndexerPriority: 25,
+		MinimumSeeders: db.DefaultMinimumSeeders,
+	}
+}
+
+// foundUnknownSeeders is found, but for a release whose seeders count isn't
+// known at all -- e.g. a catalog definition with no real seeders selector
+// (#528) -- rather than a known count of zero.
+func foundUnknownSeeders(title string, size int64) Candidate {
+	return Candidate{
+		Release:     indexers.Release{Title: title, Size: size},
+		IndexerName: "one", Protocol: models.IndexerProtocolTorrent, IndexerPriority: 25,
+		MinimumSeeders: db.DefaultMinimumSeeders,
 	}
 }
 
@@ -39,7 +52,10 @@ func TestDecideRejections(t *testing.T) {
 	}{
 		{"approved", matrix(), found(good, 4*gib, 5), nil},
 		{"below profile", matrix(), found("The.Matrix.1999.WEBRip.720p", gib, 5), []string{"WEBRip-720p is not wanted in profile"}},
-		{"no seeders", matrix(), found(good, gib, 0), []string{"Not enough seeders: 0. Minimum seeders: 1"}},
+		{"too few seeders", matrix(), found(good, gib, 4), []string{"Not enough seeders: 4. Minimum seeders: 5"}},
+		{"unknown seeders", matrix(), foundUnknownSeeders(good, gib), []string{"Unknown seeders. Minimum seeders: 5"}},
+		{"per-indexer minimum", matrix(), func() Candidate { c := found(good, gib, 9); c.MinimumSeeders = 10; return c }(),
+			[]string{"Not enough seeders: 9. Minimum seeders: 10"}},
 		{"cutoff met", file("Bluray-1080p"), found(good, gib, 5), []string{"Existing file meets cutoff: WEBDL-1080p"}},
 		{"upgrade", file("HDTV-720p"), found(good, gib, 5), nil},
 		{"proper of the file's quality", file("WEBDL-1080p"), found("The.Matrix.1999.PROPER.WEBDL-1080p", gib, 5), nil},

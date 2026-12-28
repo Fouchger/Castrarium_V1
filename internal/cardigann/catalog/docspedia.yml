@@ -45,7 +45,9 @@ login:
 
 search:
   paths:
-    - path: "browse.php?search={{ .Keywords }}&incldead=0&sort=4&type=desc"
+    # sort=7 is seeders on this NexusPHP-style site's own Sort setting
+    # (#530, confirmed against Jackett's own definition for it).
+    - path: "browse.php?search={{ .Keywords }}&incldead=0&sort=7&type=desc"
   rows:
     selector: 'table.torrent-table > tbody > tr:has(a[href^="download.php?torrent="])'
   fields:

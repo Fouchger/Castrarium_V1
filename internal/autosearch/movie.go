@@ -133,10 +133,15 @@ func (s MovieSearcher) Decisions(ctx context.Context, movie models.MovieLibraryE
 			failures = append(failures, IndexerFailure{IndexerName: ix.Name, Error: err.Error()})
 			continue
 		}
+		minSeeders := db.DefaultMinimumSeeders
+		if ix.MinimumSeeders != nil {
+			minSeeders = *ix.MinimumSeeders
+		}
 		for _, r := range releases {
 			candidates = append(candidates, Candidate{
 				Release: r, IndexerID: ix.ID, IndexerName: ix.Name,
 				Protocol: ix.Protocol, IndexerPriority: ix.Priority,
+				MinimumSeeders: minSeeders,
 			})
 		}
 	}
@@ -191,7 +196,8 @@ func (s MovieSearcher) SearchAndGrab(ctx context.Context, movieID int, userInvok
 		if err := s.Grab(ctx, movieID, d.Grab(source)); err != nil {
 			return 0, fmt.Errorf("autosearch: grabbing %q from %s: %w", d.Release.Title, d.IndexerName, err)
 		}
-		applog.Infof("AutoSearch", "grabbed %q from %s for %q", d.Release.Title, d.IndexerName, movie.Title)
+		applog.Infof("AutoSearch", "grabbed %q from %s for %q: quality %s, %d seeders, %d leechers, indexer priority %d (won over %d other candidate(s))",
+			d.Release.Title, d.IndexerName, movie.Title, d.Quality, deref(d.Release.Seeders), deref(d.Release.Leechers), d.IndexerPriority, len(decisions)-1)
 		return 1, nil
 	}
 	applog.Infof("AutoSearch", "no approved release for %q (%d found)", movie.Title, len(decisions))

@@ -5,8 +5,9 @@
 # TorrentPier engine as booktracker.yml. Category filtering (a
 # `{{ join .Categories "," }}` call this engine's template renderer
 # doesn't support) is dropped -- search covers every category, same as
-# leaving the site's own category filter unset. Sort/order are hardcoded
-# to upstream's own defaults (newest first). Not verified against a live
+# leaving the site's own category filter unset. Sort/order are hardcoded,
+# to seeders/descending (#530) rather than upstream's own defaults (newest
+# first). Not verified against a live
 # account: like TorrentLeech (#383), no test account is available.
 id: new-team
 name: New-Team
@@ -49,7 +50,9 @@ caps:
 
 search:
   paths:
-    - path: "tracker.php?nm={{ .Keywords }}&o=1&s=2&tm=-1"
+    # o=10 is seeders on this site's own Sort setting (s=2 is already
+    # descending) -- #530, confirmed against Jackett's own definition.
+    - path: "tracker.php?nm={{ .Keywords }}&o=10&s=2&tm=-1"
   rows:
     selector: 'tr[id^="tor_"]:has(a[href^="/download.php?id="])'
   fields:

@@ -18,8 +18,8 @@ import (
 	"github.com/Fouchger/Castrarium/internal/models"
 )
 
-// Rules are the delay and release profiles that apply to one movie or series.
-// The zero value restricts nothing.
+// Rules are the delay and release profiles that apply to one movie or
+// series. The zero value restricts nothing.
 type Rules struct {
 	Delay   models.DelayProfile
 	Release []models.ReleaseProfile
