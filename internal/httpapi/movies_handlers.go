@@ -252,6 +252,13 @@ func (s *Server) addApprovedMovieToLibrary(req models.MediaRequest) {
 			}
 		}()
 
+		// As upstream's sendToRadarr: a movie which is available by now is not
+		// added or searched, and its request is complete.
+		if media, err := db.GetMediaByTmdb(context.Background(), s.DB, "movie", req.Media.TmdbID); err == nil && media.Status == models.MediaStatusAvailable {
+			plexsync.CompleteAndNotify(context.Background(), s.DB, "movie", req.Media.TmdbID, false)
+			return
+		}
+
 		details, err := tmdb.GetMovieDetails(req.Media.TmdbID)
 		if err != nil {
 			applog.Warnf("Movies", "addApprovedMovieToLibrary: TMDB lookup for %d failed: %v", req.Media.TmdbID, err)
