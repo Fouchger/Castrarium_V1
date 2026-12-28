@@ -46,7 +46,9 @@ func (s *Server) importEpisode(ctx context.Context, series models.SeriesLibraryE
 			}
 		}
 	}
-	// Checked before anything is written (Sonarr's SameEpisodesImportSpecification).
+	// Checked before anything is written. Ported from Sonarr (GPL-3.0), commit
+	// f8e9c8e: src/NzbDrone.Core/MediaFiles/EpisodeImport/Specifications/
+	// SameEpisodesImportSpecification.cs.
 	if !coversReplacedFiles(episodes, held) {
 		return "", errFileHoldsOtherEpisodes
 	}
