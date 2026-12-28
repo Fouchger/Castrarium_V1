@@ -107,8 +107,14 @@ func main() {
 	log.SetFlags(0)
 	sonarr := flag.String("sonarr", "", "Sonarr checkout at the pinned commit")
 	radarr := flag.String("radarr", "", "Radarr checkout at the pinned commit")
+	regex := flag.String("regex", "", "also write the parser expressions as Go into this folder")
 	out := flag.String("out", "internal/core/release/testdata", "output folder")
 	flag.Parse()
+	if *regex != "" {
+		if err := writeRegexes(map[string]string{"Sonarr": *sonarr, "Radarr": *radarr}, *regex); err != nil {
+			log.Fatal(err)
+		}
+	}
 	if err := run(map[string]string{"Sonarr": *sonarr, "Radarr": *radarr}, *out); err != nil {
 		log.Fatal(err)
 	}
@@ -492,7 +498,11 @@ func evaluate(meth *method, m *mapping, e *env, qualities map[string]string) ([]
 		if err != nil {
 			return nil, err
 		}
-		return []Case{{Input: input, Expect: map[string]any{"titles": titles}}}, nil
+		full, err := via(meth, "movieTitles")
+		if err != nil {
+			return nil, err
+		}
+		return []Case{{Input: input, Via: full, Expect: map[string]any{"titles": titles}}}, nil
 	}
 
 	op, sameTitle := strings.CutSuffix(m.op, ":titleEqualsTitleWithoutYear")
@@ -550,7 +560,11 @@ func evaluate(meth *method, m *mapping, e *env, qualities map[string]string) ([]
 	if len(expect) == 0 && !m.noError {
 		return nil, fmt.Errorf("no expectation was found")
 	}
-	return []Case{{Input: input, Expect: expect}}, nil
+	full, err := via(meth, op)
+	if err != nil {
+		return nil, err
+	}
+	return []Case{{Input: input, Via: full, Expect: expect}}, nil
 }
 
 // rename gives an assertion on the bare result the field that the operation returns.
@@ -582,6 +596,32 @@ func rename(expect map[string]any, op string) {
 			expect["rejected"] = true
 		}
 	}
+}
+
+// via names the whole parse a movie or language test reads from: Radarr's takes a flag for folder names.
+func via(meth *method, op string) (string, error) {
+	if op != "movie" && op != "movieTitles" && op != "language" {
+		return "", nil
+	}
+	_, args, found, err := findCall(meth.body, []string{"Parser.ParseMovieTitle"})
+	if err != nil {
+		return "", err
+	}
+	if found {
+		if parts := split(args); len(parts) == 2 && parts[1][0].is("true") {
+			return "movieFolder", nil
+		}
+		if op == "language" {
+			return "movie", nil
+		}
+		return "", nil
+	}
+	if op == "language" {
+		if _, _, found, err = findCall(meth.body, []string{"Parser.ParseTitle"}); found {
+			return "series", err
+		}
+	}
+	return "", err
 }
 
 // locals records the variables a method builds before asserting.

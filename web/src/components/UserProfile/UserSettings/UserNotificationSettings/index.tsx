@@ -1,4 +1,4 @@
-// Ported from upstream's UserNotificationSettings: Email/Web Push/Telegram
+// Ported from upstream's UserNotificationSettings: Email and Telegram
 // tabs stay hidden unless the matching admin agent is enabled (the GET
 // response flags this, same as upstream), so by default only Discord/
 // Pushbullet/Pushover show, matching the Go backend's #64 implementation.
@@ -14,7 +14,7 @@ import SettingsTabs from '@app/components/Common/SettingsTabs';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
-import { CloudIcon, EnvelopeIcon } from '@heroicons/react/24/solid';
+import { EnvelopeIcon } from '@heroicons/react/24/solid';
 import { useRouter } from 'next/router';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
@@ -25,7 +25,6 @@ const messages = defineMessages(
     notifications: 'Notifications',
     notificationsettings: 'Notification Settings',
     email: 'Email',
-    webpush: 'Web Push',
   }
 );
 
@@ -33,7 +32,6 @@ interface UserSettingsNotificationsResponse {
   emailEnabled: boolean;
   telegramEnabled: boolean;
   telegramBotUsername?: string;
-  webPushEnabled: boolean;
 }
 
 type UserNotificationSettingsProps = {
@@ -60,18 +58,6 @@ const UserNotificationSettings = ({ children }: UserNotificationSettingsProps) =
       route: '/settings/notifications/email',
       regex: /\/settings\/notifications\/email/,
       hidden: !data?.emailEnabled,
-    },
-    {
-      text: intl.formatMessage(messages.webpush),
-      content: (
-        <span className="flex items-center">
-          <CloudIcon className="mr-2 h-4" />
-          {intl.formatMessage(messages.webpush)}
-        </span>
-      ),
-      route: '/settings/notifications/webpush',
-      regex: /\/settings\/notifications\/webpush/,
-      hidden: !data?.webPushEnabled,
     },
     {
       text: 'Discord',

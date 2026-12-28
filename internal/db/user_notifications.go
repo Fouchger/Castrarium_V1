@@ -24,6 +24,10 @@ type UserNotificationSettings struct {
 	NotificationTypes         map[string]int `json:"notificationTypes"`
 }
 
+// allNotificationTypes is every type bit of notifications.Type*, as upstream's
+// ALL_NOTIFICATIONS.
+const allNotificationTypes = 8190
+
 func GetUserNotificationSettings(ctx context.Context, pool *pgxpool.Pool, userID int) (UserNotificationSettings, error) {
 	var s UserNotificationSettings
 	var discordIDs, notificationTypes []byte
@@ -51,6 +55,13 @@ func GetUserNotificationSettings(ctx context.Context, pool *pgxpool.Pool, userID
 	}
 	if s.NotificationTypes == nil {
 		s.NotificationTypes = map[string]int{}
+	}
+	// As upstream's UserSettings: email and web push are on until the user
+	// chooses otherwise, the other agents off.
+	for _, agent := range []string{"email", "webpush"} {
+		if _, saved := s.NotificationTypes[agent]; !saved {
+			s.NotificationTypes[agent] = allNotificationTypes
+		}
 	}
 	return s, nil
 }
