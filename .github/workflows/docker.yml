@@ -59,7 +59,7 @@ jobs:
     uses: ./.github/workflows/test.yml
 
   # Boots the stack users install (docker-compose.release.yml) from images
-  # built from this commit, and calls the app and grabber health endpoints.
+  # built from this commit, and calls the app and grabber health endpoints and the web UI.
   smoke:
     name: smoke
     needs: check
@@ -110,31 +110,24 @@ jobs:
 
       - name: Call the health endpoints
         run: |
-          for url in http://localhost:5056/api/v1/settings/public http://localhost:7070/health; do
-            curl -sS -f --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null "$url"
+          # "/" is served by the Next.js child process, the other two by Go.
+          for url in http://localhost:5056/api/v1/settings/public http://localhost:5056/ http://localhost:7070/health; do
+            curl -sS -f -L --retry 30 --retry-delay 2 --retry-all-errors -o /dev/null "$url"
           done
 
       - name: Show logs on failure
         if: failure()
         run: docker compose -f docker-compose.release.yml logs --tail 100
 
-  build:
-    name: build
+  build-app:
+    name: build-app
     needs: [check, test, smoke]
-    # A required check: GitHub counts a skipped job as passing, so this one
-    # runs and fails instead of being skipped when test or smoke did not pass.
-    if: ${{ !cancelled() && needs.check.outputs.promoted != 'true' }}
+    if: needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - name: Require tests and smoke test to have passed
-        if: needs.test.result != 'success' || needs.smoke.result != 'success'
-        run: |
-          echo "::error::test=${{ needs.test.result }} smoke=${{ needs.smoke.result }}; not building"
-          exit 1
-
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Docker Buildx
@@ -170,6 +163,23 @@ jobs:
             ${{ env.REGISTRY }}/${{ steps.tag.outputs.image }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # The required check. It is separate from build-app because GitHub counts a
+  # skipped job as passing: this one always runs, cancelled runs included, and
+  # fails unless everything before it succeeded.
+  build:
+    name: build
+    needs: [check, test, smoke, build-app]
+    if: always() && needs.check.outputs.promoted != 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require tests, smoke test and app image to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
 
   build-cfsolver:
     name: build-cfsolver

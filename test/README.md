@@ -4,7 +4,7 @@ Three layers. `.github/workflows/test.yml` runs the first (go vet + unit
 tests) and a frontend typecheck (`next build`, which type-checks the whole
 project). `docker.yml` calls it on every PR and push to dev/main, then boots
 the release compose stack from the built images and calls the app and grabber
-health endpoints. No image is pushed or released unless all of that passes
+health endpoints and the web UI. No image is pushed or released unless all of that passes
 ([#560](https://github.com/Fouchger/Castrarium/issues/560)).
 The other two layers need Docker-in-Docker and/or real credentials and stay a
 run-by-hand step before opening a PR.
