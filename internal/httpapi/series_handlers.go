@@ -48,7 +48,7 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID)
+	qualityProfileID, err := resolveQualityProfileID(r.Context(), s.DB, body.QualityProfileID, models.MediaSeries)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
 		return
@@ -83,6 +83,9 @@ func (s *Server) handleAddSeries(w http.ResponseWriter, r *http.Request) {
 // accept). Best-effort per season: one season's TMDB lookup failing
 // doesn't fail the add or block the rest.
 func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbID int, details tmdb.TvDetails) {
+	if err := db.SetSeriesRuntime(ctx, pool, seriesID, details.EpisodeRunTime); err != nil {
+		applog.Warnf("Series", "syncSeriesEpisodes: runtime of series %d: %v", seriesID, err)
+	}
 	for _, season := range details.Seasons {
 		seasonID, err := db.AddSeason(ctx, pool, seriesID, season.SeasonNumber)
 		if err != nil {
@@ -95,7 +98,7 @@ func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbI
 			continue
 		}
 		for _, ep := range seasonDetails.Episodes {
-			if err := db.AddEpisode(ctx, pool, seasonID, ep.EpisodeNumber, ep.Name, ep.AirDate, ep.Overview); err != nil {
+			if err := db.AddEpisode(ctx, pool, seasonID, ep.EpisodeNumber, ep.Name, ep.AirDate, ep.Overview, ep.Runtime); err != nil {
 				applog.Warnf("Series", "syncSeriesEpisodes: add episode S%02dE%02d for series %d: %v", season.SeasonNumber, ep.EpisodeNumber, seriesID, err)
 			}
 		}
@@ -142,7 +145,7 @@ func (s *Server) handleSetSeriesQualityProfile(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "Invalid request.")
 		return
 	}
-	if _, err := db.GetQualityProfile(r.Context(), s.DB, body.QualityProfileID); err != nil {
+	if _, err := db.GetLibraryQualityProfile(r.Context(), s.DB, body.QualityProfileID, models.MediaSeries); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid qualityProfileId.")
 		return
 	}
@@ -179,7 +182,7 @@ func (s *Server) addApprovedSeriesToLibrary(req models.MediaRequest) {
 				year = y
 			}
 		}
-		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB)
+		qualityProfileID, err := db.DefaultQualityProfileID(context.Background(), s.DB, models.MediaSeries)
 		if err != nil {
 			applog.Warnf("Series", "addApprovedSeriesToLibrary: no default quality profile: %v", err)
 			return

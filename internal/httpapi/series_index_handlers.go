@@ -209,7 +209,7 @@ func (s *Server) handleSeriesCommand(w http.ResponseWriter, r *http.Request) {
 				(body.SeasonNumber != nil && *body.SeasonNumber != episode.SeasonNumber) {
 				continue
 			}
-			if err := autosearch.EnqueueEpisode(s.Queue, episode.ID); err != nil {
+			if err := autosearch.EnqueueUserEpisodeSearch(s.Queue, episode.ID); err != nil {
 				applog.Warnf("Series", "queueing search for episode %d: %v", episode.ID, err)
 			}
 		}
@@ -344,7 +344,7 @@ func (b seriesEditorBody) valid(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("Invalid applyTags.")
 	}
 	if b.QualityProfileID != nil {
-		if _, err := db.GetQualityProfile(ctx, pool, *b.QualityProfileID); err != nil {
+		if _, err := db.GetLibraryQualityProfile(ctx, pool, *b.QualityProfileID, models.MediaSeries); err != nil {
 			return fmt.Errorf("Invalid qualityProfileId.")
 		}
 	}

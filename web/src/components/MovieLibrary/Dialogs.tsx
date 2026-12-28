@@ -184,7 +184,7 @@ export const EditDialog = ({
 const EditMoviesDialog = ({ movies, onClose, onDone }: Common) => {
   const t = useT();
   const { data: profiles } =
-    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile');
+    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile?type=movie');
   const { data: roots } = useSWR<RootFolder[]>('/api/v1/rootfolder');
 
   // '' is "No Change".

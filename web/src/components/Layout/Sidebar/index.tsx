@@ -90,6 +90,7 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   serieswantedmissing: 'Missing',
   serieswantedcutoffunmet: 'Cutoff Unmet',
   settingsrootfolders: 'Folders',
+  settingsprofiles: 'Profiles',
 });
 
 interface SidebarProps {
@@ -333,6 +334,13 @@ const settingsGroupLinks: SidebarLinkProps[] = [
     messagesKey: 'settingsjobs',
     svgIcon: <CircleStackIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/settings\/jobs/,
+    requiredPermission: Permission.ADMIN,
+  },
+  {
+    href: '/settings/profiles',
+    messagesKey: 'settingsprofiles',
+    svgIcon: <AdjustmentsHorizontalIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/settings\/profiles/,
     requiredPermission: Permission.ADMIN,
   },
   {

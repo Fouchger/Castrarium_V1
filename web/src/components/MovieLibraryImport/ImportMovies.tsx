@@ -188,7 +188,7 @@ const ImportMovies = ({ rootFolderId }: { rootFolderId: string }) => {
     { revalidateOnFocus: false }
   );
   const { data: profiles } = useSWR<{ id: number; name: string }[]>(
-    '/api/v1/qualityprofile'
+    '/api/v1/qualityprofile?type=movie'
   );
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());

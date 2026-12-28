@@ -237,7 +237,7 @@ const ImportSeries = ({ rootFolderId }: { rootFolderId: string }) => {
     { revalidateOnFocus: false }
   );
   const { data: profiles } = useSWR<{ id: number; name: string }[]>(
-    '/api/v1/qualityprofile'
+    '/api/v1/qualityprofile?type=series'
   );
   const { data: scan } = useSWR<ScanStatus>(
     '/api/v1/libraryimport/series/scan',

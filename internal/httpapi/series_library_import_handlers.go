@@ -333,6 +333,9 @@ func (s *Server) importSeriesFolder(ctx context.Context, rootPath string, item s
 		!db.ValidEpisodeMonitor(item.Monitor) || !seriesTypes[item.SeriesType] || !languagePattern.MatchString(item.Language) {
 		return none, "Invalid request."
 	}
+	if _, err := db.GetLibraryQualityProfile(ctx, s.DB, item.QualityProfileID, models.MediaSeries); err != nil {
+		return none, "Invalid quality profile."
+	}
 	path := filepath.Join(rootPath, name)
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return none, "That folder no longer exists."

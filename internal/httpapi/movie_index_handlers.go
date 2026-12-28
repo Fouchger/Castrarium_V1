@@ -574,7 +574,7 @@ func (b movieEditorBody) valid(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("Invalid applyTags.")
 	}
 	if b.QualityProfileID != nil {
-		if _, err := db.GetQualityProfile(ctx, pool, *b.QualityProfileID); err != nil {
+		if _, err := db.GetLibraryQualityProfile(ctx, pool, *b.QualityProfileID, models.MediaMovie); err != nil {
 			return fmt.Errorf("Invalid qualityProfileId.")
 		}
 	}

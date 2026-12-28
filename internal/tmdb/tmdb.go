@@ -570,6 +570,7 @@ type TvDetails struct {
 	ImdbID              string              `json:"imdbId,omitempty"`
 	TvdbID              int                 `json:"tvdbId,omitempty"`
 	NextAirDate         string              `json:"nextAirDate,omitempty"`
+	EpisodeRunTime      int                 `json:"episodeRunTime,omitempty"`
 }
 
 // AlternativeTitle is a title a movie is known by in one country.
@@ -718,6 +719,7 @@ func GetMovieDetails(id int) (MovieDetails, error) {
 }
 
 type rawTvDetails struct {
+	EpisodeRunTime      []int               `json:"episode_run_time"`
 	ID                  int                 `json:"id"`
 	Name                string              `json:"name"`
 	Overview            string              `json:"overview"`
@@ -799,6 +801,9 @@ func GetTvDetails(id int) (TvDetails, error) {
 		TrailerKey: trailerKey(raw.Videos), ImdbID: raw.ExternalIDs.ImdbID, TvdbID: raw.ExternalIDs.TvdbID,
 		NextAirDate: raw.NextEpisodeToAir.AirDate,
 	}
+	if len(raw.EpisodeRunTime) > 0 {
+		out.EpisodeRunTime = raw.EpisodeRunTime[0]
+	}
 	for _, r := range raw.ContentRatings.Results {
 		if r.Iso31661 == discoverRegion {
 			out.Certification = r.Rating
@@ -824,6 +829,7 @@ type Episode struct {
 	Overview      string `json:"overview"`
 	AirDate       string `json:"airDate,omitempty"`
 	StillPath     string `json:"stillPath,omitempty"`
+	Runtime       int    `json:"runtime,omitempty"`
 }
 
 type SeasonWithEpisodes struct {
@@ -840,6 +846,7 @@ type rawSeasonDetails struct {
 		Overview      string `json:"overview"`
 		AirDate       string `json:"air_date"`
 		StillPath     string `json:"still_path"`
+		Runtime       int    `json:"runtime"`
 	} `json:"episodes"`
 }
 
@@ -863,7 +870,7 @@ func GetTvSeasonDetails(id, seasonNumber int) (SeasonWithEpisodes, error) {
 	for _, e := range raw.Episodes {
 		out.Episodes = append(out.Episodes, Episode{
 			ID: e.ID, EpisodeNumber: e.EpisodeNumber, Name: e.Name,
-			Overview: e.Overview, AirDate: e.AirDate, StillPath: e.StillPath,
+			Overview: e.Overview, AirDate: e.AirDate, StillPath: e.StillPath, Runtime: e.Runtime,
 		})
 	}
 	return out, nil

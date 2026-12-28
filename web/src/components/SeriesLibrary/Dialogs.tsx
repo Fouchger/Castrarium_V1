@@ -105,7 +105,7 @@ export const EditDialog = ({
   const bulk = series.length > 1;
   const first = series[0];
   const { data: profiles } =
-    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile');
+    useSWR<{ id: number; name: string }[]>('/api/v1/qualityprofile?type=series');
   const { data: roots } =
     useSWR<{ id: number; path: string; mediaType: string }[]>(
       '/api/v1/rootfolder'

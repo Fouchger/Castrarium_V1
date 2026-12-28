@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/jackc/pgx/v5"
@@ -33,19 +34,21 @@ func AddSeason(ctx context.Context, pool *pgxpool.Pool, seriesID, seasonNumber i
 // season + episode number), updating its title/air date if it does --
 // re-syncing a series (e.g. re-adding after removal) shouldn't duplicate
 // or orphan existing has_file/monitored state.
-func AddEpisode(ctx context.Context, pool *pgxpool.Pool, seasonID, episodeNumber int, title, airDate, overview string) error {
+func AddEpisode(ctx context.Context, pool *pgxpool.Pool, seasonID, episodeNumber int, title, airDate, overview string, runtime int) error {
 	_, err := pool.Exec(ctx, `
-		INSERT INTO episode (season_id, episode_number, title, air_date, monitored, overview)
-		SELECT id, $2, $3, NULLIF($4, '')::date, monitored, $5 FROM season WHERE id = $1
+		INSERT INTO episode (season_id, episode_number, title, air_date, monitored, overview, runtime)
+		SELECT id, $2, $3, NULLIF($4, '')::date, monitored, $5, $6 FROM season WHERE id = $1
 		ON CONFLICT (season_id, episode_number) DO UPDATE SET
-			title = EXCLUDED.title, air_date = EXCLUDED.air_date, overview = EXCLUDED.overview
-	`, seasonID, episodeNumber, title, airDate, overview)
+			title = EXCLUDED.title, air_date = EXCLUDED.air_date, overview = EXCLUDED.overview,
+			runtime = CASE WHEN EXCLUDED.runtime > 0 THEN EXCLUDED.runtime ELSE episode.runtime END
+	`, seasonID, episodeNumber, title, airDate, overview, runtime)
 	return err
 }
 
 const episodeColumns = `
 	e.id, s.season_number, e.episode_number, e.title, to_char(e.air_date, 'YYYY-MM-DD'),
-	e.monitored, e.has_file, e.file_quality, sl.id, sl.title, qp.cutoff
+	e.monitored, e.has_file, e.file_quality, sl.id, sl.title, qp.cutoff,
+	qp.upgrade_allowed, qp.items, e.runtime, sl.runtime
 `
 
 const episodeFrom = `
@@ -59,10 +62,15 @@ func scanEpisode(row pgx.Row) (models.Episode, error) {
 	var e models.Episode
 	var airDate *string
 	var fileQuality *string
+	var items []byte
 	if err := row.Scan(
 		&e.ID, &e.SeasonNumber, &e.EpisodeNumber, &e.Title, &airDate,
-		&e.Monitored, &e.HasFile, &fileQuality, &e.SeriesID, &e.SeriesTitle, &e.QualityCutoff,
+		&e.Monitored, &e.HasFile, &fileQuality, &e.SeriesID, &e.SeriesTitle, &e.Profile.Cutoff,
+		&e.Profile.UpgradeAllowed, &items, &e.Runtime, &e.SeriesRuntime,
 	); err != nil {
+		return models.Episode{}, err
+	}
+	if err := json.Unmarshal(items, &e.Profile.Items); err != nil {
 		return models.Episode{}, err
 	}
 	if airDate != nil {
@@ -157,7 +165,7 @@ func ListCutoffUnmetEpisodes(ctx context.Context, pool *pgxpool.Pool) ([]models.
 	}
 	var out []models.Episode
 	for _, e := range all {
-		if models.IsCutoffUnmet(e.FileQuality, e.QualityCutoff) {
+		if e.Profile.CutoffUnmet(e.FileQuality) {
 			e.CutoffUnmet = true
 			out = append(out, e)
 		}
@@ -277,4 +285,30 @@ func collectEpisodes(rows pgx.Rows) ([]models.Episode, error) {
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// SetSeriesRuntime records the usual episode length of a series.
+func SetSeriesRuntime(ctx context.Context, pool *pgxpool.Pool, seriesID, runtime int) error {
+	_, err := pool.Exec(ctx, `UPDATE series_library SET runtime = $2 WHERE id = $1 AND $2 > 0`, seriesID, runtime)
+	return err
+}
+
+// ListSeasonEpisodes returns the episodes of one season.
+func ListSeasonEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, seasonNumber int) ([]models.Episode, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT `+episodeColumns+` `+episodeFrom+`
+		WHERE sl.id = $1 AND s.season_number = $2
+		ORDER BY e.episode_number ASC
+	`, seriesID, seasonNumber)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return collectEpisodes(rows)
+}
+
+// SetEpisodeRuntime records the minutes of an episode.
+func SetEpisodeRuntime(ctx context.Context, pool *pgxpool.Pool, episodeID, runtime int) error {
+	_, err := pool.Exec(ctx, `UPDATE episode SET runtime = $2 WHERE id = $1`, episodeID, runtime)
+	return err
 }

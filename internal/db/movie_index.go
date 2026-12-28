@@ -18,7 +18,7 @@ func ListMovieIndex(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieInde
 	items := make([]models.MovieIndexItem, len(library))
 	byID := make(map[int]*models.MovieIndexItem, len(library))
 	for i, entry := range library {
-		entry.CutoffUnmet = entry.HasFile && models.IsCutoffUnmet(entry.FileQuality, entry.QualityCutoff)
+		entry.CutoffUnmet = entry.HasFile && entry.Profile.CutoffUnmet(entry.FileQuality)
 		items[i] = models.MovieIndexItem{MovieLibraryEntry: entry, Tags: []int{}}
 		items[i].Genres, items[i].Keywords = []string{}, []string{}
 		byID[entry.ID] = &items[i]

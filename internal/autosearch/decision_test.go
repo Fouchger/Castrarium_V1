@@ -18,7 +18,7 @@ func found(title string, size int64, seeders int) Candidate {
 }
 
 func matrix() MovieContext {
-	movie := models.MovieLibraryEntry{Title: "The Matrix", Year: 1999, TmdbID: 603, QualityCutoff: "WEBDL-1080p"}
+	movie := models.MovieLibraryEntry{Title: "The Matrix", Year: 1999, TmdbID: 603, Profile: models.CutoffProfile("WEBDL-1080p")}
 	return MovieContext{Movie: movie, Titles: []string{movie.Title, "Matrix"}, ImdbID: "tt0133093", OriginalLanguage: "en"}
 }
 

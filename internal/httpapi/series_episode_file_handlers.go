@@ -107,7 +107,7 @@ func (s *Server) handleGetEpisodeFile(w http.ResponseWriter, r *http.Request) {
 	}
 	res.Quality = episode.Quality
 	if stored, err := db.GetEpisodeByID(r.Context(), s.DB, episodeID); err == nil {
-		res.CutoffUnmet = models.IsCutoffUnmet(stored.FileQuality, stored.QualityCutoff)
+		res.CutoffUnmet = stored.Profile.CutoffUnmet(stored.FileQuality)
 	}
 
 	path := episode.Path

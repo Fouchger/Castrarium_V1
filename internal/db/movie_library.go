@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -15,7 +16,7 @@ var ErrAlreadyInLibrary = errors.New("movie already in library")
 
 const movieLibraryColumns = `
 	ml.id, ml.tmdb_id, ml.title, ml.year, ml.poster_path, ml.monitored,
-	ml.quality_profile_id, qp.name, qp.cutoff, ml.root_folder, ml.has_file,
+	ml.quality_profile_id, qp.name, qp.cutoff, qp.upgrade_allowed, qp.items, ml.root_folder, ml.has_file,
 	ml.file_quality, ml.added_at, ml.folder_path, ml.minimum_availability,
 	ml.version
 `
@@ -113,8 +114,8 @@ func ListMissingMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieL
 
 // ListCutoffUnmetMovies returns monitored library movies that have a file
 // but whose quality ranks below their profile's cutoff, mirroring Radarr's
-// Wanted > Cutoff Unmet. Rank comparison happens in Go (models.QualityRank)
-// since it isn't expressible as a SQL ordering over the fixed ladder.
+// Wanted > Cutoff Unmet. The comparison happens in Go (models.QualityProfile)
+// since each profile orders the qualities itself.
 func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.MovieLibraryEntry, error) {
 	all, err := queryMovieLibrary(ctx, pool, "ml.monitored AND ml.has_file", "ml.title ASC")
 	if err != nil {
@@ -122,7 +123,7 @@ func ListCutoffUnmetMovies(ctx context.Context, pool *pgxpool.Pool) ([]models.Mo
 	}
 	var out []models.MovieLibraryEntry
 	for _, m := range all {
-		if models.IsCutoffUnmet(m.FileQuality, m.QualityCutoff) {
+		if m.Profile.CutoffUnmet(m.FileQuality) {
 			m.CutoffUnmet = true
 			out = append(out, m)
 		}
@@ -205,9 +206,10 @@ func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
 	var e models.MovieLibraryEntry
 	var year *int
 	var posterPath, fileQuality, cutoff, folderPath *string
+	var items []byte
 	if err := row.Scan(
 		&e.ID, &e.TmdbID, &e.Title, &year, &posterPath, &e.Monitored,
-		&e.QualityProfileID, &e.QualityProfile, &cutoff, &e.RootFolder, &e.HasFile,
+		&e.QualityProfileID, &e.QualityProfile, &cutoff, &e.Profile.UpgradeAllowed, &items, &e.RootFolder, &e.HasFile,
 		&fileQuality, &e.AddedAt, &folderPath, &e.MinimumAvailability, &e.Version,
 	); err != nil {
 		return models.MovieLibraryEntry{}, err
@@ -225,7 +227,10 @@ func scanMovieLibraryEntry(row pgx.Row) (models.MovieLibraryEntry, error) {
 		e.FolderPath = *folderPath
 	}
 	if cutoff != nil {
-		e.QualityCutoff = *cutoff
+		e.Profile.Cutoff = *cutoff
+	}
+	if err := json.Unmarshal(items, &e.Profile.Items); err != nil {
+		return models.MovieLibraryEntry{}, err
 	}
 	return e, nil
 }

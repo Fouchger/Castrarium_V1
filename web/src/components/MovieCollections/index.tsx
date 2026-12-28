@@ -76,7 +76,7 @@ const MovieCollections = () => {
       refreshInterval: (data) => (data?.some((m) => m.queued) ? 5000 : 0),
     }
   );
-  const { data: profiles = [] } = useSWR<Profile[]>('/api/v1/qualityprofile');
+  const { data: profiles = [] } = useSWR<Profile[]>('/api/v1/qualityprofile?type=movie');
   const [options, update] = useCollectionOptions();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [dialog, setDialog] = useState<DialogState>();
