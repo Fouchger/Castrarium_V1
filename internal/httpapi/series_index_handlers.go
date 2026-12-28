@@ -81,6 +81,7 @@ func refreshSeries(ctx context.Context, pool *pgxpool.Pool, series models.Series
 	if err := db.SetSeriesMetadata(ctx, pool, series.ID, seriesMetadata(details)); err != nil {
 		return err
 	}
+	setSeriesExternalIDs(ctx, pool, &series, details.TvdbID, details.ImdbID, false)
 	syncSeriesEpisodes(ctx, pool, series.ID, series.TmdbID, details)
 	return nil
 }

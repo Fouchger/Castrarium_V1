@@ -182,6 +182,8 @@ const messages = defineMessages('components.SeriesLibrary', {
   actionfailed: 'Something went wrong. Check the logs for details.',
   searchstarted: 'Search started for monitored episodes.',
   searchplaceholder: 'Search for a series to add…',
+  startsearchmissing: 'Start search for missing episodes',
+  startsearchcutoff: 'Start search for cutoff unmet episodes',
   seriesadded: '{title} added to the library.',
   alreadyadded: 'This series is already in the library.',
   addfailed: 'Unable to add this series.',
