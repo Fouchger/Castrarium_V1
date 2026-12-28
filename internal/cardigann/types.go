@@ -7,11 +7,13 @@
 // responses only (no JSON/XML), and a subset of Jackett's filter pipeline.
 // #383 added a login block (form POST + cookie session, for a private
 // tracker's username/password) and a JSON response mode, both still
-// narrower than Jackett's own: no XML/Torznab response type, no 2FA/CAPTCHA
-// handling, and a JSON field selector is a flat/dot-path key lookup rather
-// than a full JSONPath. #431 added login.method: cookie (a user-pasted raw
-// session-cookie string, for a tracker with no credentialed login request at
-// all). See issue #193 for the original phased plan.
+// narrower than Jackett's own: no 2FA/CAPTCHA handling, and a JSON field
+// selector is a flat/dot-path key lookup rather than a full JSONPath.
+// #431 added login.method: cookie (a user-pasted raw session-cookie
+// string, for a tracker with no credentialed login request at all). #430
+// added the third and last of Jackett's own `response.type` values, xml
+// (an RSS/Torznab-shaped document, selected the same CSS-selector way as
+// the html type). See issue #193 for the original phased plan.
 package cardigann
 
 import "fmt"
@@ -227,6 +229,9 @@ type SearchPath struct {
 // means "html" (goquery/CSS selectors), matching every definition before
 // #383. "json" switches row/field selectors to the dot-path JSON key
 // lookup ParseJSONResults implements -- see that function's doc comment.
+// "xml" (#430) parses an RSS/Torznab-shaped document and runs the same
+// CSS-selector row/field pipeline the html type uses -- see
+// ParseXMLResults and newXMLDocument's doc comments.
 type ResponseBlock struct {
 	Type string `yaml:"type"`
 }
