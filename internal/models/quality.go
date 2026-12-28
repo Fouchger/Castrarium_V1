@@ -167,3 +167,10 @@ func ParseQuality(title string) string {
 	}
 	return source + "-" + resolution
 }
+
+// QualityKnown reports whether quality says what a file is. A file of unknown
+// quality is never replaced without the user asking for the release: it may be
+// better than anything found (#635).
+func QualityKnown(quality string) bool {
+	return quality != "" && quality != QualityUnknown
+}

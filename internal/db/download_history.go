@@ -37,11 +37,15 @@ func GetHistoryEntry(ctx context.Context, pool *pgxpool.Pool, id int) (models.Do
 // episode -- the Sonarr-equivalent counterpart to AddDownloadHistory (see
 // issue #252), sharing the same table via episode_id rather than movie_id
 // (see 0021_episode_download_history.sql).
-func AddEpisodeDownloadHistory(ctx context.Context, pool *pgxpool.Pool, episodeID int, eventType, sourceTitle, quality, torrentHash, indexerName string) error {
+func AddEpisodeDownloadHistory(ctx context.Context, pool *pgxpool.Pool, episodeID int, eventType, sourceTitle, quality, torrentHash, indexerName string, data ...models.HistoryData) error {
+	var extra models.HistoryData
+	if len(data) > 0 {
+		extra = data[0]
+	}
 	_, err := pool.Exec(ctx, `
-		INSERT INTO download_history (episode_id, event_type, source_title, quality, torrent_hash, indexer_name)
-		VALUES ($1, $2, $3, $4, $5, $6)
-	`, nullableInt(episodeID), eventType, sourceTitle, quality, nullableString(torrentHash), nullableString(indexerName))
+		INSERT INTO download_history (episode_id, event_type, source_title, quality, torrent_hash, indexer_name, data)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, nullableInt(episodeID), eventType, sourceTitle, quality, nullableString(torrentHash), nullableString(indexerName), extra)
 	return err
 }
 
