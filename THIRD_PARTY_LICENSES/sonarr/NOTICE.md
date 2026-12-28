@@ -42,4 +42,5 @@ Each file below carries a header naming the upstream files it is based on.
 | 2026-12-28 | `web/src/components/Settings/SettingsConnect/` | `frontend/src/Settings/Notifications/` | The page, provider picker and connection dialog, restyled with Tailwind. #542 |
 | 2026-12-28 | `docs/design/theme-purple.css` | `frontend/src/Styles/Themes/themes.css` | Sonarr v5 colour tokens with neutral and accent hues changed to purple. Design asset, not yet used by the app. #729 |
 | 2026-12-28 | `internal/httpapi/series_episode_import.go` (`coversReplacedFiles`) | `MediaFiles/EpisodeImport/Specifications/SameEpisodesImportSpecification.cs` | A file is replaced only when all its episodes are (commit f8e9c8e). #626 |
+| 2026-12-28 | `internal/mediamanage/types.go` | `MediaFiles/MediaFileExtensions.cs`, `Extras/Subtitles/SubtitleFileExtensions.cs` | What an import accepts (commit f8e9c8e). #611 |
 | 2026-12-28 | `internal/core/release/testdata/sonarr/` | `src/NzbDrone.Core.Test/ParserTests/` at `f8e9c8e` | Parser test cases extracted to JSON by `tools/fixtures` (#733) |

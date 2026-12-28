@@ -13,7 +13,7 @@ const messages = defineMessages('components.Settings.SettingsGrabber', {
   grabber: 'Grabber',
   grabberSettings: 'Grabber Settings',
   grabberSettingsDescription:
-    'Combines real-time IRC instant-grab, cross-seeding and share-limit management into one module, auto-wired to every indexer already configured under Settings > Indexers \u2014 no separate setup per tool.',
+    'Combines real-time IRC instant-grab and share-limit management into one module, auto-wired to every indexer already configured under Settings > Indexers \u2014 no separate setup per tool.',
   torznab: 'Torznab',
   torznabDescription:
     'One Torznab-compatible URL covering every indexer configured under Settings > Indexers \u2014 point cross-seed, or any other Torznab client, at this instead of setting each indexer up a second time.',
@@ -21,7 +21,7 @@ const messages = defineMessages('components.Settings.SettingsGrabber', {
   torznabApiKey: 'API Key',
   crossSeed: 'Cross-seed',
   crossSeedDescription:
-    'Checks every finished download against your other indexers and seeds it there too with no re-download, when a confident match is found. Runs automatically; nothing to configure.',
+    'Turned off for now: matching on size alone could overwrite existing files. It will return with file-by-file matching. Earlier attempts are listed below.',
   crossSeedEmpty: 'No cross-seed attempts yet.',
   crossSeedStatusGrabbed: 'Grabbed',
   crossSeedStatusNoMatch: 'No match',
