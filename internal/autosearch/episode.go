@@ -252,6 +252,10 @@ func (s EpisodeSearcher) searchAndGrab(ctx context.Context, p episodeSearchPaylo
 		applog.Infof("AutoSearch", "skipping %s S%02dE%02d: no longer wanted", episode.SeriesTitle, episode.SeasonNumber, episode.EpisodeNumber)
 		return nil
 	}
+	if episode.HasFile && !models.QualityKnown(episode.FileQuality) {
+		applog.Infof("AutoSearch", "skipping %s S%02dE%02d: the quality of its file is unknown, so it is replaced only by hand", episode.SeriesTitle, episode.SeasonNumber, episode.EpisodeNumber)
+		return nil
+	}
 	decisions, _, err := s.Decisions(ctx, episode, p.UserInvoked)
 	if err != nil {
 		return fmt.Errorf("autosearch: %w", err)
