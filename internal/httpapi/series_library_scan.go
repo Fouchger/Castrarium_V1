@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/Fouchger/Castrarium/internal/applog"
@@ -43,7 +42,7 @@ func seriesVideoFiles(folder string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !videoExtensions[strings.ToLower(filepath.Ext(d.Name()))] {
+		if d.IsDir() || !mediamanage.IsVideo(d.Name()) {
 			return nil
 		}
 		rel, err := filepath.Rel(folder, path)

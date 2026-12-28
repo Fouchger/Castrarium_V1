@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
@@ -108,7 +109,7 @@ func listMovieFiles(dir string) []movieFile {
 		f := movieFile{RelativePath: filepath.ToSlash(rel), Size: info.Size(), Modified: info.ModTime(), Type: "other"}
 		ext := strings.ToLower(filepath.Ext(path))
 		switch {
-		case videoExtensions[ext] && !excludedSubFolders.MatchString(f.RelativePath) && !excludedExtraFiles.MatchString(d.Name()):
+		case mediamanage.IsVideo(d.Name()) && !excludedSubFolders.MatchString(f.RelativePath) && !excludedExtraFiles.MatchString(d.Name()):
 			f.Type, f.Quality = "movie", models.ParseQuality(d.Name())
 		case subtitleExtensions[ext]:
 			f.Type = "subtitle"

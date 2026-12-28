@@ -21,6 +21,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/connect"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/mediaimport"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/naming"
 	"github.com/go-chi/chi/v5"
@@ -94,13 +95,13 @@ func renameSidecars(video, renamed string) {
 	var others []string
 	for _, e := range entries {
 		ext := filepath.Ext(e.Name())
-		if videoExtensions[strings.ToLower(ext)] && e.Name() != filepath.Base(renamed) {
+		if mediamanage.IsVideo(e.Name()) && e.Name() != filepath.Base(renamed) {
 			others = append(others, strings.TrimSuffix(e.Name(), ext)+".")
 		}
 	}
 	for _, e := range entries {
 		rest, ok := strings.CutPrefix(e.Name(), stem+".")
-		if !ok || e.IsDir() || videoExtensions[strings.ToLower(filepath.Ext(e.Name()))] ||
+		if !ok || e.IsDir() || mediamanage.IsVideo(e.Name()) ||
 			slices.ContainsFunc(others, func(o string) bool { return len(o) > len(stem)+1 && strings.HasPrefix(e.Name(), o) }) {
 			continue
 		}
