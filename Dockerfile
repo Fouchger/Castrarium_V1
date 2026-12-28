@@ -1,3 +1,5 @@
+FROM postgres:19-alpine AS postgres-client
+
 # --- Frontend build -------------------------------------------------------
 FROM node:20-alpine AS web-build
 WORKDIR /src/web
@@ -35,11 +37,16 @@ ENTRYPOINT ["/usr/local/bin/castrarium-grabber"]
 # --- Runtime ----------------------------------------------------------------
 FROM node:20-alpine
 # ffmpeg is for ffprobe, which reads each movie file's media info.
+# pg_dump and pg_restore must be at least as new as the server (postgres:19),
+# and Alpine does not package 19 yet, so they come from the server's own image.
 # docker-cli + the compose plugin let Settings > Downloaders (internal/
 # dockerctl) run `docker compose up/stop/pull/restart` against the sibling
 # gluetun/qbittorrent services over the mounted /var/run/docker.sock.
 # ffmpeg is for ffprobe, which reads a video file's media info.
-RUN apk add --no-cache docker-cli docker-cli-compose ffmpeg
+RUN apk add --no-cache docker-cli docker-cli-compose ffmpeg \
+    zstd-libs lz4-libs krb5-libs libldap openssl
+COPY --from=postgres-client /usr/local/bin/pg_dump /usr/local/bin/pg_restore /usr/local/bin/
+COPY --from=postgres-client /usr/local/lib/libpq.so.5 /usr/local/lib/
 WORKDIR /app
 
 COPY --from=go-build /out/castrarium /usr/local/bin/castrarium

@@ -41,6 +41,13 @@ jobs:
         with:
           go-version: '1.23'
 
+      # The backup tests run pg_dump against a Postgres 19 server, which needs a
+      # client at least as new as it.
+      - run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-19
+          echo /usr/lib/postgresql/19/bin >> "$GITHUB_PATH"
+
       - run: go vet ./...
 
       # One media info test needs ffprobe.
