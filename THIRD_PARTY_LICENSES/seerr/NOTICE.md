@@ -13,8 +13,8 @@ the standard MIT text.
 
 ## Scope
 
-Castrarium's standing project rule (see [`../../CLAUDE.md`](../../CLAUDE.md)) is to replicate
-Seerr's look and feel 100% and keep every URL Seerr exposes working after rewrite. In practice
+Castrarium began as a replica of Seerr, and each page Seerr owns still behaves as Seerr does and keeps every
+URL Seerr exposes working (see [the target architecture](../../docs/design/target-architecture.md)). In practice
 this makes Seerr the primary upstream reference for nearly the whole application — its Go
 backend is a translation of Seerr's Node/Express API routes and data model, and its Next.js
 frontend translates Seerr's own React component tree, both kept in continuous sync with

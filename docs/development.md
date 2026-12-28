@@ -34,7 +34,8 @@ Details in [test/README](../test/README.md).
 
 ## Conventions
 
-- Match Seerr's look, behaviour and URLs for anything ported. A new frontend
+- Follow the [target architecture](design/target-architecture.md): the look is Sonarr 5 in purple; behaviour and
+  URLs match the source application that owns the page. A new frontend
   link or API call needs a page or route that answers it.
 - A migration is a new numbered file in `internal/db/migrations`; never edit
   an applied one.

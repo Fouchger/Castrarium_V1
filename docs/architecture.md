@@ -1,5 +1,7 @@
 # Castrarium architecture
 
+> This describes the code as it is. Where it is going: [target architecture](design/target-architecture.md).
+
 Describes the code on `dev` as reviewed in December 2026
 ([#284](https://github.com/Fouchger/Castrarium/issues/284)). The media pipeline
 has its own documents in [flowdiagrams](flowdiagrams/README.md).

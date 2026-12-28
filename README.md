@@ -24,7 +24,7 @@ Not run by `install.sh`, and not needed if your movies already live under the in
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Development guide](docs/development.md) · [Media pipeline](docs/flowdiagrams/README.md) · [Testing](test/README.md)
+[Target architecture](docs/design/target-architecture.md) (the agreed direction) · [Architecture](docs/architecture.md) (the code today) · [Development guide](docs/development.md) · [Media pipeline](docs/flowdiagrams/README.md) · [Testing](test/README.md)
 
 ## Contributing
 
