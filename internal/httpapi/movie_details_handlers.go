@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"

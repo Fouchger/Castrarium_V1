@@ -49,3 +49,5 @@ Radarr has no equivalent.
 | 2026-12-28 | `internal/autosearch/decision.go`, `internal/autosearch/movie.go` | `DecisionEngine/Specifications/AcceptableSizeSpecification.cs` | Size limits by movie runtime, 110 minutes when unknown. #535 |
 | 2026-12-28 | `internal/naming/`, `internal/mediamanage/`, `web/src/components/Settings/SettingsMediaManagement/` | `Organizer/FileNameBuilder.cs`, `MediaFiles/`, `frontend/src/Settings/MediaManagement/` | Movie naming and file handling options on Settings > Media Management. #537-#540 |
 | 2026-12-28 | `internal/connect/`, `internal/httpapi/connect_events.go` | `NzbDrone.Core/Notifications/` (`Pushsafer/`, movie events) | Movie triggers and the Pushsafer connection. #541-#545 |
+| 2026-12-28 | `internal/core/release/testdata/radarr/` | `src/NzbDrone.Core.Test/ParserTests/` at `1652275` | Parser test cases extracted to JSON by `tools/fixtures` (#733) |
+| 2026-12-28 | `internal/mediamanage/types.go` | `MediaFiles/MediaFileExtensions.cs` at `1652275` | `.mk3d` among the video extensions (#611) |

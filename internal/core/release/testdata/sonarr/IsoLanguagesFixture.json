@@ -1,0 +1,241 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/IsoLanguagesFixture.cs",
+ "methods": [
+  {
+   "name": "should_return_iso_language_for_English",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "en",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "eng",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "en-US",
+     "expect": {
+      "language": "English"
+     }
+    },
+    {
+     "input": "en-GB",
+     "expect": {
+      "language": "English"
+     }
+    }
+   ]
+  },
+  {
+   "name": "unknown_or_invalid_code_should_return_null",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "enus",
+     "expect": {
+      "rejected": true
+     }
+    },
+    {
+     "input": "enusa",
+     "expect": {
+      "rejected": true
+     }
+    },
+    {
+     "input": "wo",
+     "expect": {
+      "rejected": true
+     }
+    },
+    {
+     "input": "fr-CA",
+     "expect": {
+      "rejected": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_portuguese",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "pt",
+     "expect": {
+      "language": "Portuguese"
+     }
+    },
+    {
+     "input": "por",
+     "expect": {
+      "language": "Portuguese"
+     }
+    },
+    {
+     "input": "pt-PT",
+     "expect": {
+      "language": "Portuguese"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_not_return_portuguese",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "de-AU",
+     "expect": {
+      "rejected": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_lookup_cze_via_alternate_iso_code_mapping",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "cze",
+     "expect": {
+      "language": "Czech"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_urdu",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ur",
+     "expect": {
+      "language": "Urdu"
+     }
+    },
+    {
+     "input": "urd",
+     "expect": {
+      "language": "Urdu"
+     }
+    },
+    {
+     "input": "ur-PK",
+     "expect": {
+      "language": "Urdu"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_romansh",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "rm",
+     "expect": {
+      "language": "Romansh"
+     }
+    },
+    {
+     "input": "roh",
+     "expect": {
+      "language": "Romansh"
+     }
+    },
+    {
+     "input": "rm-CH",
+     "expect": {
+      "language": "Romansh"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_georgian",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ka",
+     "expect": {
+      "language": "Georgian"
+     }
+    },
+    {
+     "input": "geo",
+     "expect": {
+      "language": "Georgian"
+     }
+    },
+    {
+     "input": "kat",
+     "expect": {
+      "language": "Georgian"
+     }
+    },
+    {
+     "input": "ka-GE",
+     "expect": {
+      "language": "Georgian"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_return_irish",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "ga",
+     "expect": {
+      "language": "Irish"
+     }
+    },
+    {
+     "input": "gle",
+     "expect": {
+      "language": "Irish"
+     }
+    },
+    {
+     "input": "ga-IE",
+     "expect": {
+      "language": "Irish"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_find_iso_language_regardless_of_culture",
+   "op": "isoLanguage",
+   "cases": [
+    {
+     "input": "IT",
+     "expect": {
+      "language": "Italian"
+     }
+    },
+    {
+     "input": "ITA",
+     "expect": {
+      "language": "Italian"
+     }
+    },
+    {
+     "input": "ID",
+     "expect": {
+      "language": "Indonesian"
+     }
+    }
+   ]
+  }
+ ]
+}

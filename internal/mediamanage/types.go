@@ -17,7 +17,8 @@ import (
 // Sonarr's list without what is not one playable file: disk images (.img,
 // .iso, .vob, .ifo, .nrg), which need the raw disk release rule first;
 // playlists (.m3u, .strm, .wpl, .asx); and .bin and .dat, which can be
-// anything. .mk3d, a container Radarr also takes, is added.
+// anything. .mk3d is added, from Radarr (commit 1652275),
+// src/NzbDrone.Core/MediaFiles/MediaFileExtensions.cs.
 var videoExtensions = map[string]bool{
 	".3gp": true, ".asf": true, ".avc": true, ".avi": true, ".bivx": true,
 	".divx": true, ".dv": true, ".dvr-ms": true, ".fli": true, ".flv": true,

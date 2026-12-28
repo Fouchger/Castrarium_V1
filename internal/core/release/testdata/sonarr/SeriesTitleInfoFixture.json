@@ -1,0 +1,67 @@
+{
+ "source": "Sonarr",
+ "commit": "f8e9c8e6c363f4d8a225332f772afcff858f1109",
+ "file": "src/NzbDrone.Core.Test/ParserTests/SeriesTitleInfoFixture.cs",
+ "methods": [
+  {
+   "name": "should_have_year_zero_when_title_doesnt_have_a_year",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.Title.S01E01.pilot.720p.hdtv",
+     "expect": {
+      "year": 0
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_have_same_title_for_title_and_title_without_year_when_title_doesnt_have_a_year",
+   "op": "series:titleEqualsTitleWithoutYear",
+   "cases": [
+    {
+     "input": "Series.Title.S01E01.pilot.720p.hdtv",
+     "expect": {
+      "titleEqualsTitleWithoutYear": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_have_year_when_title_has_a_year",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.Title.2004.S01E01.pilot.720p.hdtv",
+     "expect": {
+      "year": 2004
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_have_year_in_title_when_title_has_a_year",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.Title.2004.S01E01.pilot.720p.hdtv",
+     "expect": {
+      "title": "Series Title 2004"
+     }
+    }
+   ]
+  },
+  {
+   "name": "should_title_without_year_should_not_contain_year",
+   "op": "series",
+   "cases": [
+    {
+     "input": "Series.Title.2004.S01E01.pilot.720p.hdtv",
+     "expect": {
+      "titleWithoutYear": "Series Title"
+     }
+    }
+   ]
+  }
+ ]
+}
