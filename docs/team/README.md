@@ -13,11 +13,16 @@ Controller: **Fouchger**, helped by Claude on request (see "Control" below).
 
 ## Rules for everyone
 
-1. One issue, one branch (`issue-<n>-short-name`), one worktree, one pull request into `dev`. Never commit on `dev`.
-2. Assign the issue to yourself before starting, and keep its board status current on
+1. One **batch**, one branch, one worktree, one pull request into `dev`. A batch is the related issues listed together
+   in a brief. Name the branch `issue-<n>-short-name` after its first issue, and commit each issue separately. Never
+   commit on `dev`.
+2. Assign every issue of the batch to yourself before starting, and keep their board status current on
    [board #11](https://github.com/users/Fouchger/projects/11).
-3. The pull request says `Closes #<n>`, passes CI, is squash merged, and is approved by Fouchger.
-4. Keep pull requests small. Rebase on `dev` before asking for review.
+3. The pull request names each issue with its own keyword (`Closes #1, closes #2`, or `Part of #3` for one left
+   open), passes CI, is squash merged, and is approved by Fouchger.
+4. One review and one CI run per batch is the aim, so do not open a pull request per issue. Leave out an issue which
+   turns out to be blocked, and say why on it. A data-loss or security fix need not wait for the rest of its batch.
+   Rebase on `dev` before asking for review.
 5. Stay in your own area. If you need a change in another developer's area, open an issue for them, or agree it on
    your issue first.
 6. Ported code names its upstream file and commit, and gets a `THIRD_PARTY_LICENSES/<project>/NOTICE.md` row.
@@ -52,14 +57,13 @@ Controller: **Fouchger**, helped by Claude on request (see "Control" below).
 | F | Subtitles (gated) | Library parity | Seerr features |
 | G | | Music, then books (gated) | Documentation |
 
-Each developer works through their own phases; phases in different columns do not have to move together.
+The table gives the overall order; each brief splits it into numbered batches. Developers do not have to move together.
 
 | Waiting | Needs | From |
 |---|---|---|
-| 1, phase B (new tables) | Backup and restore (#718), migration protection (#724) | 3 |
-| 1, worker process (#735) | Agreed decision types; then 3 adds the container (#736) | 2, 3 |
-| 2, series identity | Review of the episode-row changes | 1 |
 | 2, RSS sync (#598) | Scheduler and grab service | 1 |
+| 1, worker process (#735) | Core skeleton (#734); then 3 adds the container (#736) | 1, 3 |
+| 2, series identity | Review of the episode-row changes | 1 |
 | 2, library screens | Theme and shell (#737, #738) | 3 |
 | 3, restyling queue, search or library pages | Those pages merged | 1, 2 |
 | 3, worker container (#736) | Worker process (#735) | 1 |
@@ -70,7 +74,12 @@ Each developer works through their own phases; phases in different columns do no
 counting the review module issues (their P2 and P3 sub-issues do not hold the gate). Each starts
 with a design pull request.
 
-A new issue belongs to the developer who owns that area; a controller review adds it to their brief.
+A new issue belongs to the developer who owns that area; a controller review adds it to a batch in their brief.
+
+**Status on 29 December 2026:** phase A is finished for Developers 1 and 2, apart from #611 and #635 which finish with
+the import rules. Developer 3 has finished CI, migration protection and database upgrades; the backup page remains
+(#718). Developer 1 can start the core foundation (#734). The controller holds #751 (final acceptance), #555 (review
+umbrella), #777 (design documents) and #792 (these briefs).
 
 ## Coverage: the application we agreed
 

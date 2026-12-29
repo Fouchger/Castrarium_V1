@@ -15,111 +15,173 @@ Read first: [team rules and coverage](README.md), [target architecture](../desig
 - the wiki and `docs/` describe what changed;
 - CI passes, Fouchger approves, the board is up to date.
 
+## Done
+
+| Issue | Task | Pull request |
+|---|---|---|
+| #733 | Upstream parser test cases and decision types | #755 |
+| #767 | Decision types design | #769 |
+| #753 | Release parser | #772 |
+| #636 | Series TVDB and IMDb ids | #774 |
+| #785 | Library episodes mapped to TVDB numbering | #786 |
+| #791 | Scans keep recorded files with their episodes | #794 |
+| #796 | Episode rows can be renumbered in place | #797 |
+
 ## Your work, in order
 
-Work top to bottom. Within a phase take P0, then P1, P2, P3. If an issue is blocked, say why on it and take the next.
+Status on 29 December 2026. Each batch below is **one branch and one pull request** ([rule 1](README.md#rules-for-everyone)).
+Take the batches top to bottom. If a batch is blocked, take the next one which is not.
 
-### Phase A: test cases, then the parser (step 2)
+### 2.1. Series numbering
 
-Also agree with Developer 1 the types passed to the grab service. Done when every upstream case passes or is in `skip.json` with a reason.
+Developer 1 reviews the episode-row changes.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #733 | P0 | Step 2a: upstream parser test cases and decision types |
-| #753 | P0 | Step 2b: port the release parser from Sonarr and Radarr |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #629 | P1 | No scene or TVDB numbering, and TVDB setting disagrees with the library | Partial (#786 maps the numbering). Remap the library |
+| #799 | P1 | Refresh a renumbered series from TVDB | In progress |
+| #800 | P1 | Renumber existing series and report what could not be mapped | Open. After #799 |
+| #798 | P1 | Apply TVDB numbering to existing series safely | Covered by #799 and #800; to be closed as a duplicate |
+| #721 | P2 | Series refresh never removes episodes deleted or renumbered upstream | Open |
+| #684 | P1 | Season requests use TVDB numbering while the library uses TMDB numbering | Open |
 
-### Phase B: series identity (step 3)
+### 2.2. Series matching
 
-TVDB numbering. Developer 1 reviews the episode-row changes. Done when every episode is mapped or reported, with files and history kept.
+Run the new engine beside the old one, review the differences, then switch over.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #629 | P1 | No scene or TVDB numbering, and TVDB setting disagrees with the library |
-| #636 | P2 | Series tvdbId and imdbId are never stored, leaving naming tokens empty |
-| #684 | P1 | Season requests use TVDB numbering while the library uses TMDB numbering |
-| #721 | P2 | Series refresh never removes episodes deleted or renumbered upstream |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #624 | P0 | Series matching accepts releases of a different series | Open |
+| #625 | P0 | Season and episode parsing misreads releases and can grab the wrong content | Open |
 
-### Phase C: matching and rules (step 4)
+### 2.3. Movie matching
 
-Run beside the old engine, review differences, switch over, delete the old matching. Custom formats (#615) come last.
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #612 | P0 | Release matching accepts TV episodes, collections and other films as the movie | Open |
+| #613 | P1 | Title matching rejects correct releases for many common titles | Open |
+| #614 | P1 | CAM and telesync releases are not recognised and can be grabbed permanently | Open |
 
-| Issue | Priority | Task |
-|---|---|---|
-| #607 | P2 | Manual episode search is ignored for unmonitored episodes |
-| #612 | P0 | Release matching accepts TV episodes, collections and other films as the movie |
-| #613 | P1 | Title matching rejects correct releases for many common titles |
-| #614 | P1 | CAM and telesync releases are not recognised and can be grabbed permanently |
-| #624 | P0 | Series matching accepts releases of a different series |
-| #625 | P0 | Season and episode parsing misreads releases and can grab the wrong content |
-| #628 | P1 | Daily and anime series can never be grabbed automatically |
-| #637 | P2 | Wanted interactive search is unfiltered and can grab anything for an episode |
-| #615 | P1 | Custom formats and language rules are missing from the decision engine |
+### 2.4. Search behaviour
 
-### Phase D: indexers and the solver
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #628 | P1 | Daily and anime series can never be grabbed automatically | Open |
+| #607 | P2 | Manual episode search is ignored for unmonitored episodes | Open |
+| #637 | P2 | Wanted interactive search is unfiltered and can grab anything for an episode | Open |
+| #770 | P2 | Reject at grab a release which would split a multi-episode file | Open |
 
-Can run beside phases B and C.
+### 2.5. Indexer records
 
-| Issue | Priority | Task |
-|---|---|---|
-| #641 | P1 | Enforce per-indexer rate limits and query/grab limits |
-| #642 | P1 | Back off and disable failing indexers and raise a health warning |
-| #643 | P1 | Cache tracker sessions instead of logging in on every search and grab |
-| #644 | P1 | Treat challenge pages, login pages and unparsed responses as failures |
-| #645 | P1 | Apply Cloudflare clearance and proxy to release downloads |
-| #646 | P1 | Search indexers in parallel with a per-indexer deadline |
-| #647 | P1 | Stop the Cardigann engine dropping rows, fields and whole result sets |
-| #648 | P1 | Provide definition updates, custom definitions and alternate site URLs |
-| #649 | P1 | Episode, season and movie searches do not send proper search criteria |
-| #650 | P1 | Make the per-indexer Torznab feed usable by external apps |
-| #715 | P1 | GetIndexerByID always fails, so IRC grabs skip indexer login |
-| #716 | P1 | Indexer list query grows quadratically and hangs the Indexers page |
-| #651 | P2 | Fix template and filter incompatibilities that corrupt queries and links |
-| #653 | P2 | Validate generic Torznab/Newznab indexers and parse feeds like upstream |
-| #654 | P2 | Block or implement usenet, which can be added but never downloaded |
-| #655 | P2 | Bound solver concurrency and align its time budget with the Go client |
-| #656 | P2 | Restrict and authenticate the solver sidecar against SSRF |
-| #657 | P2 | Do not send tracker credentials or follow scraped links to arbitrary hosts |
-| #658 | P2 | Mask indexer API keys, passwords and cookies in API responses |
-| #659 | P2 | Send POST searches correctly when Cloudflare bypass is on |
-| #660 | P2 | Carry proxy and user agent through interactive login |
-| #661 | P2 | Parse the Cardigann catalog once instead of on every lookup |
-| #662 | P2 | Record every grab in indexer history and prune old history |
-| #663 | P2 | Add automated per-definition and sidecar contract tests |
-| #664 | P3 | Reuse or close proxy transports |
-| #725 | P2 | Indexers are referenced by name, which is neither unique nor stable |
+Can start at any time; small, and they unblock daily use.
 
-### Phase E: RSS sync (step 8)
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #715 | P1 | GetIndexerByID always fails, so IRC grabs skip indexer login | Open |
+| #716 | P1 | Indexer list query grows quadratically and hangs the Indexers page | Open |
+| #725 | P2 | Indexers are referenced by name, which is neither unique nor stable | Open |
+| #662 | P2 | Record every grab in indexer history and prune old history | Open |
 
-Needs Developer 1's phase C. Done when a new release is grabbed without a search.
+### 2.6. Indexer limits and failures
 
-| Issue | Priority | Task |
-|---|---|---|
-| #598 | P1 | No RSS sync; the whole wanted list is searched on every indexer hourly |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #641 | P1 | Enforce per-indexer rate limits and query/grab limits | Open |
+| #642 | P1 | Back off and disable failing indexers and raise a health warning | Open |
+| #644 | P1 | Treat challenge pages, login pages and unparsed responses as failures | Open |
 
-### Phase F: library parity (Radarr and Sonarr)
+### 2.7. Sessions, proxies and Cloudflare
 
-Build screens with Developer 3's shell once it is merged.
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #643 | P1 | Cache tracker sessions instead of logging in on every search and grab | Open |
+| #645 | P1 | Apply Cloudflare clearance and proxy to release downloads | Open |
+| #660 | P2 | Carry proxy and user agent through interactive login | Open |
+| #664 | P3 | Reuse or close proxy transports | Open |
+| #659 | P2 | Send POST searches correctly when Cloudflare bypass is on | Open |
 
-| Issue | Priority | Task |
-|---|---|---|
-| #621 | P2 | Add Movie defaults to monitoring the whole collection and cannot search on add |
-| #622 | P2 | Calendar iCal feed and global manual import are missing |
-| #743 | P2 | Add and edit parity for movies and series |
-| #744 | P2 | Import lists for movies and series |
-| #745 | P2 | Settings pages for quality definitions and tags |
-| #746 | P3 | Metadata files (NFO and artwork) for library items |
-| #727 | P3 | Two tag systems and ID arrays without referential integrity |
-| #706 | P2 | Series page spins forever on a non-numeric or slug URL |
-| #710 | P2 | Library pages download and render the whole library without virtualisation |
+### 2.8. Search requests
 
-### Phase G: music, then books
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #646 | P1 | Search indexers in parallel with a per-indexer deadline | Open |
+| #649 | P1 | Episode, season and movie searches do not send proper search criteria | Partial (#774 sends the series ids). Rest of the search criteria |
 
-Only after every P0 and P1 in all three briefs is closed. Design first.
+### 2.9. Cardigann engine
 
-| Issue | Priority | Task |
-|---|---|---|
-| #749 | P3 | Music library (Lidarr) |
-| #750 | P3 | Books library (Readarr behaviour, Hardcover metadata) |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #647 | P1 | Stop the Cardigann engine dropping rows, fields and whole result sets | Open |
+| #651 | P2 | Fix template and filter incompatibilities that corrupt queries and links | Open |
+| #661 | P2 | Parse the Cardigann catalog once instead of on every lookup | Open |
+| #663 | P2 | Add automated per-definition and sidecar contract tests | Open |
+| #648 | P1 | Provide definition updates, custom definitions and alternate site URLs | Open |
+
+### 2.10. Torznab and Usenet
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #650 | P1 | Make the per-indexer Torznab feed usable by external apps | Open |
+| #653 | P2 | Validate generic Torznab/Newznab indexers and parse feeds like upstream | Open |
+| #654 | P2 | Block or implement usenet, which can be added but never downloaded | Open |
+
+### 2.11. Solver and indexer secrets
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #655 | P2 | Bound solver concurrency and align its time budget with the Go client | Open |
+| #656 | P2 | Restrict and authenticate the solver sidecar against SSRF | Open |
+| #657 | P2 | Do not send tracker credentials or follow scraped links to arbitrary hosts | Open |
+| #658 | P2 | Mask indexer API keys, passwords and cookies in API responses | Open |
+
+### 2.12. Custom formats and quality
+
+After the engine switch-over.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #615 | P1 | Custom formats and language rules are missing from the decision engine | Open |
+| #745 | P2 | Settings pages for quality definitions and tags | Open |
+
+### 2.13. RSS sync
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #598 | P1 | No RSS sync; the whole wanted list is searched on every indexer hourly | Blocked: needs Developer 1's grab service |
+
+### 2.14. Add and edit
+
+Build screens with Developer 3's shell.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #621 | P2 | Add Movie defaults to monitoring the whole collection and cannot search on add | Open |
+| #743 | P2 | Add and edit parity for movies and series | Open |
+
+### 2.15. Import lists and calendar
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #744 | P2 | Import lists for movies and series | Open |
+| #622 | P2 | Calendar iCal feed and global manual import are missing | Open |
+
+### 2.16. Library pages and data
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #706 | P2 | Series page spins forever on a non-numeric or slug URL | Open |
+| #710 | P2 | Library pages download and render the whole library without virtualisation | Open |
+| #727 | P3 | Two tag systems and ID arrays without referential integrity | Open |
+| #746 | P3 | Metadata files (NFO and artwork) for library items | Open |
+
+### 2.17. Music, then books
+
+Only after every P0 and P1 in all three briefs is closed. Design first; a branch each.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #749 | P3 | Music library (Lidarr) | Open |
+| #750 | P3 | Books library (Readarr behaviour, Hardcover metadata) | Open |
 
 ## Review modules you close
 
@@ -134,5 +196,5 @@ Close each when all its sub-issues are closed and its comparison table has no op
 ## Start your session with
 
 > I am Developer 2. Read CLAUDE.md, docs/team/README.md, docs/team/developer-2-decisions.md and docs/design/decision-engine.md.
-> Then take my next unblocked issue: assign it to me, work in a new worktree and branch, write the tests first,
-> and open a pull request into dev.
+> Then take my next unblocked batch: assign its issues to me, work in one new worktree and branch, one commit per
+> issue with tests first, and open one pull request into dev which closes them all.
