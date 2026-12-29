@@ -14,8 +14,9 @@ type EpisodeNumbering struct {
 }
 
 // RenumberSeries moves a series' episode rows to other season and episode numbers in place (#629), so that their files,
-// history and monitoring stay with them. Episodes not named keep their numbers. When one of those holds a wanted
-// number, nothing changes and their ids are returned, for the user to resolve.
+// history and monitoring stay with them. Episodes not named keep their numbers. One of those which holds a wanted number
+// gives way if it has no file and no download on the way, and its row is removed. Otherwise nothing changes and the ids
+// of those which do not give way are returned, for the user to resolve.
 //
 // A season made to receive episodes is monitored if any of them came from a monitored one, and a season which the move
 // leaves empty is removed. A renumbered series is marked as TVDB numbered, which its refresh then reads. convertRequests
@@ -32,9 +33,10 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 		slot
 		seasonID  int
 		monitored bool // the season's
+		keep      bool // it has a file or a download on the way
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT e.id, s.season_number, e.episode_number, s.id, s.monitored
+		SELECT e.id, s.season_number, e.episode_number, s.id, s.monitored, e.has_file OR `+pendingGrab+`
 		FROM episode e JOIN season s ON s.id = e.season_id
 		WHERE s.series_id = $1
 		ORDER BY s.season_number, e.episode_number
@@ -46,7 +48,7 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 	for rows.Next() {
 		var id int
 		var r row
-		if err := rows.Scan(&id, &r.season, &r.number, &r.seasonID, &r.monitored); err != nil {
+		if err := rows.Scan(&id, &r.season, &r.number, &r.seasonID, &r.monitored, &r.keep); err != nil {
 			return nil, err
 		}
 		current[id], order = r, append(order, id)
@@ -74,15 +76,23 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 		requested[r.season][n.Season] = true
 		ids, left = append(ids, n.EpisodeID), append(left, r.seasonID)
 	}
+	var replaced []int
 	for _, id := range order {
-		if !moving[id] && wanted[current[id].slot] {
+		switch r := current[id]; {
+		case moving[id] || !wanted[r.slot]:
+		case r.keep:
 			blocked = append(blocked, id)
+		default:
+			replaced = append(replaced, id)
 		}
 	}
 	if len(blocked) > 0 || len(to) == 0 {
 		return blocked, nil
 	}
 
+	if err := removeEpisodes(ctx, tx, replaced); err != nil {
+		return nil, err
+	}
 	// Numbers no episode has, so that two can swap within the unique (season, number).
 	if _, err := tx.Exec(ctx, `UPDATE episode SET episode_number = -id WHERE id = ANY($1)`, ids); err != nil {
 		return nil, err

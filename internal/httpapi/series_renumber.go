@@ -34,6 +34,8 @@ type renumberPlan struct {
 	Unmapped []renumberEpisode `json:"unmapped"`
 	// Blockers say why the series cannot be renumbered now.
 	Blockers []string `json:"blockers"`
+	// Downloads counts the episodes with a download not yet imported. The user may give up on them to renumber.
+	Downloads int `json:"downloads"`
 
 	mapping []db.EpisodeNumbering
 }
@@ -72,13 +74,8 @@ func (s *Server) planRenumber(ctx context.Context, series models.SeriesLibraryEn
 	if unrecorded > 0 {
 		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Episodes with a file whose path is not recorded: %d. Make its folder available and run Refresh & Scan.", unrecorded))
 	}
-	// An import reads a file name against the episode numbers, and can replace files.
-	pending, err := db.CountPendingEpisodeGrabs(ctx, s.DB, series.ID)
-	if err != nil {
+	if plan.Downloads, err = db.CountPendingEpisodeGrabs(ctx, s.DB, series.ID); err != nil {
 		return plan, err
-	}
-	if pending > 0 {
-		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Downloads not yet imported: %d. Wait for them, or mark them as failed in History.", pending))
 	}
 
 	match := tvdb.Match(library, remote)
@@ -104,10 +101,11 @@ func (s *Server) planRenumber(ctx context.Context, series models.SeriesLibraryEn
 	}
 	for _, e := range match.Unmapped {
 		plan.Unmapped = append(plan.Unmapped, renumberEpisode{Title: e.Title, Season: e.Season, Episode: e.Number,
-			Removed: !hasFile[e.ID] && !listed[[2]int{e.Season, e.Number}]})
-		// The next refresh would write TheTVDB's episode of this number onto the row and its file.
-		if listed[[2]int{e.Season, e.Number}] {
-			plan.Blockers = append(plan.Blockers, fmt.Sprintf("S%02dE%02d %q matches nothing, and TheTVDB has another episode at that number.", e.Season, e.Number, e.Title))
+			Removed: !hasFile[e.ID]})
+		// The next refresh would write TheTVDB's episode of this number onto the row and its file. A row without a file
+		// is simply replaced.
+		if hasFile[e.ID] && listed[[2]int{e.Season, e.Number}] {
+			plan.Blockers = append(plan.Blockers, fmt.Sprintf("S%02dE%02d %q matches nothing, and TheTVDB has another episode at that number. Move its file out of the series folder, or delete it, and run Refresh & Scan.", e.Season, e.Number, e.Title))
 		}
 	}
 	return plan, nil
@@ -168,6 +166,11 @@ func (s *Server) handleRenumberSeries(w http.ResponseWriter, r *http.Request) {
 		writeRenumberError(w, err)
 		return
 	}
+	// An import reads a file name against the episode numbers, and can replace files.
+	giveUp := r.URL.Query().Get("giveUpDownloads") == "true"
+	if plan.Downloads > 0 && !giveUp {
+		plan.Blockers = append(plan.Blockers, fmt.Sprintf("Downloads not yet imported: %d. Wait for them, or give up on them.", plan.Downloads))
+	}
 	if len(plan.Blockers) == 0 && len(plan.mapping) == 0 {
 		plan.Blockers = append(plan.Blockers, "No episode could be matched with TheTVDB.")
 	}
@@ -179,6 +182,12 @@ func (s *Server) handleRenumberSeries(w http.ResponseWriter, r *http.Request) {
 	convertRequests := true
 	if details, err := tvDetails(series.TmdbID); err == nil {
 		convertRequests = metadataProvider(ctx, s.DB, details.Keywords) != settingsapi.MetadataProviderTvdb
+	}
+	if plan.Downloads > 0 {
+		if err := db.GiveUpEpisodeGrabs(ctx, s.DB, series.ID); err != nil {
+			writeRenumberError(w, err)
+			return
+		}
 	}
 	blocked, err := db.RenumberSeries(ctx, s.DB, series.ID, plan.mapping, convertRequests)
 	if err != nil {

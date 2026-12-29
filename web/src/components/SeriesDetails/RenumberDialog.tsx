@@ -20,6 +20,7 @@ interface Plan {
   changes: Renumbered[];
   unmapped: Renumbered[];
   blockers: string[];
+  downloads: number;
 }
 
 // Shows what numbering a series by TheTVDB would do, and does it (#800).
@@ -41,12 +42,16 @@ const RenumberDialog = ({
   });
   const [applying, setApplying] = useState(false);
   const [refused, setRefused] = useState<string[]>();
+  const [giveUp, setGiveUp] = useState(false);
   const blockers = refused ?? data?.blockers ?? [];
+  const waiting = !!data?.downloads && !giveUp;
 
   const apply = async () => {
     setApplying(true);
     try {
-      await axios.post(url);
+      await axios.post(url, undefined, {
+        params: giveUp ? { giveUpDownloads: true } : undefined,
+      });
       addToast(intl.formatMessage(messages.renumbered), {
         appearance: 'success',
         autoDismiss: true,
@@ -70,7 +75,7 @@ const RenumberDialog = ({
       cancelText={intl.formatMessage(messages.close)}
       onOk={apply}
       okText={intl.formatMessage(messages.renumber)}
-      okDisabled={!data || applying || blockers.length > 0}
+      okDisabled={!data || applying || waiting || blockers.length > 0}
       loading={!data && !error}
       dialogClass="!max-w-3xl"
     >
@@ -88,6 +93,23 @@ const RenumberDialog = ({
               {blocker}
             </p>
           ))}
+          {data.downloads > 0 && (
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={giveUp}
+                onChange={(e) => {
+                  setGiveUp(e.target.checked);
+                  setRefused(undefined);
+                }}
+              />
+              <span>
+                {intl.formatMessage(messages.renumbergiveup, {
+                  count: data.downloads,
+                })}
+              </span>
+            </label>
+          )}
           <h3 className="font-semibold">
             {intl.formatMessage(messages.renumberchanges, {
               count: data.changes.length,

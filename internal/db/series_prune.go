@@ -52,17 +52,38 @@ func PruneEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID int, season
 	}); err != nil {
 		return err
 	}
-	for _, statement := range []string{
-		`UPDATE download_history SET episode_id = NULL WHERE episode_id = ANY($1)`,
-		`DELETE FROM episode WHERE id = ANY($1)`,
-	} {
-		if _, err := tx.Exec(ctx, statement, gone); err != nil {
-			return err
-		}
+	if err := removeEpisodes(ctx, tx, gone); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM season s WHERE s.series_id = $1 AND NOT (s.season_number = ANY($2))
 		AND NOT EXISTS (SELECT 1 FROM episode WHERE season_id = s.id)`, seriesID, int32s(slices.Clone(seasons))); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// GiveUpEpisodeGrabs marks a series' downloads which are still to be imported as failed, so that they never are. The
+// downloads themselves are left in the client.
+func GiveUpEpisodeGrabs(ctx context.Context, pool *pgxpool.Pool, seriesID int) error {
+	_, err := pool.Exec(ctx, `
+		INSERT INTO download_history (episode_id, event_type, source_title, quality, torrent_hash, indexer_name)
+		SELECT g.episode_id, 'failed', g.source_title, g.quality, g.torrent_hash, g.indexer_name
+		FROM download_history g JOIN episode e ON e.id = g.episode_id JOIN season s ON s.id = e.season_id
+		WHERE s.series_id = $1 AND g.event_type = 'grabbed' AND g.torrent_hash IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM download_history d
+			WHERE d.torrent_hash = g.torrent_hash AND d.event_type IN ('imported', 'failed') AND d.id > g.id)`, seriesID)
+	return err
+}
+
+// removeEpisodes deletes episode rows. Their history stays, without the episode.
+func removeEpisodes(ctx context.Context, tx pgx.Tx, ids []int) error {
+	for _, statement := range []string{
+		`UPDATE download_history SET episode_id = NULL WHERE episode_id = ANY($1)`,
+		`DELETE FROM episode WHERE id = ANY($1)`,
+	} {
+		if _, err := tx.Exec(ctx, statement, ids); err != nil {
+			return err
+		}
+	}
+	return nil
 }

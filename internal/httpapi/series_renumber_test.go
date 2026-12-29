@@ -61,8 +61,7 @@ func TestPlanRenumber(t *testing.T) {
 		t.Errorf("plan %+v", got)
 	}
 
-	// Each of these stops it: a file with no path, a download on the way, and TVDB listing another episode at the
-	// number of an unmatched one.
+	// A file with no path stops it. A download on the way is counted, for the user to decide.
 	first, err := db.FindEpisode(ctx, s.DB, series.ID, 1, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +82,25 @@ func TestPlanRenumber(t *testing.T) {
 		t.Fatal(err)
 	}
 	blockers := strings.Join(got.Blockers, "\n")
-	for _, want := range []string{"not recorded", "not yet imported", "S01E02"} {
+	for _, want := range []string{"not recorded"} {
 		if !strings.Contains(blockers, want) {
 			t.Errorf("blockers lack %q:\n%s", want, blockers)
 		}
+	}
+	if got.Downloads != 1 || strings.Contains(blockers, "S01E02") {
+		t.Errorf("downloads %d, blockers:\n%s", got.Downloads, blockers)
+	}
+
+	// An unmatched episode at a number TVDB uses stops it only when it has a file.
+	second, err := db.FindEpisode(ctx, s.DB, series.ID, 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MarkEpisodeImported(ctx, s.DB, second.ID, "720p"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = plan(); err != nil || !strings.Contains(strings.Join(got.Blockers, "\n"), "S01E02") {
+		t.Errorf("an unmatched file: %v, %v", got.Blockers, err)
 	}
 }
 
@@ -177,5 +191,55 @@ func TestSeriesNumberingFollowsTheLibrary(t *testing.T) {
 	}
 	if got := s.seriesNumbering(ctx, added.TmdbID, nil); got != "tvdb" {
 		t.Errorf("after adding: %q", got)
+	}
+}
+
+// A download which will never finish can be given up, and an unmatched episode without a file gives way to the episode
+// which moves onto its number.
+func TestRenumberWithAStuckDownloadAndAnUnmatchedSpecial(t *testing.T) {
+	s, series, season, _ := oneEpisodeSeries(t)
+	ctx := context.Background()
+	if err := db.AddEpisode(ctx, s.DB, season, 2, "Unmatched", "2024-03-03", "", 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSeriesExternalIDs(ctx, s.DB, series.ID, 42, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	first, err := db.FindEpisode(ctx, s.DB, series.ID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AddEpisodeDownloadHistory(ctx, s.DB, first.ID, "grabbed", "r", "720p", "stuck", "i"); err != nil {
+		t.Fatal(err)
+	}
+	fakeTVDBList(t, []tvdb.Episode{{ID: 10, SeasonNumber: 1, EpisodeNumber: 2, Name: "One", AirDate: "2024-01-01"}}, nil)
+	previous := tvDetails
+	t.Cleanup(func() { tvDetails = previous })
+	tvDetails = func(int) (tmdb.TvDetails, error) { return tmdb.TvDetails{}, nil }
+
+	post := func(target string) int {
+		t.Helper()
+		route := chi.NewRouteContext()
+		route.URLParams.Add("id", strconv.Itoa(series.ID))
+		request := httptest.NewRequest(http.MethodPost, target, nil)
+		response := httptest.NewRecorder()
+		s.handleRenumberSeries(response, request.WithContext(context.WithValue(ctx, chi.RouteCtxKey, route)))
+		return response.Code
+	}
+	if code := post("/"); code != http.StatusConflict {
+		t.Fatalf("with a download on the way: %d", code)
+	}
+	if code := post("/?giveUpDownloads=true"); code != http.StatusOK {
+		t.Fatalf("giving up: %d", code)
+	}
+	if n, err := db.CountPendingEpisodeGrabs(ctx, s.DB, series.ID); err != nil || n != 0 {
+		t.Errorf("pending %d, %v", n, err)
+	}
+	episodes, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(episodes) != 1 || episodes[0].ID != first.ID || episodes[0].EpisodeNumber != 2 {
+		t.Errorf("episodes %+v", episodes)
 	}
 }

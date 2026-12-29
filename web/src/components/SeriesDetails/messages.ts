@@ -19,7 +19,9 @@ const messages = defineMessages('components.SeriesDetails', {
   renumberunmapped:
     '{count, plural, one {# episode has no match on TheTVDB} other {# episodes have no match on TheTVDB}}',
   renumberremoved:
-    'will be removed: no file, and not on TheTVDB',
+    'will be replaced or removed: it has no file',
+  renumbergiveup:
+    'Give up on {count, plural, one {# download which is} other {# downloads which are}} not imported yet. It stays in the download client and is never imported.',
   manageepisodes: 'Manage Episodes',
   history: 'History',
   episodemonitoring: 'Episode Monitoring',
