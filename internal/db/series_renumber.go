@@ -18,8 +18,9 @@ type EpisodeNumbering struct {
 // number, nothing changes and their ids are returned, for the user to resolve.
 //
 // A season made to receive episodes is monitored if any of them came from a monitored one, and a season which the move
-// leaves empty is removed. A renumbered series is marked as TVDB numbered, which its refresh then reads.
-func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []EpisodeNumbering) (blocked []int, err error) {
+// leaves empty is removed. A renumbered series is marked as TVDB numbered, which its refresh then reads. convertRequests
+// rewrites the season numbers of its requests too (#684).
+func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []EpisodeNumbering, convertRequests bool) (blocked []int, err error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -57,6 +58,7 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 	moving, wanted := map[int]bool{}, map[slot]bool{}
 	monitored := map[int]bool{} // by new season number
 	var ids, left []int         // the moving rows, and the seasons they leave
+	requested := map[int]map[int]bool{}
 	for _, n := range to {
 		r, ok := current[n.EpisodeID]
 		target := slot{n.Season, n.Number}
@@ -66,6 +68,10 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 		}
 		moving[n.EpisodeID], wanted[target] = true, true
 		monitored[n.Season] = monitored[n.Season] || r.monitored
+		if requested[r.season] == nil {
+			requested[r.season] = map[int]bool{}
+		}
+		requested[r.season][n.Season] = true
 		ids, left = append(ids, n.EpisodeID), append(left, r.seasonID)
 	}
 	for _, id := range order {
@@ -105,6 +111,11 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 		DELETE FROM season s WHERE s.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM episode WHERE season_id = s.id)`,
 		left); err != nil {
 		return nil, err
+	}
+	if convertRequests {
+		if err := renumberRequests(ctx, tx, seriesID, requested); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE series_library SET numbering = 'tvdb' WHERE id = $1`, seriesID); err != nil {
 		return nil, err
