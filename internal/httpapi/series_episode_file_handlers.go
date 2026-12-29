@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,21 +55,34 @@ func releaseGroup(path string) string {
 	return m[1]
 }
 
-// findEpisodeFile looks through a series' folder for the file holding an
-// episode, for one marked downloaded before its path was recorded.
-func (s *Server) findEpisodeFile(ctx context.Context, series models.SeriesLibraryEntry, episodeID int) string {
+// findEpisodeFile looks through a series' folder for the file holding an episode, and returns it with every episode
+// the file holds. As in the scan, a recorded file belongs to the episodes it is recorded on; only a file which is not
+// recorded is matched by its name, for one marked downloaded before its path was recorded.
+func (s *Server) findEpisodeFile(ctx context.Context, series models.SeriesLibraryEntry, episodeID int) (string, []int) {
 	files, err := seriesVideoFiles(seriesDir(series))
 	if err != nil {
-		return ""
+		return "", nil
 	}
+	recorded, err := db.ListEpisodeFiles(ctx, s.DB, series.ID)
+	if err != nil {
+		applog.Warnf("Series", "finding the file of episode %d: %v", episodeID, err)
+		return "", nil
+	}
+	known := knownFiles(files, recorded)
 	for _, file := range files {
-		for _, id := range s.matchEpisodes(ctx, series, filepath.Base(file)) {
-			if id == episodeID {
-				return file
-			}
+		if slices.Contains(known[file], episodeID) {
+			return file, known[file]
 		}
 	}
-	return ""
+	for _, file := range files {
+		if known[file] != nil {
+			continue
+		}
+		if ids := s.matchEpisodes(ctx, series, filepath.Base(file)); slices.Contains(ids, episodeID) {
+			return file, ids
+		}
+	}
+	return "", nil
 }
 
 // handleGetEpisodeFile implements GET /api/v1/series/{id}/episodes/{episodeId}/file.
@@ -112,9 +126,10 @@ func (s *Server) handleGetEpisodeFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := episode.Path
+	var held []int
 	info, statErr := os.Stat(path)
 	if path == "" || statErr != nil {
-		path = s.findEpisodeFile(r.Context(), series, episodeID)
+		path, held = s.findEpisodeFile(r.Context(), series, episodeID)
 		info, statErr = os.Stat(path)
 	}
 	if statErr != nil {
@@ -129,8 +144,17 @@ func (s *Server) handleGetEpisodeFile(w http.ResponseWriter, r *http.Request) {
 	res.Status, res.Path, res.Size = "downloaded", path, info.Size()
 	res.ReleaseGroup = releaseGroup(path)
 	if path != episode.Path || info.Size() != episode.Size {
-		if err := db.SetEpisodeFile(r.Context(), s.DB, episodeID, path, info.Size()); err != nil {
-			applog.Warnf("Series", "recording the file of episode %d: %v", episodeID, err)
+		// A file of several episodes is recorded on all of them: once recorded, its name is not read again.
+		record := []int{episodeID}
+		for _, e := range episodes {
+			if e.ID != episodeID && e.HasFile && e.Path == "" && slices.Contains(held, e.ID) {
+				record = append(record, e.ID)
+			}
+		}
+		for _, id := range record {
+			if err := db.SetEpisodeFile(r.Context(), s.DB, id, path, info.Size()); err != nil {
+				applog.Warnf("Series", "recording the file of episode %d: %v", id, err)
+			}
 		}
 	}
 	if mediamanage.Current().EnableMediaInfo {

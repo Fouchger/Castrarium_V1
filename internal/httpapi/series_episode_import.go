@@ -159,7 +159,7 @@ func (s *Server) episodeRenames(ctx context.Context, series models.SeriesLibrary
 		}
 		path := e.Path
 		if info, err := os.Stat(path); path == "" || err != nil || info.IsDir() {
-			if path = s.findEpisodeFile(ctx, series, e.ID); path == "" {
+			if path, _ = s.findEpisodeFile(ctx, series, e.ID); path == "" {
 				continue
 			}
 		}
