@@ -30,6 +30,7 @@ export interface Series {
   originalCountry?: string;
   rating: number;
   monitorNewItems: 'all' | 'none';
+  numbering?: 'tmdb' | 'tvdb';
   language: string;
   nextAiring?: string;
   previousAiring?: string;

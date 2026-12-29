@@ -3,11 +3,18 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/settingsapi"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/Fouchger/Castrarium/internal/tvdb"
 )
 
@@ -49,8 +56,8 @@ func TestPlanRenumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Blockers) != 0 || len(got.Unmapped) != 1 || got.Unmapped[0].Episode != 2 ||
-		!slices.Equal(got.Changes, []renumberEpisode{{"One", 1, 1, 2, 1}}) {
+	if len(got.Blockers) != 0 || len(got.Unmapped) != 1 || got.Unmapped[0].Episode != 2 || !got.Unmapped[0].Removed ||
+		!slices.Equal(got.Changes, []renumberEpisode{{Title: "One", Season: 1, Episode: 1, NewSeason: 2, NewEpisode: 1}}) {
 		t.Errorf("plan %+v", got)
 	}
 
@@ -80,5 +87,95 @@ func TestPlanRenumber(t *testing.T) {
 		if !strings.Contains(blockers, want) {
 			t.Errorf("blockers lack %q:\n%s", want, blockers)
 		}
+	}
+}
+
+// Applying renumbers the rows, adds what TVDB has more, removes what it no longer lists and marks the series.
+func TestRenumberSeriesAndRefresh(t *testing.T) {
+	s, series, season, _ := oneEpisodeSeries(t)
+	ctx := context.Background()
+	if err := db.AddEpisode(ctx, s.DB, season, 2, "Gone", "2024-03-03", "", 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSeriesExternalIDs(ctx, s.DB, series.ID, 42, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	first, err := db.FindEpisode(ctx, s.DB, series.ID, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeTVDBList(t, []tvdb.Episode{
+		{ID: 10, SeasonNumber: 2, EpisodeNumber: 1, Name: "One", AirDate: "2024-01-01"},
+		{ID: 11, SeasonNumber: 2, EpisodeNumber: 2, Name: "New", AirDate: "2025-01-01"},
+	}, nil)
+	previous := tvDetails
+	t.Cleanup(func() { tvDetails = previous })
+	tvDetails = func(int) (tmdb.TvDetails, error) { return tmdb.TvDetails{}, nil }
+
+	route := chi.NewRouteContext()
+	route.URLParams.Add("id", strconv.Itoa(series.ID))
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
+	response := httptest.NewRecorder()
+	s.handleRenumberSeries(response, request.WithContext(context.WithValue(ctx, chi.RouteCtxKey, route)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", response.Code, response.Body)
+	}
+	episodes, err := db.ListSeriesEpisodes(ctx, s.DB, series.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, e := range episodes {
+		got[e.Title] = e.SeasonNumber*100 + e.EpisodeNumber
+		if e.Title == "One" && e.ID != first.ID {
+			t.Errorf("the row of the first episode was replaced")
+		}
+	}
+	if len(got) != 2 || got["One"] != 201 || got["New"] != 202 {
+		t.Errorf("episodes %v", got)
+	}
+	stored, err := db.GetSeriesLibraryEntry(ctx, s.DB, series.ID)
+	if err != nil || stored.Numbering != "tvdb" {
+		t.Errorf("numbering %q, %v", stored.Numbering, err)
+	}
+}
+
+// A new series takes the provider's numbering, which the title page showed; one already in the library keeps its own.
+func TestSeriesNumberingFollowsTheLibrary(t *testing.T) {
+	s, series, _, _ := oneEpisodeSeries(t)
+	ctx := context.Background()
+	before, err := settingsapi.Get(ctx, s.DB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(provider string) {
+		t.Helper()
+		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) { m.MetadataSettings.Tv = provider }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { set(before.MetadataSettings.Tv) })
+	set(settingsapi.MetadataProviderTvdb)
+	fakeTVDBList(t, []tvdb.Episode{{ID: 10, SeasonNumber: 3, EpisodeNumber: 1, Name: "TVDB"}}, nil)
+
+	if got := s.seriesNumbering(ctx, series.TmdbID, nil); got != "tmdb" {
+		t.Errorf("a TMDB numbered series shows %q", got)
+	}
+	if got := s.seriesNumbering(ctx, 999, nil); got != "tvdb" {
+		t.Errorf("a series not in the library shows %q", got)
+	}
+	added, err := db.AddSeriesToLibrary(ctx, s.DB, 2, "New", 2024, "", series.QualityProfileID, series.RootFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetSeriesExternalIDs(ctx, s.DB, added.ID, 43, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	syncSeriesEpisodes(ctx, s.DB, added.ID, added.TmdbID, tmdb.TvDetails{TvdbID: 43})
+	if _, err := db.FindEpisode(ctx, s.DB, added.ID, 3, 1); err != nil {
+		t.Errorf("the new series was not numbered by TVDB: %v", err)
+	}
+	if got := s.seriesNumbering(ctx, added.TmdbID, nil); got != "tvdb" {
+		t.Errorf("after adding: %q", got)
 	}
 }

@@ -6,6 +6,20 @@ const messages = defineMessages('components.SeriesDetails', {
   refreshscan: 'Refresh & Scan',
   searchmonitored: 'Search Monitored',
   previewrename: 'Preview Rename',
+  tvdbnumbering:
+    'TVDB Numbering',
+  renumber:
+    'Renumber',
+  renumbered:
+    'Series renumbered to TheTVDB numbering.',
+  renumberhelp:
+    'Number this series as TheTVDB does, which is how releases are named. Files, history and monitoring stay with their episodes. Use Preview Rename afterwards to rename the files.',
+  renumberchanges:
+    '{count, plural, =0 {No episode changes number} one {# episode changes number} other {# episodes change number}}',
+  renumberunmapped:
+    '{count, plural, one {# episode has no match on TheTVDB} other {# episodes have no match on TheTVDB}}',
+  renumberremoved:
+    'will be removed: no file, and not on TheTVDB',
   manageepisodes: 'Manage Episodes',
   history: 'History',
   episodemonitoring: 'Episode Monitoring',

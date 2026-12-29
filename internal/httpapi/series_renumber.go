@@ -22,6 +22,8 @@ type renumberEpisode struct {
 	Episode    int    `json:"episode"`
 	NewSeason  int    `json:"newSeason"`
 	NewEpisode int    `json:"newEpisode"`
+	// Removed is set on an unmatched episode which the refresh after renumbering removes.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // renumberPlan is what renumbering a series to TVDB's numbers would do (#800).
@@ -92,11 +94,17 @@ func (s *Server) planRenumber(ctx context.Context, series models.SeriesLibraryEn
 		plan.mapping = append(plan.mapping, db.EpisodeNumbering{EpisodeID: e.ID, Season: to.SeasonNumber, Number: to.EpisodeNumber,
 			Absolute: to.AbsoluteNumber, TvdbID: to.ID, Title: to.Name, AirDate: to.AirDate})
 		if to.SeasonNumber != e.SeasonNumber || to.EpisodeNumber != e.EpisodeNumber {
-			plan.Changes = append(plan.Changes, renumberEpisode{e.Title, e.SeasonNumber, e.EpisodeNumber, to.SeasonNumber, to.EpisodeNumber})
+			plan.Changes = append(plan.Changes, renumberEpisode{Title: e.Title, Season: e.SeasonNumber, Episode: e.EpisodeNumber,
+				NewSeason: to.SeasonNumber, NewEpisode: to.EpisodeNumber})
 		}
 	}
+	hasFile := map[int]bool{}
+	for _, e := range rows {
+		hasFile[e.ID] = e.HasFile
+	}
 	for _, e := range match.Unmapped {
-		plan.Unmapped = append(plan.Unmapped, renumberEpisode{Title: e.Title, Season: e.Season, Episode: e.Number})
+		plan.Unmapped = append(plan.Unmapped, renumberEpisode{Title: e.Title, Season: e.Season, Episode: e.Number,
+			Removed: !hasFile[e.ID] && !listed[[2]int{e.Season, e.Number}]})
 		// The next refresh would write TheTVDB's episode of this number onto the row and its file.
 		if listed[[2]int{e.Season, e.Number}] {
 			plan.Blockers = append(plan.Blockers, fmt.Sprintf("S%02dE%02d %q matches nothing, and TheTVDB has another episode at that number.", e.Season, e.Number, e.Title))
