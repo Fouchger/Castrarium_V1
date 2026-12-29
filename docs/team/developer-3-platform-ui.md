@@ -69,11 +69,11 @@ Can start now.
 
 ### 3.5. Docker access, secrets and VPN safety
 
-The design (#803) proposes a controller container for #557. The other three can go ahead.
+The design (#803) proposes a controller container for #557. Do not build it until Fouchger says so. The other three can go ahead.
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
-| #557 | P1 | Socket proxy still grants host root; compose comments claim the opposite | Blocked: waits for the design in #803 to be merged |
+| #557 | P1 | Socket proxy still grants host root; compose comments claim the opposite | Blocked: waits for the go-ahead to build the new design (#803, merged) |
 | #677 | P2 | Every VPN, WebUI and Docker Hub secret is exposed to containers that do not need it | Open |
 | #680 | P2 | The UI can disable the VPN kill switch, and gluetun restarts strand qBittorrent | Open |
 | #569 | P2 | Flat network with fixed DB password lets any sidecar reach Postgres and Redis | Open |
