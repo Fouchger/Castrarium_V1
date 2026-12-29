@@ -26,6 +26,7 @@ Read first: [team rules and coverage](README.md), [target architecture](../desig
 | #785 | Library episodes mapped to TVDB numbering | #786 |
 | #791 | Scans keep recorded files with their episodes | #794 |
 | #796 | Episode rows can be renumbered in place | #797 |
+| #799 | A renumbered series refreshes from TheTVDB | #802 |
 
 ## Your work, in order
 
@@ -38,12 +39,9 @@ Developer 1 reviews the episode-row changes.
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
-| #629 | P1 | No scene or TVDB numbering, and TVDB setting disagrees with the library | Partial (#786 maps the numbering). Remap the library |
-| #799 | P1 | Refresh a renumbered series from TVDB | In progress |
-| #800 | P1 | Renumber existing series and report what could not be mapped | Open. After #799 |
-| #798 | P1 | Apply TVDB numbering to existing series safely | Covered by #799 and #800; to be closed as a duplicate |
-| #721 | P2 | Series refresh never removes episodes deleted or renumbered upstream | Open |
-| #684 | P1 | Season requests use TVDB numbering while the library uses TMDB numbering | Open |
+| #800 | P1 | Renumber existing series and report what could not be mapped | Partly done on `issue-629-series-numbering`, no pull request. Include the point from the review on #802 |
+| #721 | P2 | Series refresh never removes episodes deleted or renumbered upstream | Partly done on `issue-629-series-numbering`, no pull request |
+| #684 | P1 | Season requests use TVDB numbering while the library uses TMDB numbering | Partly done on `issue-629-series-numbering`, no pull request |
 
 ### 2.2. Series matching
 
@@ -51,6 +49,7 @@ Run the new engine beside the old one, review the differences, then switch over.
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
+| #805 | P0 | Build the matching and rules engine in `internal/core/decision` | Open. First: the rest of this batch and 2.3 need it |
 | #624 | P0 | Series matching accepts releases of a different series | Open |
 | #625 | P0 | Season and episode parsing misreads releases and can grab the wrong content | Open |
 
@@ -62,7 +61,15 @@ Run the new engine beside the old one, review the differences, then switch over.
 | #613 | P1 | Title matching rejects correct releases for many common titles | Open |
 | #614 | P1 | CAM and telesync releases are not recognised and can be grabbed permanently | Open |
 
-### 2.4. Search behaviour
+### 2.4. Scene mapping and aliases
+
+Alternative titles and your own aliases first; TheXEM later.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #629 | P1 | No scene or TVDB numbering, and TVDB setting disagrees with the library | Partial (#786, #794, #797, #802). Left after batch 2.1: scene numbers, alternative titles and your own aliases. Use `Part of #629` until done |
+
+### 2.5. Search behaviour
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -71,7 +78,7 @@ Run the new engine beside the old one, review the differences, then switch over.
 | #637 | P2 | Wanted interactive search is unfiltered and can grab anything for an episode | Open |
 | #770 | P2 | Reject at grab a release which would split a multi-episode file | Open |
 
-### 2.5. Indexer records
+### 2.6. Indexer records
 
 Can start at any time; small, and they unblock daily use.
 
@@ -82,7 +89,7 @@ Can start at any time; small, and they unblock daily use.
 | #725 | P2 | Indexers are referenced by name, which is neither unique nor stable | Open |
 | #662 | P2 | Record every grab in indexer history and prune old history | Open |
 
-### 2.6. Indexer limits and failures
+### 2.7. Indexer limits and failures
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -90,7 +97,7 @@ Can start at any time; small, and they unblock daily use.
 | #642 | P1 | Back off and disable failing indexers and raise a health warning | Open |
 | #644 | P1 | Treat challenge pages, login pages and unparsed responses as failures | Open |
 
-### 2.7. Sessions, proxies and Cloudflare
+### 2.8. Sessions, proxies and Cloudflare
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -100,14 +107,14 @@ Can start at any time; small, and they unblock daily use.
 | #664 | P3 | Reuse or close proxy transports | Open |
 | #659 | P2 | Send POST searches correctly when Cloudflare bypass is on | Open |
 
-### 2.8. Search requests
+### 2.9. Search requests
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
 | #646 | P1 | Search indexers in parallel with a per-indexer deadline | Open |
 | #649 | P1 | Episode, season and movie searches do not send proper search criteria | Partial (#774 sends the series ids). Rest of the search criteria |
 
-### 2.9. Cardigann engine
+### 2.10. Cardigann engine
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -117,7 +124,7 @@ Can start at any time; small, and they unblock daily use.
 | #663 | P2 | Add automated per-definition and sidecar contract tests | Open |
 | #648 | P1 | Provide definition updates, custom definitions and alternate site URLs | Open |
 
-### 2.10. Torznab and Usenet
+### 2.11. Torznab and Usenet
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -125,7 +132,7 @@ Can start at any time; small, and they unblock daily use.
 | #653 | P2 | Validate generic Torznab/Newznab indexers and parse feeds like upstream | Open |
 | #654 | P2 | Block or implement usenet, which can be added but never downloaded | Open |
 
-### 2.11. Solver and indexer secrets
+### 2.12. Solver and indexer secrets
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -134,7 +141,7 @@ Can start at any time; small, and they unblock daily use.
 | #657 | P2 | Do not send tracker credentials or follow scraped links to arbitrary hosts | Open |
 | #658 | P2 | Mask indexer API keys, passwords and cookies in API responses | Open |
 
-### 2.12. Custom formats and quality
+### 2.13. Custom formats and quality
 
 After the engine switch-over.
 
@@ -143,13 +150,13 @@ After the engine switch-over.
 | #615 | P1 | Custom formats and language rules are missing from the decision engine | Open |
 | #745 | P2 | Settings pages for quality definitions and tags | Open |
 
-### 2.13. RSS sync
+### 2.14. RSS sync
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
 | #598 | P1 | No RSS sync; the whole wanted list is searched on every indexer hourly | Blocked: needs Developer 1's grab service |
 
-### 2.14. Add and edit
+### 2.15. Add and edit
 
 Build screens with Developer 3's shell.
 
@@ -158,14 +165,14 @@ Build screens with Developer 3's shell.
 | #621 | P2 | Add Movie defaults to monitoring the whole collection and cannot search on add | Open |
 | #743 | P2 | Add and edit parity for movies and series | Open |
 
-### 2.15. Import lists and calendar
+### 2.16. Import lists and calendar
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
 | #744 | P2 | Import lists for movies and series | Open |
 | #622 | P2 | Calendar iCal feed and global manual import are missing | Open |
 
-### 2.16. Library pages and data
+### 2.17. Library pages and data
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -174,7 +181,7 @@ Build screens with Developer 3's shell.
 | #727 | P3 | Two tag systems and ID arrays without referential integrity | Open |
 | #746 | P3 | Metadata files (NFO and artwork) for library items | Open |
 
-### 2.17. Music, then books
+### 2.18. Music, then books
 
 Only after every P0 and P1 in all three briefs is closed. Design first; a branch each.
 
