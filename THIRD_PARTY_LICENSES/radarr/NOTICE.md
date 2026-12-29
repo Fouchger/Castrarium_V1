@@ -54,3 +54,4 @@ Radarr has no equivalent.
 | 2026-12-28 | `internal/mediamanage/types.go` | `MediaFiles/MediaFileExtensions.cs` at `1652275` | `.mk3d` among the video extensions (#611) |
 | 2026-12-29 | `internal/backup/`, `internal/httpapi/backup_handlers.go`, `cmd/server/backup.go` | `NzbDrone.Core/Backup/BackupService.cs`, `Radarr.Api.V3/System/Backup/BackupController.cs` at `1652275` | Backup kinds, schedule, retention, restore and the `/system/backup` routes (#718), written in Go for PostgreSQL |
 | 2026-12-29 | `internal/core/decision/match.go` | `Parser/ParsingService.cs` at `1652275` | Movie title and year matching, rewritten in Go (#805) |
+| 2026-12-29 | `internal/core/decision/rule_hardcoded_subs.go` | `DecisionEngine/Specifications/HardcodeSubsSpecification.cs` at `1652275` | Rewritten in Go (#805) |
