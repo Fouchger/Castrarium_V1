@@ -18,6 +18,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/autosearch"
 	"github.com/Fouchger/Castrarium/internal/backup"
 	"github.com/Fouchger/Castrarium/internal/config"
+	"github.com/Fouchger/Castrarium/internal/core/sched"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/downloaders"
@@ -297,7 +298,7 @@ func main() {
 	}
 	jobs.Register("backup", "Backup", time.Hour, runBackup)
 	go runBackup(ctx)
-	jobs.StartAll(ctx)
+	jobs.StartAll(ctx, sched.Store{Pool: pool})
 	go httpapi.RefreshUnrefreshedSeries(ctx, pool)
 	go httpapi.RefreshMovies(ctx, pool, true)
 
