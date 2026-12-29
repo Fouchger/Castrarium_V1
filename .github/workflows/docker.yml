@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [dev, main]
 
+# A new commit on a pull request cancels its older run. Pushes to dev and main
+# each get a group of their own, so publishing is never cancelled or queued.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -32,11 +38,25 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       promoted: ${{ steps.check.outputs.promoted }}
+      docs_only: ${{ steps.changes.outputs.docs_only }}
+      cfsolver: ${{ steps.changes.outputs.cfsolver }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         with:
-          fetch-depth: 0
+          # A pull request needs only its merge commit and that commit's base.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+
+      - run: bash test/ci_scripts_test.sh
+
+      # What a pull request changed decides what it has to test and build (#789).
+      # A push always does everything.
+      - id: changes
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --no-renames --name-only HEAD^1 HEAD | bash .github/scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'docs_only=false\ncfsolver=true\n' >> "$GITHUB_OUTPUT"
+          fi
 
       - id: check
         run: |
@@ -55,7 +75,7 @@ jobs:
   test:
     name: test
     needs: check
-    if: needs.check.outputs.promoted != 'true'
+    if: needs.check.outputs.promoted != 'true' && needs.check.outputs.docs_only != 'true'
     uses: ./.github/workflows/test.yml
 
   # Boots the stack users install (docker-compose.release.yml) from images
@@ -63,7 +83,7 @@ jobs:
   smoke:
     name: smoke
     needs: check
-    if: needs.check.outputs.promoted != 'true'
+    if: needs.check.outputs.promoted != 'true' && needs.check.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -96,7 +116,20 @@ jobs:
           cache-from: type=gha,scope=grabber
           cache-to: type=gha,mode=max,scope=grabber
 
+      # On a pull request which leaves cfsolver-py/ alone, the image dev already
+      # published is the same one, and building it takes minutes. Built here if
+      # it cannot be pulled.
+      - name: Use the published cfsolver image
+        id: cfsolver
+        if: needs.check.outputs.cfsolver != 'true'
+        run: |
+          published=ghcr.io/fouchger/castrarium-cfsolver:dev
+          if docker pull -q "$published" && docker tag "$published" ghcr.io/fouchger/castrarium-cfsolver:latest; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build cfsolver image
+        if: steps.cfsolver.outputs.published != 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ./cfsolver-py
@@ -122,7 +155,8 @@ jobs:
   build-app:
     name: build-app
     needs: [check, test, smoke]
-    if: needs.check.outputs.promoted != 'true'
+    # Pull requests push nothing, and smoke has already built every image (#789).
+    if: github.event_name == 'push' && needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -166,25 +200,31 @@ jobs:
 
   # The required check. It is separate from build-app because GitHub counts a
   # skipped job as passing: this one always runs, cancelled runs included, and
-  # fails unless everything before it succeeded.
+  # fails unless everything this run needed succeeded (.github/scripts/ci-gate.sh).
   build:
     name: build
     needs: [check, test, smoke, build-app]
     if: always() && needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
     steps:
-      - name: Require tests, smoke test and app image to have succeeded
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Require every job this run needed to have succeeded
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+          EVENT: ${{ github.event_name }}
+          DOCS_ONLY: ${{ needs.check.outputs.docs_only }}
+          CHECK: ${{ needs.check.result }}
+          TEST: ${{ needs.test.result }}
+          SMOKE: ${{ needs.smoke.result }}
+          APP: ${{ needs['build-app'].result }}
+        run: bash .github/scripts/ci-gate.sh
 
   build-cfsolver:
     name: build-cfsolver
     needs: [check, test, smoke]
-    if: needs.check.outputs.promoted != 'true'
+    if: github.event_name == 'push' && needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -227,7 +267,7 @@ jobs:
   build-grabber:
     name: build-grabber
     needs: [check, test, smoke]
-    if: needs.check.outputs.promoted != 'true'
+    if: github.event_name == 'push' && needs.check.outputs.promoted != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
