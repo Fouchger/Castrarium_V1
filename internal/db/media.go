@@ -20,6 +20,9 @@ var ErrDuplicateRequest = errors.New("request for this media already exists")
 // ErrBlocklistedMedia mirrors upstream's BlocklistedMediaError.
 var ErrBlocklistedMedia = errors.New("this media is blocklisted")
 
+// ErrMediaAvailable refuses a request for a movie which is already available.
+var ErrMediaAvailable = errors.New("this movie is already available")
+
 // CountMedia returns the total number of media items tracked, for Settings
 // > About.
 func CountMedia(ctx context.Context, pool *pgxpool.Pool) (int, error) {
@@ -235,6 +238,10 @@ func CreateRequest(ctx context.Context, pool *pgxpool.Pool, mediaType string, tm
 
 	if media.Status == models.MediaStatusBlocklisted {
 		return models.MediaRequest{}, ErrBlocklistedMedia
+	}
+	// A movie the media server already has would be downloaded a second time.
+	if mediaType == "movie" && media.Status == models.MediaStatusAvailable {
+		return models.MediaRequest{}, ErrMediaAvailable
 	}
 
 	active, err := activeRequestSeasons(ctx, tx, media.ID)

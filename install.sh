@@ -114,8 +114,6 @@ fi
 if [[ "$PORT" != "5056" ]]; then
   sed -i "s|'5056:5055'|'${PORT}:5055'|" docker-compose.yml.new
 fi
-mv docker-compose.yml.new docker-compose.yml
-ok "Wrote ${INSTALL_DIR}/docker-compose.yml (image tag: ${IMAGE_TAG}, port: ${PORT})"
 
 # .env holds VPN, qBittorrent and Docker Hub credentials: owner-only, including
 # one left readable by an earlier version of this script.
@@ -141,10 +139,28 @@ else
 fi
 chmod 600 .env
 
-# --- Start --------------------------------------------------------------
+# --- Images -------------------------------------------------------------
+# Pulled before anything is stopped: if this fails, the install is untouched.
 info "Pulling the ${IMAGE_TAG} image ..."
-docker compose pull
+docker compose -f docker-compose.yml.new pull
 
+# --- PostgreSQL major upgrade ------------------------------------------
+# A newer postgres major cannot open the old data folder, so it is converted
+# first (#717). The new compose file only replaces the old one afterwards: if
+# the upgrade fails, this install is left as it was.
+PG_MAJOR="$(sed -n 's/^ *image: postgres:\([0-9]*\).*/\1/p' docker-compose.yml.new | head -1)"
+# The script also runs once the new data exists, to check that the old data
+# has not been used since it was copied.
+if [[ -n "$PG_MAJOR" ]] && compgen -G 'appdata/postgres/*/docker/PG_VERSION' >/dev/null; then
+  curl -fsSL "${REPO_RAW}/scripts/upgrade-postgres.sh" -o upgrade-postgres.sh
+  bash upgrade-postgres.sh "$INSTALL_DIR" "$PG_MAJOR" \
+    || fail "The database upgrade failed. docker-compose.yml was not changed, so this install still runs as before."
+fi
+
+mv docker-compose.yml.new docker-compose.yml
+ok "Wrote ${INSTALL_DIR}/docker-compose.yml (image tag: ${IMAGE_TAG}, port: ${PORT})"
+
+# --- Start --------------------------------------------------------------
 info "Starting Castrarium ..."
 docker compose up -d
 

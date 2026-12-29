@@ -71,7 +71,7 @@ fi
 
 status=0
 CASTRARIUM_BASE_URL="$BASE_URL" CASTRARIUM_API_KEY="$API_KEY" RUN_DESTRUCTIVE_TESTS=false \
-  "$SCRIPT_DIR/run_all.sh" || status=$?
+  bash "$SCRIPT_DIR/run_all.sh" || status=$?
 if [[ "$status" -ne 0 ]]; then
   docker logs --tail 60 "$ID-app" >&2
 fi

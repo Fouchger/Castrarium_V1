@@ -835,6 +835,8 @@ type Episode struct {
 type SeasonWithEpisodes struct {
 	ID       int       `json:"id"`
 	Episodes []Episode `json:"episodes"`
+	// MetadataSource is "tvdb" when the episodes are TheTVDB's.
+	MetadataSource string `json:"metadataSource,omitempty"`
 }
 
 type rawSeasonDetails struct {

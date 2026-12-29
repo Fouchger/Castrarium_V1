@@ -3,7 +3,7 @@
 # set NEXT_DEV_URL=http://localhost:3000 so the Go server proxies to it.
 services:
   postgres:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_USER: castrarium
       POSTGRES_PASSWORD: castrarium

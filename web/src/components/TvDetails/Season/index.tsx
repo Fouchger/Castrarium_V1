@@ -1,6 +1,7 @@
 import AirDateBadge from '@app/components/AirDateBadge';
 import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import TvdbAttribution from '@app/components/TvdbAttribution';
 import defineMessages from '@app/utils/defineMessages';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
@@ -22,14 +23,17 @@ interface Episode {
 interface SeasonWithEpisodes {
   id: number;
   episodes: Episode[];
+  metadataSource?: 'tvdb';
 }
 
 type SeasonProps = {
   seasonNumber: number;
   tvId: number;
+  // The page already shows TheTVDB's attribution.
+  attributed?: boolean;
 };
 
-const Season = ({ seasonNumber, tvId }: SeasonProps) => {
+const Season = ({ seasonNumber, tvId, attributed }: SeasonProps) => {
   const intl = useIntl();
   const { data, error } = useSWR<SeasonWithEpisodes>(
     `/api/v1/tv/${tvId}/season/${seasonNumber}`
@@ -79,6 +83,7 @@ const Season = ({ seasonNumber, tvId }: SeasonProps) => {
             </div>
           ))
       )}
+      {data.metadataSource === 'tvdb' && !attributed && <TvdbAttribution />}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 name: Test
 
-# Go vet + unit tests, and a frontend typecheck (next build). Called by
+# Go vet + tests, the API suite and a frontend typecheck (next build). Called by
 # docker.yml, so nothing is published unless these pass (#560).
 
 on:
@@ -10,16 +10,62 @@ jobs:
   go:
     name: go vet + test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        # The tests empty their tables, so this database holds nothing else.
+        image: postgres:19
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The merge commit and both parents, for the migration check below.
+          fetch-depth: 2
+
+      # Installs record each migration's checksum and refuse to start if it changes.
+      - name: Merged migrations are not edited, renamed or removed
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only --no-renames --diff-filter=MD HEAD^1 HEAD -- internal/db/migrations)
+          if [ -n "$changed" ]; then
+            echo "::error::Add a new migration instead of changing: $changed"
+            exit 1
+          fi
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.23'
 
+      # The backup tests run pg_dump against a Postgres 19 server, which needs a
+      # client at least as new as it.
+      - run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-19
+          echo /usr/lib/postgresql/19/bin >> "$GITHUB_PATH"
+
       - run: go vet ./...
 
-      - run: go test -race -cover ./...
+      # One media info test needs ffprobe.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      # Fails on a skipped test or a coverage drop as well as a failure.
+      - run: sh test/go_test.sh
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+
+  # The API suite against a throwaway app, Postgres and Redis.
+  api:
+    name: api suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - run: bash test/api/run_isolated.sh
 
   web-typecheck:
     name: web typecheck (next build)
@@ -42,3 +88,12 @@ jobs:
       # lint, typecheck or test script" gap to fill with its own step.
       - working-directory: web
         run: pnpm run build
+
+  postgres-upgrade:
+    name: postgres major upgrade
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Root, as under install.sh: the data folders belong to the containers.
+      - run: sudo bash test/upgrade_postgres_test.sh

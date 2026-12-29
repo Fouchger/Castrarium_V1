@@ -75,7 +75,13 @@ func lex(src string) ([]token, error) {
 			i += n
 			out = append(out, token{tString, s})
 		case c == '$' && (next == '"' || next == '@'):
-			return nil, fmt.Errorf("interpolated string is not supported")
+			// Marked, so that only a reader which understands interpolation accepts the string.
+			out = append(out, token{tIdent, interpolated})
+			i++
+		case c == '@' && next == '$':
+			out = append(out, token{tIdent, interpolated})
+			r[i+1] = '@'
+			i++
 		case unicode.IsDigit(c):
 			j := i
 			for j < len(r) && (unicode.IsDigit(r[j]) || (r[j] == '.' && j+1 < len(r) && unicode.IsDigit(r[j+1]))) {

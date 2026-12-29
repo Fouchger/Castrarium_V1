@@ -47,6 +47,8 @@ that has ever mirrored an upstream shape.
 | — | `web/src/components/Discover/constants.ts` | upstream's zod-validated `QueryFilterOptions` | Discover filter option shape translated to TypeScript (Zod schema swapped for this codebase's own validation approach). |
 | — | `web/src/components/RequestModal/index.tsx` | upstream's `MANAGE_REQUESTS`/`AUTO_APPROVE` permission check | Auto-approval banner condition translated directly. |
 | — | Most of `web/src/components/Settings/*`, `web/src/components/Layout/Sidebar`, and `web/src/pages/settings/*` | upstream's own Settings pages and sidebar navigation | Ongoing, page-by-page translation per the 100%-parity rule; each new Settings subpage is built by reading the matching upstream page and porting its layout, copy and behavior. |
+| 2026-12-29 | `internal/notifications/notifications.go`, `internal/httpapi/request_notifications.go` | `server/lib/notifications/index.ts`, `server/lib/notifications/agents/*.ts`, `server/entity/MediaRequest.ts` (3592e19) | Who hears about a request: approvers or the requester. |
+| 2026-12-29 | `internal/notifications/notifications.go`, `internal/db/user_notifications.go`, `web/src/components/Settings/Notifications/NotificationsEmail.tsx` | `server/lib/notifications/index.ts`, `server/entity/UserSettings.ts`, `src/components/Settings/Notifications/NotificationsEmail.tsx` (3592e19) | Which types an agent and a user get, and the default for choices never saved. |
 
 Dates are left blank above because most of this translation work predates this ledger's own
 creation (2026-12-25) and wasn't tracked file-by-file as it happened; new entries added after

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/autosearch"
+	"github.com/Fouchger/Castrarium/internal/backup"
 	"github.com/Fouchger/Castrarium/internal/config"
 	"github.com/Fouchger/Castrarium/internal/db"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
@@ -118,6 +119,17 @@ func main() {
 	}
 	defer pool.Close()
 
+	backups := backup.New(pool)
+	if len(os.Args) > 1 && os.Args[1] == "restore" {
+		if err := restore(ctx, pool, backups, os.Args[2:]); err != nil {
+			applog.Fatalf("Backup", "restore failed: %v", err)
+		}
+		applog.Infof("Backup", "restored; start the app again")
+		return
+	}
+	if err := backupBeforeUpdate(ctx, pool, backups); err != nil {
+		applog.Fatalf("Database", "not migrating: %v", err)
+	}
 	if err := db.Migrate(ctx, pool); err != nil {
 		applog.Fatalf("Database", "migration failed: %v", err)
 	}
@@ -278,6 +290,13 @@ func main() {
 	jobs.Register(seriesRefreshJobID, "Series Refresh", seriesRefreshInterval, func(ctx context.Context) {
 		httpapi.RefreshMonitoredSeries(ctx, pool)
 	})
+	runBackup := func(ctx context.Context) {
+		if err := backups.RunScheduled(ctx); err != nil {
+			applog.Errorf("Backup", "scheduled backup: %v", err)
+		}
+	}
+	jobs.Register("backup", "Backup", time.Hour, runBackup)
+	go runBackup(ctx)
 	jobs.StartAll(ctx)
 	go httpapi.RefreshUnrefreshedSeries(ctx, pool)
 	go httpapi.RefreshMovies(ctx, pool, true)

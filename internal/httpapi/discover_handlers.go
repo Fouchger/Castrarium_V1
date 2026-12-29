@@ -409,9 +409,13 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "TV show not found.")
 		return
 	}
+	// Set only when TheTVDB's data is in the response: the UI then has to
+	// attribute it.
+	metadataSource := ""
 	if s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb && details.TvdbID != 0 {
 		if seasons, err := tvdb.GetSeasons(details.TvdbID); err == nil && len(seasons) > 0 {
 			details.Seasons = tvdbSeasons(seasons)
+			metadataSource = settingsapi.MetadataProviderTvdb
 		}
 	}
 	resp := map[string]any{
@@ -430,6 +434,9 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 		"imdbId":         details.ImdbID,
 		"tvdbId":         details.TvdbID,
 		"nextAirDate":    details.NextAirDate,
+	}
+	if metadataSource != "" {
+		resp["metadataSource"] = metadataSource
 	}
 	if m, err := db.GetMediaByTmdb(r.Context(), s.DB, "tv", id); err == nil {
 		resp["mediaInfo"] = m
@@ -458,7 +465,7 @@ func (s *Server) handleTvSeasonDetails(w http.ResponseWriter, r *http.Request) {
 		s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb &&
 		details.TvdbID != 0 {
 		if episodes, tErr := tvdb.GetSeasonEpisodes(details.TvdbID, seasonNumber); tErr == nil && len(episodes) > 0 {
-			out := tmdb.SeasonWithEpisodes{ID: details.TvdbID}
+			out := tmdb.SeasonWithEpisodes{ID: details.TvdbID, MetadataSource: settingsapi.MetadataProviderTvdb}
 			for _, e := range episodes {
 				out.Episodes = append(out.Episodes, tmdb.Episode{
 					ID: e.ID, EpisodeNumber: e.EpisodeNumber, Name: e.Name,
