@@ -197,6 +197,28 @@ func UpdateSeries(ctx context.Context, pool *pgxpool.Pool, s models.SeriesLibrar
 	return err
 }
 
+// ListEpisodeFiles returns a series' recorded files: each path with the episodes it holds.
+func ListEpisodeFiles(ctx context.Context, pool *pgxpool.Pool, seriesID int) (map[string][]int, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT e.file_path, e.id FROM episode e
+		JOIN season s ON s.id = e.season_id
+		WHERE s.series_id = $1 AND e.has_file AND e.file_path <> ''`, seriesID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	files := map[string][]int{}
+	for rows.Next() {
+		var path string
+		var id int
+		if err := rows.Scan(&path, &id); err != nil {
+			return nil, err
+		}
+		files[path] = append(files[path], id)
+	}
+	return files, rows.Err()
+}
+
 // SetEpisodeFile records where an episode's file is and how big it is.
 func SetEpisodeFile(ctx context.Context, pool *pgxpool.Pool, episodeID int, path string, size int64) error {
 	_, err := pool.Exec(ctx, `UPDATE episode SET file_path = $1, file_size = $2 WHERE id = $3`, path, size, episodeID)

@@ -104,17 +104,33 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 			applog.Warnf("LibraryScan", "Skipping %s: %v", series.Title, err)
 			return
 		}
-		for _, file := range files {
-			name := filepath.Base(file)
+		recorded, err := db.ListEpisodeFiles(ctx, s.DB, series.ID)
+		if err != nil {
+			applog.Warnf("LibraryScan", "Skipping %s: %v", series.Title, err)
+			return
+		}
+		known := knownFiles(files, recorded)
+		record := func(file string, ids []int) {
 			var size int64
 			if info, err := os.Stat(file); err == nil {
 				size = info.Size()
 			}
-			for _, id := range s.matchEpisodes(ctx, series, name) {
-				found[id] = models.ParseQuality(name)
+			for _, id := range ids {
+				found[id] = models.ParseQuality(filepath.Base(file))
 				sizes[id] = size
 				paths[id] = file
 			}
+		}
+		// Only a file which is not recorded yet is matched by its name, as in Sonarr's DiskScanService: the numbers in
+		// a name may no longer be the episode's, and a file may have been assigned by hand. Recorded files come last so
+		// that another file of the same numbers does not take their place.
+		for _, file := range files {
+			if known[file] == nil {
+				record(file, s.matchEpisodes(ctx, series, filepath.Base(file)))
+			}
+		}
+		for _, file := range files {
+			record(file, known[file])
 		}
 	}
 
@@ -165,6 +181,28 @@ func (s *Server) scanSeries(ctx context.Context, series models.SeriesLibraryEntr
 	if added > 0 {
 		plexsync.CompleteAndNotify(ctx, s.DB, "tv", series.TmdbID, false)
 	}
+}
+
+// knownFiles returns the episodes of each file on disk which is already recorded. A recorded path which is gone is
+// taken to be the one file of its name, so that a moved series folder keeps its files.
+func knownFiles(files []string, recorded map[string][]int) map[string][]int {
+	known := map[string][]int{}
+	present, named := map[string]bool{}, map[string][]string{}
+	for _, file := range files {
+		present[file] = true
+		named[filepath.Base(file)] = append(named[filepath.Base(file)], file)
+	}
+	for path, ids := range recorded {
+		if !present[path] {
+			same := named[filepath.Base(path)]
+			if len(same) != 1 {
+				continue
+			}
+			path = same[0]
+		}
+		known[path] = append(known[path], ids...)
+	}
+	return known
 }
 
 // matchEpisodes returns the ids of the episodes a file holds.
