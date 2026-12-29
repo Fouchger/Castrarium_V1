@@ -20,7 +20,7 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 
 | Feature (Sonarr) | State | Notes | Issue |
 |---|---|---|---|
-| TVDB numbering, text and ids (tvdb, imdb, tmdb, tvmaze, tvrage) | Partial | TVDB and IMDb ids stored (#774). Episode matching (#786) and in-place renumbering (#797) exist but nothing calls them, so the library still uses TMDB numbering | #629, #684, #753 step 3 |
+| TVDB numbering, text and ids (tvdb, imdb, tmdb, tvmaze, tvrage) | Partial | TVDB and IMDb ids stored (#774). Episode matching (#786) and in-place renumbering (#797) exist but nothing calls them, so the library still uses TMDB numbering; a renumbered series already refreshes from TVDB (#802) | #629, #684, #753 step 3 |
 | Absolute and scene numbers, series type standard, daily, anime | Partial | Type stored; `absolute_number` column added but not filled (#797); no scene numbers | #628, #629 |
 | Scene names and numbering (TheXEM) and user aliases | Build | 3.7 | #624 |
 | Refresh, scheduled and manual, including removed and renumbered episodes | Partial | Only adds and updates | #721 |

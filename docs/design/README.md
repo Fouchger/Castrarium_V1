@@ -93,6 +93,10 @@ Made by #777 so that the whole design works together. Approving its pull request
 | download-pipeline invariant 5 | Allowed extensions depend on the media type | Audio and ebooks could never be imported |
 | decision-engine 7 | Movies may order by indexer flags (`preferIndexerFlags`, off by default) | Radarr behaviour |
 | decision-engine | Music and books use the same stages and rule interface; other episode orders are stored beside aired numbering | Completeness; Sonarr behaviour |
+| target-architecture | New `castrarium-scripts` container runs all user programs | app, worker and grabber hold the secret key and tokens, which a script could read |
+| download-pipeline 5.1, invariant 1 | No add may write into an existing file; such a torrent gets its own folder or is refused | A different release with the same names would overwrite data |
+| download-pipeline 5.5 | Protected folders: title paths below a root folder; root folders and recycle bin never overlap download or app folders | Deletion or bin clean-up could reach seeding data |
+| download-pipeline 5.6 | Every file touching an unverified piece is copied, not linked | A same-size different file would be written through the link |
 
 ## Still open
 
@@ -101,13 +105,14 @@ Made by #777 so that the whole design works together. Approving its pull request
 | # | Question | Designed as | Recommendation |
 |---|---|---|---|
 | U3 | The owner has a TVDB project key. May released copies of Castrarium share it, or does each user bring their own? ([series](series.md)) | No key in the code or images; entered in settings, with an optional PIN | Do not ship it until TVDB agrees in writing: anyone could read it out of a public image |
+| U4 | Radarr and Sonarr can import other file types the user lists (such as `.nfo`) from a download. Invariant 5 allows only video and subtitles | Invariant 5 unchanged: they are not imported | Allow a fixed list of non-executable types (`.nfo`, `.jpg`, `.png`, `.txt`, `.xml`) while "Import extra files" is on |
 
 Settled: qBittorrent only runs behind Gluetun; Castrarium sends no analytics or error reports
 ([platform](platform.md)).
 
 ### State of the code
 
-`Have`, `Partial` and `Build` describe `dev` at `adb00ac` (29 December 2026). The developer
+`Have`, `Partial` and `Build` describe `dev` at `75ff0db` (29 December 2026). The developer
 [briefs](../team/README.md) carry the live status of each issue.
 
 ### Facts to check before building

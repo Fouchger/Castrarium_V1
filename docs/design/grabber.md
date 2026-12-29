@@ -114,12 +114,12 @@ design below is the target.
 | Add to qBittorrent | `POST /api/v1/release/add` with the options below; the app adds it as `media_type = none`: tracked, under seeding rules, never imported, adoptable |
 | Radarr, Sonarr, Lidarr, Readarr, Whisparr, Sportarr | Push to an **outside** instance (URL, key, download client name), as autobrr does |
 | Webhook | `webhook_host`, `method`, `data` with macros, `headers`, `type` |
-| Program | `exec_cmd`, `exec_args` with macros; runs in the grabber container |
+| Program | `exec_cmd`, `exec_args` with macros; runs in the scripts container ([platform](platform.md) 3.2) |
 | Watch folder | Save the `.torrent` into a folder outside every library root |
 | Test | Records only |
 
 Add options: `category`, `tags`, `save_path` and `download_path` (never inside a library root), `paused`,
-`content_layout`, `first_last_piece_prio`, `skip_hash_check` (refused when any of the torrent's files already exists at the save path), `ignore_rules`, `priority`, `limit_upload_speed`,
+`content_layout`, `first_last_piece_prio`, `skip_hash_check` (refused when any of the torrent's files already exists at the save path; every add, checked or not, follows [pipeline](download-pipeline.md) 5.1 "Adding a torrent never overwrites"), `ignore_rules`, `priority`, `limit_upload_speed`,
 `limit_download_speed`, `limit_ratio`, `limit_seed_time`, `ratio_group`, and reannounce (`skip`, `delete`,
 `interval`, `max_attempts`; carried out by the worker). Reannounce `delete` is bound by
 [pipeline](download-pipeline.md) invariant 2: it removes a never-imported download only when the tracker reports it
@@ -178,8 +178,9 @@ The pipeline design (5.6) sets the safety rules.
    (ignoring non-relevant files if set), writing only in the link folder; otherwise it stays paused. A failed
    recheck removes the torrent and links. `skipRecheck` skips the check only for an exact name-and-size match;
    nothing has then been verified, so every file is a copy, never a link.
-   Before a torrent with missing files is started or left paused, every file sharing an unfinished piece with a
-   missing file is replaced by a copy, so qBittorrent can never write through a link into the source or the library.
+   Before a torrent with missing files is started or left paused, every file touching any piece the check did not pass
+   (because a file is missing, or present with the right size and different content) is replaced by a copy, so
+   qBittorrent can never write through a link into the source or the library.
 9. The record is `kind = cross_seed`, `imported` at 100%, and emits no library events.
 
 `download_failed` and `rate_limited` are retried (`snatchTimeout`, `searchTimeout`); mismatches are not.
@@ -328,6 +329,11 @@ Events: `irc.disconnected`, `irc.reconnected`, `irc.unhealthy`, `irc.healthy`, `
 11. Dry run changes nothing and lists what it would do.
 12. Contract tests for the autobrr, cross-seed and qbit_manage APIs with the calls real clients make.
 13. The Grabber holds no qBittorrent credentials.
+14. A release whose file names match files already in the download folder is added elsewhere or refused, with and
+    without the hash check, for a `.torrent` and a magnet; no existing file changes. A cross-seed partial match
+    against a same-size file with different content leaves the source and library files byte-identical.
+15. A custom script cannot read `secret.key`, a service token or the database, and cannot write in the download
+    root.
 
 ## 9. Open items
 

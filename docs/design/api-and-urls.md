@@ -44,9 +44,10 @@ use section 6, which translates to the same services.
 | Grabber | `X-Api-Key` on `release/push` | App |
 | Public | `/ping`, `/status`, `/settings/public`, `/backdrops`, sign-in, reset, setup | |
 
-**API keys** are a table: name, hash, owner, scope (`all` or one application base), last used. The owner's main key
-is one row; more can be added and revoked, as autobrr allows. An import from a source application can add its old key,
-so tools need no change.
+**API keys** are a table: name, hash, owner, scope (`all`, one application base, or `feed`: read Torznab feeds and download
+their links, nothing else, optionally for listed indexers), last used. The owner's main key
+is one row; more can be added and revoked, as autobrr allows. An old key from a source application can be entered as
+an added key, so tools keep their key.
 
 CSRF, rate limits and constant-time comparison: [platform](platform.md) 3.16. Each route declares its permission; a
 test fails for one that does not (#589). Permissions: [requests-and-users](requests-and-users.md) 3.6. "Write" below
@@ -151,8 +152,10 @@ Rules:
 - Unknown pages get a styled 404.
 
 **Ids.** Source links mostly carry public ids, which we store: title slugs (Sonarr), TMDB ids (Radarr, Seerr), MusicBrainz
-ids (Lidarr), Goodreads ids (Readarr). Source-shaped APIs hand out our numeric ids. An importer keeps a source's
-numeric ids (users, requests, series, movies) when they are free, so older bookmarks still resolve.
+ids (Lidarr), Goodreads ids (Readarr). Source-shaped APIs hand out our numeric ids. The Seerr importer
+keeps user and request ids when they are free. There is no importer for Sonarr or Radarr databases: films and series
+move over by Library Import and get new numeric ids, so links by slug or TMDB id keep working and outside tools
+resync.
 
 ## 5. Page URL mapping
 
@@ -308,7 +311,7 @@ Prowlarr bases, with upstream resource names and payloads, fed from the same mes
 |---|---|
 | 1 | A table test walks every upstream UI route (path patterns with sample ids) under its base: each renders or redirects to a rendered page; none is 404 |
 | 2 | Every row of 5.1 at the root goes where the table says, keeping the query string |
-| 3 | `/radarr/movie/{tmdbId}` opens the library film when present and the title page when not; an imported Sonarr series id resolves |
+| 3 | `/radarr/movie/{tmdbId}` opens the library film when present and the title page when not; `/sonarr/series/{slug}` opens the series added by Library Import |
 | 4 | A series whose slug is all digits opens through `/sonarr/series/{slug}` |
 | 5 | Signed out, a deep source URL lands on that page after sign-in |
 | 6 | Each source API's responses validate against its `openapi.json` or recorded upstream fixtures |

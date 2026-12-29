@@ -39,11 +39,12 @@ The image tags are those in use today (`latest` where none is given). Pinning th
 | `castrarium-app` | Go + Next.js | Web UI, REST API, sign-in, interactive search and grab, `release/push`; asks the controller for Docker actions | Scheduled or background work, Docker access |
 | `castrarium-worker` | Go | Scheduler, RSS and automatic search, download tracking, import, renaming, disk scans, media info, media server sync, notifications, seeding limits, backups | Anything a browser calls |
 | `castrarium-grabber` | Go | IRC announces, announce filters, cross-seed matching, Torznab feed. Pushes releases to the app | Grabbing, importing |
+| `castrarium-scripts` | Go | Runs the user's own programs (custom and import scripts, Program actions) for app, worker and grabber | Holding any secret, or reaching the database, Redis or Docker |
 | `castrarium-controller` | Go | A fixed list of actions on Castrarium's own containers, for app and worker; restarts qBittorrent when Gluetun restarts | Anything a browser calls; any caller-supplied image, mount or privilege |
 | `castrarium-cfsolver` | Python | Getting indexer pages past Cloudflare | Anything else |
 | `castrarium-subtitles` (optional) | Python | Subtitle provider search and download, called by the worker | Its own database or UI |
 
-The four Go containers are built from one module. Exactly one worker runs, so there is one scheduler.
+The five Go containers are built from one module. Exactly one worker runs, so there is one scheduler.
 
 ```mermaid
 flowchart LR
@@ -55,6 +56,8 @@ flowchart LR
   A --> C[cfsolver]
   W --> C
   W --> S[subtitles]
+  W --> X[scripts]
+  N --> X
   A --> Q[qBittorrent in gluetun]
   W --> Q
   A --> K[controller]

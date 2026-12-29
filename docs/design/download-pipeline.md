@@ -192,6 +192,13 @@ only the episodes it has not yet delivered.
 A crash between 5 and 7 is resolved by reconciliation: hash present means `downloading`; absent after a grace
 period means retry, then `failed` (#605). No step ever matches a torrent by name.
 
+**Adding a torrent never overwrites.** This holds for every add: automatic and manual grabs, `release/add`, a
+Grabber client action and cross-seed. Before the add, each path the torrent would write (in the save path and the
+incomplete folder) is checked. If a file is there, or another torrent in the client lists that path, the torrent is
+added into a new empty folder of its own, named by its info hash, or refused. A magnet's files are unknown before it
+is added, so a magnet always gets such a folder. `skip_hash_check` is refused when a file is already there. The only
+files a new torrent may share are the ones cross-seed has just linked or copied for it (section 5.6).
+
 ### 5.2 Tracking
 
 One loop, every 30 to 60 seconds: list torrents, match by hash in any category, update state.
@@ -271,6 +278,24 @@ bin still apply. A torrent whose data is inside the folder (`library_located` or
 there and first removed from qBittorrent without its data; the files then go with the folder. If qBittorrent cannot
 be reached, nothing is deleted.
 
+**Protected folders** are the download root and every save, incomplete, category and cross-seed link folder, the
+watch folders, `appdata`, `config`, the install folder, the scripts folder and the filesystem root. Paths are
+compared after symlinks are resolved, when saved and again at the moment of use.
+
+- A root folder may not equal, contain or be inside a protected folder.
+- A title's path, when set (screen, API, import), must be below a configured root folder. Radarr and Sonarr accept
+  any path; here that folder is first added as a root folder.
+- "Delete with files" checks both again before it removes anything, and refuses a folder that is not below a root
+  folder or that equals, contains or is inside a protected folder.
+- The media recycle bin may not equal, contain or be inside a root folder or a protected folder. It is checked when
+  saved, at start and before each clean-up, and clean-up by age deletes only what Castrarium recorded putting there
+  (`recycle_item`).
+- The qBittorrent maintenance recycle and orphaned folders of section 5.4 are the one exception: each is its own
+  folder strictly inside the download root, holding no torrent's data.
+
+An existing setup that breaks a rule raises a health error, and the deletion or clean-up it affects is refused
+until it is fixed.
+
 ### 5.6 Cross-seed
 
 Cross-seed is not a grab: the title is already owned, so it does not go through the decision rules.
@@ -280,7 +305,8 @@ Cross-seed is not a grab: the title is already owned, so it does not go through 
 - Link the matching files into a separate link folder. Never point a new torrent at another torrent's files.
 - Add it stopped, recheck, and start only at 100%. Otherwise remove the torrent and its links. cross-seed's two
   exceptions (skipping the recheck, and partial or season-pack matches) are kept, but then every file the new torrent
-  may write to is a copy, never a link ([grabber.md](grabber.md), section 3.4).
+  may write to is a copy, never a link ([grabber.md](grabber.md), section 3.4). "May write to" means every file
+  touching any piece the recheck did not pass, whether the file is missing or merely differs.
 - Record it with `kind = cross_seed`. No file is imported: the record moves to `imported` when the recheck reaches
   100%, and emits no library events.
 
@@ -319,7 +345,7 @@ the next file change for that title. Neither makes a media server scan change li
 Each has a test that must pass before the old code is removed.
 
 1. Castrarium never writes, renames or moves anything inside a torrent's save path, and never writes into a file a
-   torrent is seeding. When tags or metadata are written, import copies instead of hardlinking; rewriting a
+   torrent is seeding. No torrent is added where it could write into an existing file (section 5.1). When tags or metadata are written, import copies instead of hardlinking; rewriting a
    hardlinked library file writes a new file and replaces the library link. An import script is handed a copy, never
    the seeding file. (The orphaned-file handling of section
    5.4 touches only files no torrent refers to.) One exception: a category rule the user turns on may have

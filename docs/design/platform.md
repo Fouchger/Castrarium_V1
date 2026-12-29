@@ -143,7 +143,7 @@ Every page must use these formats (#739).
 
 | Package | Holds | Used by | Change |
 |---|---|---|---|
-| `cmd/server`, `cmd/worker`, `cmd/grabber`, `cmd/controller` | Wiring only | | Jobs and loops leave `cmd/server` (#735) |
+| `cmd/server`, `cmd/worker`, `cmd/grabber`, `cmd/controller`, `cmd/scripts` | Wiring only | | Jobs and loops leave `cmd/server` (#735) |
 | `internal/config` | Environment | all | Validate; fail fast with the variable name |
 | `internal/db` | Pool, migrations, queries | app, worker, grabber | #724 |
 | `internal/secrets` | Encrypt and decrypt stored secrets | app, worker, grabber | New |
@@ -166,9 +166,9 @@ An import test fails if anything but `cmd/controller` imports `internal/controll
 |---|---|---|---|---|
 | Listens on | 5055, `sslPort` | 7071, internal, `/health` | 7070 | 7072, internal |
 | Runs migrations | Yes, the only one | No, waits for the expected version | No, waits | No database |
-| Scheduler and commands | Enqueues | Runs | Own connections only (IRC) | None |
+| Scheduler and commands | Enqueues | Runs worker jobs and commands | Runs its own jobs and the commands marked for it ([grabber](grabber.md) 7) | None |
 | Docker API | None | None | None | Through the socket proxy |
-| Mounts | media roots, `config` (writes certificates, and the key on rotation and restore), `appdata/logs`, `appdata/backups` | media roots, `config` (read-only), `appdata/logs`, `appdata/backups`, `appdata/qbittorrent` (read-only) | `config` (read-only), `appdata/logs`, `/data` (read-only) and the watch folders of filter actions | `config`, `appdata`, install folder |
+| Mounts | media roots, `config/secret.key` and its own token (writes `config/certs`, and the key on rotation and restore), `appdata/logs`, `appdata/backups`, `appdata/scripts` (read-only) | media roots, `config/secret.key` and its own token (read-only), `appdata/logs`, `appdata/backups`, `appdata/qbittorrent` (read-only) | `config/secret.key` and its own token (read-only), `appdata/logs`, `/data` (read-only) and the watch folders of filter actions | `config`, `appdata`, install folder |
 | Health | `/ping`: 200 `{"status":"OK"}` when database reachable and frontend up | `/health`: database and scheduler tick under 2 minutes | `/health` | `/health` |
 
 | Network | Members |
@@ -180,6 +180,8 @@ An import test fails if anything but `cmd/controller` imports `internal/controll
 | `socket` (internal) | controller, socket proxy |
 | `solver` | app, worker, cfsolver |
 | `subtitles` | worker, subtitles |
+| `scripts` (internal) | app, worker, grabber, scripts |
+| `scripts-out` | scripts (its own way out) |
 
 The grabber also has its own outbound network for IRC. It is not on `vpn`, so it cannot reach qBittorrent.
 
@@ -191,6 +193,13 @@ commands `orphaned`; `stop_grace_period: 40s`. The app supervises the Next.js ch
 
 One worker: it holds a PostgreSQL advisory lock while running; a second one waits.
 
+**User programs.** Custom scripts, the import script, Program actions and external program filters run only in
+`castrarium-scripts`, never in app, worker or grabber, which hold `secret.key`, tokens and database passwords. It
+mounts the media roots (the download root read-only), `appdata/scripts` (read-only) and nothing else: no `config`, no
+database or Redis network, no Docker. A caller sends the script, arguments and variables with its own token and gets
+the exit code and output. Scripts reach Castrarium's API with a key the owner gives them, as they would reach
+Sonarr's.
+
 ### 3.3 Container controller
 
 `castrarium-controller` is the only container that talks to the socket proxy. It holds the container
@@ -198,11 +207,11 @@ specification inside its own image, and callers can only choose from it.
 
 | Rule | Detail |
 |---|---|
-| Services | app, worker, grabber, cfsolver, subtitles, postgres, redis, gluetun, qbittorrent, socket-proxy, controller |
+| Services | app, worker, grabber, scripts, cfsolver, subtitles, postgres, redis, gluetun, qbittorrent, socket-proxy, controller |
 | Caller | Bearer token per caller, generated at install, in `config/`. `control` network only |
 | Never accepted | Image name, command, capability, device, privilege, network, or a free mount path |
 | Accepted parameters | Channel or version (`latest`, `dev`, `vX.Y.Z`), published ports and bind address, PUID/PGID/UMASK/TZ, typed Gluetun and qBittorrent settings, external folders |
-| External folders | A name and a path **below a media root**. Roots are set on the host (`CASTRARIUM_MEDIA_ROOTS`, default `/mnt:/srv:/media`) and no caller can change them. Symlinks are resolved first; a root itself inside `/etc`, `/proc`, `/sys`, `/dev`, `/root`, `/var/run` or `/var/lib/docker` is refused |
+| External folders | A name and a path **below a media root**. Roots are set on the host (`CASTRARIUM_MEDIA_ROOTS`, default `/mnt:/srv:/media`) and no caller can change them. Symlinks are resolved first, the resolved path is what gets mounted, and it is resolved and checked again at every container create (a changed result refuses the create); a root itself inside `/etc`, `/proc`, `/sys`, `/dev`, `/root`, `/var/run` or `/var/lib/docker` is refused |
 | Env files | The controller writes one env file per service, mode 600, `$` escaped, so each gets only its own values (#670, #677) |
 | Locking | One operation at a time; a second gets 409 with the running one's id |
 | Safety | Renders and validates the whole compose file before touching anything (#564) |
@@ -233,7 +242,7 @@ A **command** is one run of one task, from the schedule, a button or an event.
 |---|---|
 | Storage | `command` table (section 4). Redis only wakes the worker. No queue is kept outside Postgres |
 | States | `queued` → `started` → `completed` / `failed` / `aborted` / `cancelled`; `orphaned` when the worker died |
-| Claim | `FOR UPDATE SKIP LOCKED`, by priority then `queued_at` |
+| Claim | `FOR UPDATE SKIP LOCKED`, by priority then `queued_at`. Each command names its process, `worker` or `grabber`, which alone claims it |
 | De-duplication | Same name and payload already `queued` or `started` returns that one |
 | Exclusivity | Commands sharing an `exclusive_key` (`disk`, `backup`, `rss`) do not run together |
 | Concurrency | 3 general slots plus 1 reserved for high priority |
@@ -429,7 +438,7 @@ on demand. For 15 minutes after start, results show on screen but send no notifi
 | `PackageGlobalMessageCheck` | Notice, Warning, Error | `CASTRARIUM_PACKAGE_MESSAGE` set by whoever packaged it |
 | `SystemTimeCheck` | Error | Clock off by more than a day |
 | `UpdateCheck` | Warning, Error | Update available, or containers differ in build |
-| `WorkerCheck`, `ControllerCheck`, `SolverCheck` (ours) | Error | No heartbeat or no answer for 2 minutes |
+| `WorkerCheck`, `ControllerCheck`, `SolverCheck`, `ScriptsCheck` (ours) | Error | No heartbeat or no answer for 2 minutes |
 | `BackupCheck` (ours) | Warning | Last scheduled backup failed |
 
 Upstream checks not built: `DownloadClientSortingCheck` (Usenet client sorting) and `IndexerDownloadClientCheck`
@@ -470,7 +479,7 @@ Upstream checks not built: `DownloadClientSortingCheck` (Usenet client sorting) 
 | Layer | Holds | Changed by |
 |---|---|---|
 | Environment (install `.env`) | Database, Redis, media roots, PUID/PGID, TZ, developer options | Installer, hand |
-| `config/` | `secret.key`, tokens, certificates, `stack.json` | Installer, controller |
+| `config/` | `secret.key`, one token folder per service, certificates, `stack.json`; each container mounts only what 3.2 lists | Installer, controller |
 | Settings in Postgres | Everything on the Settings and Downloaders screens | API |
 | Area tables | Profiles, indexers, connections, root folders | Their screens |
 
@@ -497,6 +506,8 @@ Environment wins and the screen shows the field as locked. Every general setting
 | Default | The bundled container; connection fields filled in by the installer |
 | Container settings | Typed settings go to the controller, which writes env and `qBittorrent.conf` with the container stopped |
 | Runtime preferences | Through the WebUI API |
+| qBittorrent's own screens (`/webui/*`) | Admins get them through a filter which refuses what would break [pipeline](download-pipeline.md) invariants: adding torrents, removing with files, moving or renaming data, automatic torrent management, share actions that remove, and the save-path and run-program preferences. Each refusal says where Castrarium does it. Everything else passes |
+| Published WebUI port | Off by default. The owner may publish it on the host for outside tools; the screen says this bypasses the filter and the guards (today it is published on `127.0.0.1`) |
 | Category changes | Imported category, queue "change category" and category rules never move data: automatic torrent management is switched off for the torrent first, except where [pipeline](download-pipeline.md) invariant 1 allows a move |
 | Ports | A change updates the published mapping, the client connection and the env file together (#678) |
 | Client settings | As section 2.4, per media type for category and priority. Completed download handling and failed handling drive the [pipeline](download-pipeline.md) |
@@ -556,7 +567,7 @@ Column types belong in [data-model.md](data-model.md).
 
 | Table | Columns | Note |
 |---|---|---|
-| `command` | id, name, payload jsonb, trigger (`scheduled`, `manual`, `event`), priority, status, exclusive_key, queued_at, started_at, ended_at, duration_ms, message, error, user_id | Index on (status, priority, queued_at) |
+| `command` | id, process (worker, grabber), name, payload jsonb, trigger (`scheduled`, `manual`, `event`), priority, status, exclusive_key, queued_at, started_at, ended_at, duration_ms, message, error, user_id | Index on (status, priority, queued_at) |
 | `schedule` | name, last_run_at, next_run_at (agreed) + interval_minutes, cron, last_started_at, last_duration_ms | Interval or cron, not both |
 | `log_event` | id, time, level, process, component, message, exception | Index on time, level |
 | `health_result` | source, level, message, wiki_url, first_seen_at, last_checked_at | Primary key (source) |

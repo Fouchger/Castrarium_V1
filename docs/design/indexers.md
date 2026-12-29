@@ -202,7 +202,8 @@ installations in step. Port `Applications/`.
 - Fields: `name`, `baseUrl`, `apiKey`, our URL as that application sees it (`prowlarrUrl`), `syncCategories`,
   `animeSyncCategories`, `syncAnimeStandardFormatSearch`, `syncRejectBlocklistedTorrentHashesWhileGrabbing`,
   basic-auth user and password, tags.
-- Each remote entry is a Torznab indexer pointing at our `/{id}/` feed with our API key. Sync profile, priority,
+- Each remote entry is a Torznab indexer pointing at our `/{id}/` feed with a `feed` key made for that
+  application ([api-and-urls](api-and-urls.md) 2.1), never the owner's key. It can be revoked alone. Sync profile, priority,
   seed settings and tags decide what is sent.
 - Runs on every indexer or application change and every 6 hours. Failures back off and raise health checks.
 

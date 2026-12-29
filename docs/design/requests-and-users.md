@@ -329,9 +329,11 @@ ids). Music libraries match by MusicBrainz id, book libraries by ISBN or ASIN. R
 belongs to [notifications.md](notifications.md).
 
 **Metadata provider** (Seerr's `metadataSettings`, at `/settings/metadatasource`): `tv` and `anime`, each `tmdb`
-(default) or `tvdb`. It chooses the source of the season and episode list and text on series pages and in the request
-dialog. Saving tests each chosen provider and refuses on failure. TVDB uses the user's own key
-([series.md](series.md)). Requested season numbers map to the library by number, which stays TVDB-numbered.
+(default) or `tvdb`. It chooses the source of the text and artwork on series pages and in the request dialog. The list
+of seasons and episodes, and their numbers, always come from the library's TVDB numbering (decision D2), here and in
+the Seerr API; TMDB text is joined by the stored episode mapping, never by number. Saving tests each chosen provider and refuses on failure. TVDB uses the user's own key
+([series.md](series.md)). A requested season number is therefore a library season number. Season numbers stored by TMDB are converted
+through the episode mapping when the series is renumbered; one that cannot be is listed for the user.
 
 ### 3.12 Radarr and Sonarr compatibility
 

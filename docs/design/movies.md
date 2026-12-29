@@ -79,7 +79,8 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 | Naming formats and tokens (3.4) | Partial | `internal/naming`; verify every token with Radarr's tests | |
 | Rename files: preview and run | Have | | |
 | Rename or move movie folders in bulk | Build | Radarr `RenameMovieFolderCommand` | #743 |
-| Recycle bin and its clean-up, permissions, file date, hardlinks, free space, import script, extra files | Have | `internal/mediamanage` | #620 |
+| Recycle bin and its clean-up, permissions, file date, hardlinks, free space, import script | Have | `internal/mediamanage` | #620 |
+| Import extra files from a download (`extraFileExtensions`) | Partial | Video and subtitle types only (invariant 5, #762). Radarr and Sonarr also import types the user lists, such as `.nfo`: open decision U4 in the [index](README.md) | |
 | Import existing extra and subtitle files found beside a movie, and track them | Build | | |
 | Metadata files (NFO, images): Kodi, Emby, Roksbox, WDTV | Build | 3.8 | #746 |
 
@@ -226,7 +227,10 @@ custom formats and rejections, all editable; move or copy/hardlink (never a move
 | Delete a file | Refuse if the root folder is missing or empty; the file and its recorded extras go to the recycle bin, or are deleted when no bin is set |
 | Delete a title | Record removed; in-flight downloads become `ignored` (and leave the client if asked); history stays |
 | Delete a title "with files" | As Radarr: the whole title folder goes, to the recycle bin when set |
-| Recycle bin | `recycleBinCleanupDays` default 7; 0 keeps forever |
+| Recycle bin | `recycleBinCleanupDays` default 7; 0 keeps forever. Where it may be: [pipeline](download-pipeline.md) 5.5, protected folders |
+
+A title's path must be below a root folder, and root folders and the bin may not overlap the download or other
+protected folders ([pipeline](download-pipeline.md) 5.5).
 
 The title folder is **never** deleted when it is a root folder, or equals, contains or is inside another title's
 folder, or when the root folder is missing or empty. The title can then be removed without files, or its own recorded
@@ -475,6 +479,8 @@ is a command whose progress the UI can read.
     add, edit, search and delete.
 15. From your lists: bulk add 20 and exclude 5; neither set reappears.
 16. An IMDb CSV uploaded or fetched by URL adds the listed films.
+17. A title path outside every root folder, a root folder or recycle bin overlapping the download root, and a
+    delete with files of such a folder are all refused; bin clean-up leaves a file it did not put there.
 
 ## 9. Open items
 

@@ -92,7 +92,7 @@ have them; the profile editor shows them under Show advanced and can clear them.
 | Field | Rule |
 |---|---|
 | `name` | Required, unique per media type |
-| `items` | Ordered worst first. Each is a quality or a group (`id` from 1000, `name`, members). Every quality of the media type appears exactly once; a group has at least two members and a unique name; at least one item is allowed |
+| `items` | Ordered worst first. Each is a quality or a group (`id` from 1000, `name`, members). Every quality of the profile's media type appears exactly once (for books, of its format: ebook and audiobook profiles are separate); a group has at least two members and a unique name; at least one item is allowed |
 | `upgradeAllowed` | Off: nothing replaces a file except a proper or repack (3.4) |
 | `cutoff` | An allowed item or group. Upgrading by quality stops when the file reaches it |
 | `minFormatScore` | A release scoring less is rejected |
@@ -399,7 +399,6 @@ open screens and waiting releases re-read them; pending releases are judged agai
 
 ## 9. Open decisions
 
-One change to an agreed design: Radarr's `preferIndexerFlags` (off by default) orders releases by flag points (2 for
-freeleech, double upload, internal, PTP golden or approved; 1 for halfleech). The order in
-[decision engine](decision-engine.md) 7 has no such step. Recommendation: add it after indexer priority, movies only,
-when the setting is on.
+None. Radarr's `preferIndexerFlags` (off by default) orders releases by flag points (2 for
+freeleech, double upload, internal, PTP golden or approved; 1 for halfleech). It is the step
+[decision engine](decision-engine.md) 7 now has, movies only.

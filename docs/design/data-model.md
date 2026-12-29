@@ -128,7 +128,7 @@ Where no type is given it is the obvious one: `id` and `*_id` `int`, `*_at` `TIM
 | `setup_token` | `hash PK`, `expires_at` | |
 | `remote_path_mapping` | `id`, `host`, `remote_path`, `local_path` | unique (`host`, `remote_path`) |
 | `config_version` | `section PK`, `version bigint` | rises on every write to that section; processes poll it |
-| `api_key` ([api-and-urls](api-and-urls.md)) | `id`, `name`, `owner_id FK→user (cascade)`, `scope` (all, radarr, sonarr, prowlarr, lidarr, readarr, bazarr, jackett, seerr, autobrr, cross-seed, qbit-manage), `key_hash`, `key_enc`, `is_main`, `created_at`, `last_used_at?` | unique `key_hash`; one `is_main`. A scope other than `all` works on that application base only |
+| `api_key` ([api-and-urls](api-and-urls.md)) | `id`, `name`, `owner_id FK→user (cascade)`, `scope` (all, feed, radarr, sonarr, prowlarr, lidarr, readarr, bazarr, jackett, seerr, autobrr, cross-seed, qbit-manage), `indexer_ids int[]?` (feed scope), `key_hash`, `key_enc`, `is_main`, `created_at`, `last_used_at?` | unique `key_hash`; one `is_main`. A scope other than `all` or `feed` works on that application base only |
 | `plugin` ([music](music.md) 3.7) | `id`, `name`, `url`, `secret` (encrypted), `manifest jsonb`, `enabled`, `last_error` | unique `name` |
 
 `settings.data` holds general (URL base, proxy, certificate validation, allowed hosts, OIDC) and UI settings,
@@ -156,7 +156,7 @@ Where no type is given it is the obvious one: `id` and `*_id` `int`, `*_at` `TIM
 
 | Table | Columns | Constraints |
 |---|---|---|
-| `quality_profile` add | `min_format_score int`, `cutoff_format_score int`, `min_upgrade_format_score int`, `format_items jsonb` (format id, score), `language int?` (movies only) | `media_type` accepts all four; unique (`media_type`, `name`). Series size limits are on the items only (empty is no limit); a movie item's sizes, when set, override the definition |
+| `quality_profile` add | `min_format_score int`, `cutoff_format_score int`, `min_upgrade_format_score int`, `format_items jsonb` (format id, score), `language int?` (movies only), `book_format?` (ebook, audiobook; books only) | `media_type` accepts all four; unique (`media_type`, `name`) |
 | `quality_definition` | `id`, `media_type`, `quality`, `title`, `min_size real?`, `preferred_size real?`, `max_size real?` | unique (`media_type`, `quality`) |
 | `custom_format` | `id`, `media_type`, `name`, `include_when_renaming`, `specifications jsonb` | unique (`media_type`, `name`) |
 | `delay_profile` add | `bypass_if_above_score bool`, `minimum_format_score int`; drop `enable_usenet`, `usenet_delay`, `preferred_protocol` | |
@@ -195,7 +195,7 @@ Where no type is given it is the obvious one: `id` and `*_id` `int`, `*_at` `TIM
 
 | Table | Columns | Constraints |
 |---|---|---|
-| `indexers` add | `definition_id?` (no FK: a definition may disappear), `sync_profile_id FK (restrict)`, `query_limit int?`, `grab_limit int?`, `limits_unit` (day, hour), `query_timeout int?`, `redirect`, `prefer_magnet`, `pack_seed_time int?`, `vip_expires date?`, `added_at`; `tags int[]`. `implementation` is cardigann, torznab, torrent_rss, torrent_potato or `native:<key>` | unique `lower(name)` (duplicates renamed `name (2)`), `protocol = 'torrent'` |
+| `indexers` add | `definition_id?` (no FK: a definition may disappear), `sync_profile_id FK (restrict)`, `query_limit int?`, `grab_limit int?`, `limits_unit` (day, hour), `query_timeout int?`, `redirect`, `prefer_magnet`, `pack_seed_time int?`, `vip_expires date?`, `multi_languages text[]`, `added_at`; `tags int[]`. `implementation` is cardigann, torznab, torrent_rss, torrent_potato or `native:<key>` | unique `lower(name)` (duplicates renamed `name (2)`), `protocol = 'torrent'` |
 | `sync_profile` | `id`, `name`, `enable_rss`, `enable_automatic`, `enable_interactive`, `minimum_seeders int` | unique `name` |
 | `indexer_proxies` | `type` adds socks4, flaresolverr; add `request_timeout int`; `tags int[]`; password encrypted | |
 | `indexer_history` add | `download_id bigint? FK (null)`, `data jsonb`; event types `indexerQuery`, `indexerRss`, `indexerAuth`, `indexerInfo`, `releaseGrabbed` | index (`indexer_id`, `created_at`) |
@@ -256,7 +256,7 @@ Every notification system shares `event` and `event_delivery`. Consumers: `conne
 | `share_limit_group` | `id`, `name`, `enabled`, `priority int`, `include_all_tags`, `include_any_tags`, `exclude_all_tags`, `exclude_any_tags`, `categories` (`text[]`, qBittorrent's), `indexers int[]`, `min_torrent_size bigint?`, `max_torrent_size bigint?`, `max_ratio real`, `max_seeding_time`, `max_last_active`, `min_seeding_time`, `min_num_seeds`, `min_last_active` (`int`), `cleanup`, `share_limit_action`, `limit_upload_speed int`, `upload_speed_on_limit_reached int`, `reset_upload_speed_on_unmet_minimums`, `enable_group_upload_speed`, `group_upload_speed_exclude_stopped`, `resume_torrent_after_change`, `add_group_to_tag`, `custom_tag` | unique `name` |
 | `maintenance_task` | `name PK`, `enabled` (false), `dry_run` (true), `settings jsonb` | timing lives in `schedule` |
 | `maintenance_run` | `id`, `task FK (cascade)`, `dry_run`, `started_at`, `finished_at?`, `actions jsonb`, `error` | orphan reports are in `actions` |
-| `recycle_item` | `id`, `original_path`, `recycled_path`, `size bigint`, `reason` (orphan, removed_torrent), `info_hash?`, `removed_at`, `delete_after?` | unique `recycled_path`. Rules: pipeline 5.4 |
+| `recycle_item` | `id`, `original_path`, `recycled_path`, `size bigint`, `reason` (orphan, removed_torrent, deleted, replaced), `info_hash?`, `removed_at`, `delete_after?` | unique `recycled_path`. Rules: pipeline 5.4 and 5.5 |
 
 ### 5.9 Subtitles (owner: [subtitles](subtitles.md))
 
