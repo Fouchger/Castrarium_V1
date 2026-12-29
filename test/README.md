@@ -7,6 +7,10 @@ dev/main, then boots the release compose stack from the built images and calls
 the app and grabber health endpoints and the web UI. No image is pushed or
 released unless all of that passes
 ([#560](https://github.com/Fouchger/Castrarium/issues/560)).
+On a pull request the run is shorter ([#789](https://github.com/Fouchger/Castrarium/issues/789)): images are built
+once, by the smoke test; `cfsolver` is pulled from `dev` unless `cfsolver-py/` changed; a documentation-only change
+tests and builds nothing; and a new commit cancels the older run. `test/ci_scripts_test.sh` covers those rules.
+
 The UI suite and runs against a real instance stay a run-by-hand step before
 opening a PR.
 
