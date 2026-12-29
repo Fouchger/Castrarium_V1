@@ -52,13 +52,13 @@ func TestRenumberSeries(t *testing.T) {
 
 	// Episode 2 wants the number episode 3 holds, and 3 is not moving.
 	before := rows()
-	blocked, err := RenumberSeries(ctx, pool, series.ID, []EpisodeNumbering{{EpisodeID: ids[2], Season: 1, Number: 3}})
+	blocked, err := RenumberSeries(ctx, pool, series.ID, []EpisodeNumbering{{EpisodeID: ids[2], Season: 1, Number: 3}}, false)
 	must(t, err)
 	if !slices.Equal(blocked, []int{ids[3]}) || !slices.Equal(rows(), before) {
 		t.Errorf("blocked %v, rows %v", blocked, rows())
 	}
 	if _, err := RenumberSeries(ctx, pool, series.ID, []EpisodeNumbering{
-		{EpisodeID: ids[1], Season: 1, Number: 9}, {EpisodeID: ids[2], Season: 1, Number: 9}}); err == nil {
+		{EpisodeID: ids[1], Season: 1, Number: 9}, {EpisodeID: ids[2], Season: 1, Number: 9}}, false); err == nil {
 		t.Error("two episodes were given one number")
 	}
 
@@ -71,7 +71,7 @@ func TestRenumberSeries(t *testing.T) {
 	}
 	want := []string{line(1, 1, 2, "Old 2"), line(1, 2, 1, "Old 1"), line(2, 1, 3, "New 3"), line(2, 2, 4, "Old 4")}
 	for _, run := range []string{"first", "again"} {
-		blocked, err = RenumberSeries(ctx, pool, series.ID, to)
+		blocked, err = RenumberSeries(ctx, pool, series.ID, to, false)
 		must(t, err)
 		if len(blocked) != 0 || !slices.Equal(rows(), want) {
 			t.Errorf("%s: blocked %v, rows %v, want %v", run, blocked, rows(), want)
@@ -94,7 +94,7 @@ func TestRenumberSeries(t *testing.T) {
 
 	// A season left empty goes.
 	blocked, err = RenumberSeries(ctx, pool, series.ID, []EpisodeNumbering{
-		{EpisodeID: ids[3], Season: 1, Number: 3}, {EpisodeID: ids[4], Season: 1, Number: 4}})
+		{EpisodeID: ids[3], Season: 1, Number: 3}, {EpisodeID: ids[4], Season: 1, Number: 4}}, false)
 	must(t, err)
 	if got := rows(); len(blocked) != 0 || len(got) != 4 || got[3][:3] != "1x4" {
 		t.Errorf("merged back: blocked %v, rows %v", blocked, got)
