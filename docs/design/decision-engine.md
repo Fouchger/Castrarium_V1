@@ -2,6 +2,9 @@
 
 Status: **agreed** (28 December 2026) · Issue: [#728](https://github.com/Fouchger/Castrarium/issues/728) · Companion: [download pipeline](download-pipeline.md)
 
+Amended by [#777](https://github.com/Fouchger/Castrarium/issues/777) (proposed until merged): the changes are listed in
+[the design index](README.md#changes-to-the-agreed-designs).
+
 It answers one question: **given these releases, which may be grabbed for this title, in what order, and why not
 the others?** The same code judges finished files at import.
 
@@ -19,6 +22,9 @@ updated.
 |---|---|
 | Sonarr | `f8e9c8e` |
 | Radarr | `1652275` |
+
+Music and books use the same stages, `Rule` interface and explanations. Their parsers (ported from Lidarr and
+Readarr), matching and rules are in [music.md](music.md) and [books.md](books.md).
 
 ## 2. Stages
 
@@ -115,7 +121,8 @@ episodes can point at the wrong thing (#629, #684).
 | B. Keep TMDB, store a mapping | No remap, but a mapping table to build and maintain, with gaps for anime and long-running shows. |
 
 With either option each episode stores season and episode, **absolute number**, air date, and scene numbers, so
-daily and anime releases can match (#628). The series type (standard, daily, anime) chooses which is used.
+daily and anime releases can match (#628). The series type (standard, daily, anime) chooses which is used. Sonarr's other episode orders are stored beside the
+aired numbering, never in place of it ([series.md](series.md)).
 
 The remap is its own migration step (step 3 of the pipeline design). It updates episode rows **in place**, so
 files, history and monitoring survive, stores the series' tvdbId and imdbId (#636), and lists any episode it could
@@ -177,7 +184,8 @@ a dead torrent.** Keep it, and add custom formats where upstream has them:
 3. Custom format score
 4. Preferred protocol
 5. Exact seeders, then leechers
-6. Indexer priority
+6. Indexer priority, then, for movies when `preferIndexerFlags` is on (off by default), indexer flags as Radarr
+   scores them ([profiles.md](profiles.md))
 7. Season pack preferred when searching a season
 8. Closeness to preferred size
 
