@@ -318,6 +318,11 @@ func main() {
 		applog.Fatalf("Server", "invalid frontend URL %q: %v", nextURL, err)
 	}
 
+	// Whoever claims an unclaimed install has to be able to read its log (#586).
+	if count, err := db.CountUsers(ctx, pool); err == nil && count == 0 {
+		applog.Infof("Setup", "setup token: %s", httpapi.SetupToken())
+	}
+
 	handler := httpapi.New(pool, os.Getenv("API_KEY"), cfg.OMDbAPIKey, parsedNextURL, queue)
 
 	applog.Infof("Server", "Castrarium listening on :%s (frontend at %s)", cfg.Port, parsedNextURL)

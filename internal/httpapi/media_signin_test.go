@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -83,7 +85,11 @@ func fakeMediaServer(t *testing.T) string {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"AccessToken": "token",
-			"User":        map[string]string{"Id": "id-" + body.Username, "Name": body.Username},
+			"User": map[string]any{
+				"Id": "id-" + body.Username, "Name": body.Username,
+				// Any account but "guest" administers this server.
+				"Policy": map[string]bool{"IsAdministrator": body.Username != "guest"},
+			},
 		})
 	}))
 	t.Cleanup(srv.Close)
@@ -102,6 +108,7 @@ func TestMediaServerSignInNeverMatchesByEmail(t *testing.T) {
 					"serverUrl": server, "username": username, "password": password, "email": email,
 				})
 				req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/"+kind, strings.NewReader(string(body)))
+				req.Header.Set(setupTokenHeader, SetupToken())
 				rr := httptest.NewRecorder()
 				if kind == "jellyfin" {
 					s.handleJellyfinLogin(rr, req)
@@ -158,5 +165,95 @@ func TestMediaServerSignInNeverMatchesByEmail(t *testing.T) {
 			code, id = signIn("owner", "wrong", "owner@example.test", "")
 			want("repeated failures", code, id, http.StatusTooManyRequests, 0)
 		})
+	}
+}
+
+// postSignIn calls a Jellyfin or Emby sign-in handler.
+func postSignIn(s *Server, kind, username, server, token string) int {
+	body, _ := json.Marshal(map[string]string{
+		"serverUrl": server, "username": username, "password": "pw", "email": username + "@example.test",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/"+kind, strings.NewReader(string(body)))
+	req.Header.Set(setupTokenHeader, token)
+	rr := httptest.NewRecorder()
+	if kind == "jellyfin" {
+		s.handleJellyfinLogin(rr, req)
+	} else {
+		s.handleEmbyLogin(rr, req)
+	}
+	return rr.Code
+}
+
+// An unclaimed install is set up only by someone holding the setup token who
+// administers the media server (#586), and new accounts follow the sign-in
+// switch afterwards (#578).
+func TestMediaServerSetupAndNewSignIns(t *testing.T) {
+	for _, kind := range []string{"jellyfin", "emby"} {
+		t.Run(kind, func(t *testing.T) {
+			s := signInServer(t)
+			serverURL := fakeMediaServer(t)
+			ctx := context.Background()
+			users := func() int {
+				n, err := db.CountUsers(ctx, s.DB)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return n
+			}
+
+			for _, token := range []string{"", "not-the-token"} {
+				if code := postSignIn(s, kind, "owner", serverURL, token); code != http.StatusForbidden || users() != 0 {
+					t.Fatalf("setup with token %q: %d, %d users", token, code, users())
+				}
+			}
+			if code := postSignIn(s, kind, "guest", serverURL, SetupToken()); code != http.StatusForbidden || users() != 0 {
+				t.Fatalf("setup by a non-administrator: %d, %d users", code, users())
+			}
+			if code := postSignIn(s, kind, "owner", serverURL, SetupToken()); code != http.StatusOK || users() != 1 {
+				t.Fatalf("setup: %d, %d users", code, users())
+			}
+
+			if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) { m.NewPlexLogin = false }); err != nil {
+				t.Fatal(err)
+			}
+			if code := postSignIn(s, kind, "newcomer", "", ""); code != http.StatusForbidden || users() != 1 {
+				t.Fatalf("new sign-ins off: %d, %d users", code, users())
+			}
+			if code := postSignIn(s, kind, "owner", "", ""); code != http.StatusOK {
+				t.Fatalf("an existing account with new sign-ins off: %d", code)
+			}
+		})
+	}
+}
+
+// Sign-ins racing for an unclaimed install yield one owner, with ID 1.
+func TestConcurrentSetupMakesOneOwner(t *testing.T) {
+	s := signInServer(t)
+	ctx := context.Background()
+	results := make(chan error, 8)
+	for i := range cap(results) {
+		go func() {
+			_, err := db.CreateOwner(ctx, s.DB, models.User{
+				Email: fmt.Sprintf("racer%d@example.test", i), Permissions: models.PermissionAdmin,
+			})
+			results <- err
+		}()
+	}
+	won := 0
+	for range cap(results) {
+		switch err := <-results; {
+		case err == nil:
+			won++
+		case !errors.Is(err, db.ErrOwnerExists):
+			t.Fatal(err)
+		}
+	}
+	if owner, err := db.GetUserByID(ctx, s.DB, 1); won != 1 || err != nil || owner.ID != 1 {
+		t.Fatalf("%d owners, %+v %v", won, owner, err)
+	}
+	// The next account must not collide with the owner's ID.
+	next, err := db.CreateUser(ctx, s.DB, models.User{Email: "next@example.test"})
+	if err != nil || next.ID != 2 {
+		t.Fatalf("next user %d, %v", next.ID, err)
 	}
 }
