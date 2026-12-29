@@ -15,6 +15,11 @@ They are written to `appdata/backups/castrarium/` in the install folder:
 A copy on the same disk does not protect against losing that disk. Copy the
 folder somewhere else.
 
+## In the app
+
+**System > Backups** (`/system/backups`) lists the backups. There you can make one, download or delete one, and
+restore one from the list or from a file on your computer. Castrarium restarts when a restore finishes.
+
 ## API
 
 Administrators only. `{id}` is `<type>/<file name>`, as the list returns it.
@@ -26,6 +31,7 @@ Administrators only. `{id}` is `<type>/<file name>`, as the list returns it.
 | `GET /api/v1/system/backup/{id}` | Download |
 | `DELETE /api/v1/system/backup/{id}` | Delete |
 | `POST /api/v1/system/backup/restore/{id}` | Restore, then restart the app |
+| `POST /api/v1/system/backup/restore/upload` | The same, from a `.zip` sent as the form field `restore` |
 
 ## Restore from the command line
 
