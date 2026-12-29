@@ -73,11 +73,21 @@ func (s *Server) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Two limits: a tight one per account, and a looser one per address so that
-	// guessing across many accounts is slowed down too.
+	// No address is longer than this (RFC 5321), and it bounds what is kept.
+	if len(body.Email) > 254 {
+		writeError(w, http.StatusForbidden, "Access denied.")
+		return
+	}
+
+	// Two limits: a looser one per address, checked first so that a refused
+	// address cannot add account keys, and a tight one per account.
 	ip := clientIP(r)
-	account := ip + "|" + strings.ToLower(body.Email)
-	if !s.limits.login.Take(account) || !s.limits.loginIP.Take(ip) {
+	if !s.limits.loginIP.Take(ip) {
+		writeTooManyAttempts(w)
+		return
+	}
+	account := accountKey(ip, body.Email)
+	if !s.limits.login.Take(account) {
 		writeTooManyAttempts(w)
 		return
 	}
@@ -127,6 +137,15 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	count, err := db.CountUsers(ctx, s.DB)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
+		return
+	}
+	if count == 0 && !setupAllowed(w, r) {
+		return
+	}
+
 	ip := clientIP(r)
 	if !s.limits.plex.Take(ip) {
 		writeTooManyAttempts(w)
@@ -151,16 +170,10 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	count, err := db.CountUsers(ctx, s.DB)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
-		return
-	}
-
 	if user.ID == 0 && count == 0 {
 		// First user ever: becomes the admin, and Plex becomes the configured
 		// media server, exactly like Seerr's bootstrap path.
-		created, err := db.CreateUser(ctx, s.DB, models.User{
+		created, err := db.CreateOwner(ctx, s.DB, models.User{
 			Email:        strings.ToLower(account.Email),
 			PlexUsername: account.Username,
 			PlexID:       &account.ID,
@@ -170,7 +183,7 @@ func (s *Server) handlePlexLogin(w http.ResponseWriter, r *http.Request) {
 			UserType:     models.UserTypePlex,
 		})
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
+			createOwnerError(w, err)
 			return
 		}
 		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {

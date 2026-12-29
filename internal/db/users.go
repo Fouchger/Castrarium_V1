@@ -2,9 +2,9 @@ package db
 
 import (
 	"context"
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -297,4 +297,42 @@ func DeleteUser(ctx context.Context, pool *pgxpool.Pool, id int) error {
 
 	_, err = pool.Exec(ctx, `DELETE FROM "user" WHERE id = $1`, id)
 	return err
+}
+
+// ErrOwnerExists means the install was claimed while this sign-in ran.
+var ErrOwnerExists = errors.New("the first account already exists")
+
+// CreateOwner creates the first account, with ID 1, which the rest of the app
+// takes to be the owner. Of sign-ins racing for an unclaimed install, one wins.
+func CreateOwner(ctx context.Context, pool *pgxpool.Pool, u models.User) (models.User, error) {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return models.User{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `LOCK TABLE "user" IN EXCLUSIVE MODE`); err != nil {
+		return models.User{}, err
+	}
+	var count int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM "user"`).Scan(&count); err != nil {
+		return models.User{}, err
+	}
+	if count > 0 {
+		return models.User{}, ErrOwnerExists
+	}
+	owner, err := scanUser(tx.QueryRow(ctx, `
+		INSERT INTO "user" (id, email, username, password, user_type, plex_id, plex_username, plex_token, jellyfin_id, jellyfin_username, jellyfin_token, emby_id, emby_username, emby_token, permissions, avatar)
+		VALUES (1, lower($1), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		RETURNING `+userColumns,
+		u.Email, u.Username, u.Password, u.UserType, u.PlexID, u.PlexUsername, u.PlexToken,
+		u.JellyfinID, u.JellyfinUsername, u.JellyfinToken, u.EmbyID, u.EmbyUsername, u.EmbyToken, u.Permissions, u.Avatar,
+	))
+	if err != nil {
+		return models.User{}, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT setval(pg_get_serial_sequence('"user"', 'id'), 1)`); err != nil {
+		return models.User{}, err
+	}
+	return owner, tx.Commit(ctx)
 }

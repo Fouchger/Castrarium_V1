@@ -178,10 +178,11 @@ echo
 echo "  URL:      http://${IP:-<this-host>}:${PORT}"
 echo "  Files:    ${INSTALL_DIR}"
 echo "  Logs:     docker compose -f ${INSTALL_DIR}/docker-compose.yml logs -f app"
+echo "  Setup:    a new install asks for the setup token: docker compose -f ${INSTALL_DIR}/docker-compose.yml logs app | grep 'setup token'"
 echo "  Upgrade:  re-run this installer (also adds new services), or for new images only: cd ${INSTALL_DIR} && docker compose pull && docker compose up -d"
 echo
-warn "The first Plex account to sign in becomes the admin. Sign in now, before"
-warn "this port is reachable from anywhere you do not trust."
+warn "The first account to sign in with the setup token becomes the admin. Set up"
+warn "Castrarium now, before this port is reachable from anywhere you do not trust."
 echo "The qBittorrent WebUI (8080) and gluetun control (8000) ports answer on this"
 echo "host only; set CASTRARIUM_CONTROL_BIND=0.0.0.0 in .env to open them up."
 echo "See: https://github.com/Fouchger/Castrarium/wiki/Authentication-Users-and-Permissions"

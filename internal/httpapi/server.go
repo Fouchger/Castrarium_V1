@@ -46,6 +46,8 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Use(limitBody)
+		r.Use(s.trustForwardedFor)
+		r.Use(s.refuseCrossOrigin)
 
 		r.Get("/status", s.handleStatus)
 		r.Get("/settings/public", s.handlePublicSettings)

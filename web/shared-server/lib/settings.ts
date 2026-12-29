@@ -61,6 +61,7 @@ export interface Main {
   initialized: boolean;
   applicationTitle: string;
   applicationUrl: string;
+  trustedNetworks: string;
   hideAvailable: boolean;
   hideBlocklisted: boolean;
   hideRequested: boolean;

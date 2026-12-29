@@ -1,6 +1,7 @@
 package ratelimit
 
 import (
+	"strconv"
 	"testing"
 	"time"
 )
@@ -26,5 +27,16 @@ func TestLimiter(t *testing.T) {
 	now = now.Add(time.Minute)
 	if !l.Take("a") {
 		t.Fatal("the window must expire")
+	}
+}
+
+// Many distinct keys inside one window cannot grow the limiter without bound.
+func TestKeysStayBounded(t *testing.T) {
+	l := New(5, time.Hour)
+	for i := range maxKeys + 500 {
+		l.Take(strconv.Itoa(i))
+	}
+	if len(l.hits) > maxKeys {
+		t.Fatalf("%d keys held, cap is %d", len(l.hits), maxKeys)
 	}
 }

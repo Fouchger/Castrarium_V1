@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-// maxKeys bounds memory: past it, expired keys are swept on the next call.
+// maxKeys bounds memory: a new key past it evicts expired keys, then the one
+// used longest ago.
 const maxKeys = 10_000
 
 type Limiter struct {
@@ -29,12 +30,8 @@ func (l *Limiter) Take(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	if len(l.hits) >= maxKeys {
-		for k, v := range l.hits {
-			if len(l.recent(v, now)) == 0 {
-				delete(l.hits, k)
-			}
-		}
+	if _, known := l.hits[key]; !known && len(l.hits) >= maxKeys {
+		l.evict(now)
 	}
 	recent := l.recent(l.hits[key], now)
 	if len(recent) >= l.max {
@@ -43,6 +40,22 @@ func (l *Limiter) Take(key string) bool {
 	}
 	l.hits[key] = append(recent, now)
 	return true
+}
+
+// evict removes expired keys, or failing that the one used longest ago.
+func (l *Limiter) evict(now time.Time) {
+	var oldest string
+	var oldestAt time.Time
+	for k, v := range l.hits {
+		if len(l.recent(v, now)) == 0 {
+			delete(l.hits, k)
+		} else if last := v[len(v)-1]; oldestAt.IsZero() || last.Before(oldestAt) {
+			oldest, oldestAt = k, last
+		}
+	}
+	if len(l.hits) >= maxKeys {
+		delete(l.hits, oldest)
+	}
 }
 
 // Refund gives back the latest attempt, for one that turned out legitimate.

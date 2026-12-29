@@ -20,7 +20,7 @@ import defineMessages from '@app/utils/defineMessages';
 import axios from 'axios';
 import Image from 'next/image';
 import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import useSWR, { mutate } from 'swr';
 
@@ -44,6 +44,9 @@ const messages = defineMessages('components.Setup', {
   skip: 'Skip for now',
   servertype: 'Choose Server Type',
   signin: 'Sign In',
+  setuptoken: 'Setup token',
+  setuptokentip:
+    'Shown in the Castrarium log: docker compose logs app | grep "setup token"',
   configuremediaserver: 'Configure Media Server',
   configureexternalfolders: 'Folders',
   externalfoldersnote:
@@ -66,6 +69,19 @@ const Setup = () => {
   );
   const router = useRouter();
   const settings = useSettings();
+  const setupToken = useRef('');
+
+  // The first sign-in claims the install and carries the setup token. It goes
+  // to this app's sign-in routes only, never to plex.tv.
+  useEffect(() => {
+    const interceptor = axios.interceptors.request.use((config) => {
+      if (config.url?.startsWith('/api/v1/auth/')) {
+        config.headers.set('X-Setup-Token', setupToken.current);
+      }
+      return config;
+    });
+    return () => axios.interceptors.request.eject(interceptor);
+  }, []);
 
   const mediaServerSettingsPath =
     serverType === 'jellyfin'
@@ -233,6 +249,26 @@ const Setup = () => {
                     </button>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+          {currentStep === 2 && (
+            <div className="mb-4">
+              <label htmlFor="setupToken" className="text-label">
+                {intl.formatMessage(messages.setuptoken)}
+              </label>
+              <p className="mb-2 text-sm text-gray-300">
+                {intl.formatMessage(messages.setuptokentip)}
+              </p>
+              <div className="form-input-field">
+                <input
+                  id="setupToken"
+                  type="text"
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setupToken.current = e.target.value.trim();
+                  }}
+                />
               </div>
             </div>
           )}

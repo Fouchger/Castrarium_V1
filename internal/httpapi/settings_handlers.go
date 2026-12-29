@@ -35,6 +35,7 @@ func (s *Server) handleGetMainSettings(w http.ResponseWriter, r *http.Request) {
 type saveMainSettingsBody struct {
 	ApplicationTitle       string `json:"applicationTitle"`
 	ApplicationURL         string `json:"applicationUrl"`
+	TrustedNetworks        string `json:"trustedNetworks"`
 	HideAvailable          bool   `json:"hideAvailable"`
 	HideBlocklisted        bool   `json:"hideBlocklisted"`
 	HideRequested          bool   `json:"hideRequested"`
@@ -68,6 +69,10 @@ func (s *Server) handleSaveMainSettings(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, "An application title is required.")
 		return
 	}
+	if _, err := parseNetworks(body.TrustedNetworks); err != nil {
+		writeError(w, http.StatusBadRequest, "Trusted networks must be IP addresses or CIDR ranges.")
+		return
+	}
 
 	ctx := r.Context()
 	blocklistTagsChanged := false
@@ -76,6 +81,7 @@ func (s *Server) handleSaveMainSettings(w http.ResponseWriter, r *http.Request) 
 
 		settings.ApplicationTitle = body.ApplicationTitle
 		settings.ApplicationURL = body.ApplicationURL
+		settings.TrustedNetworks = body.TrustedNetworks
 		settings.HideAvailable = body.HideAvailable
 		settings.HideBlocklisted = body.HideBlocklisted
 		settings.HideRequested = body.HideRequested

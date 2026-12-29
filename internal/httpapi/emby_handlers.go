@@ -49,6 +49,10 @@ func (s *Server) handleEmbyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if count == 0 && !setupAllowed(w, r) {
+		return
+	}
+
 	// Before the first account exists, whichever server the setup wizard
 	// signs in to becomes the configured one.
 	if count > 0 && settings.MediaServerType != models.MediaServerTypeNotConfigured &&
@@ -96,21 +100,16 @@ func (s *Server) handleEmbyLogin(w http.ResponseWriter, r *http.Request) {
 		// First user ever: becomes the admin, Emby becomes the configured
 		// media server, and the submitted server URL is saved — mirroring
 		// handleJellyfinLogin's own bootstrap path.
+		if !account.User.Policy.IsAdministrator {
+			writeError(w, http.StatusForbidden, "Only an Emby administrator can set up Castrarium.")
+			return
+		}
 		info, err := client.GetSystemInfo(account.AccessToken)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to reach that Emby server.")
 			return
 		}
-		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
-			m.MediaServerType = models.MediaServerTypeEmby
-			m.Emby.URL = serverURL
-			m.Emby.Name = info.ServerName
-			m.Emby.ServerID = info.ID
-		}); err != nil {
-			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
-			return
-		}
-		created, err := db.CreateUser(ctx, s.DB, models.User{
+		created, err := db.CreateOwner(ctx, s.DB, models.User{
 			Email:        email,
 			EmbyUsername: account.User.Name,
 			EmbyID:       &account.User.ID,
@@ -119,6 +118,15 @@ func (s *Server) handleEmbyLogin(w http.ResponseWriter, r *http.Request) {
 			UserType:     models.UserTypeEmby,
 		})
 		if err != nil {
+			createOwnerError(w, err)
+			return
+		}
+		if _, err := settingsapi.Update(ctx, s.DB, func(m *settingsapi.Main) {
+			m.MediaServerType = models.MediaServerTypeEmby
+			m.Emby.URL = serverURL
+			m.Emby.Name = info.ServerName
+			m.Emby.ServerID = info.ID
+		}); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
 		}
@@ -139,10 +147,11 @@ func (s *Server) handleEmbyLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		user = updated
 	} else {
-		// A successful AuthenticateByName call already proves this account
-		// exists on the configured server, so (same rationale as
-		// handleJellyfinLogin) any authenticated Emby account is
-		// auto-provisioned here.
+		// Seerr imports an unknown account only when new sign-ins are on.
+		if !settings.NewPlexLogin {
+			writeError(w, http.StatusForbidden, "Access denied.")
+			return
+		}
 		if taken, err := s.emailInUse(ctx, email); err != nil {
 			writeError(w, http.StatusInternalServerError, "Unable to authenticate.")
 			return
