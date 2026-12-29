@@ -12,19 +12,20 @@ import (
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/Fouchger/Castrarium/internal/tvdb"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // animeKeywordID mirrors upstream's ANIME_KEYWORD_ID: TMDB's keyword id for
 // "anime", used to pick the anime vs. tv metadata-provider setting.
 const animeKeywordID = 210024
 
-// tvMetadataProvider reports whether a TV show's season/episode data should
+// metadataProvider reports whether a TV show's season/episode data should
 // come from TVDB instead of TMDB, the Go equivalent of upstream's
 // getTvMetadataProvider/getMetadataProvider (server/api/metadata.ts):
 // anime (by TMDB keyword) uses the anime setting, everything else uses the
 // tv setting.
-func (s *Server) tvMetadataProvider(ctx context.Context, keywords []tmdb.Keyword) string {
-	settings, err := settingsapi.Get(ctx, s.DB)
+func metadataProvider(ctx context.Context, pool *pgxpool.Pool, keywords []tmdb.Keyword) string {
+	settings, err := settingsapi.Get(ctx, pool)
 	if err != nil {
 		return settingsapi.MetadataProviderTmdb
 	}
@@ -34,6 +35,15 @@ func (s *Server) tvMetadataProvider(ctx context.Context, keywords []tmdb.Keyword
 		}
 	}
 	return settings.MetadataSettings.Tv
+}
+
+// seriesNumbering is the source of a series' season and episode numbers: the library's own for a series in it, so that
+// a request names the seasons the library has (#684), and otherwise the provider setting.
+func (s *Server) seriesNumbering(ctx context.Context, tmdbID int, keywords []tmdb.Keyword) string {
+	if series, err := db.GetSeriesLibraryEntryByTmdbID(ctx, s.DB, tmdbID); err == nil {
+		return series.Numbering
+	}
+	return metadataProvider(ctx, s.DB, keywords)
 }
 
 // tvdbSeasons converts tvdb.Season (episode counts only) into tmdb.Season,
@@ -412,7 +422,7 @@ func (s *Server) handleTvDetails(w http.ResponseWriter, r *http.Request) {
 	// Set only when TheTVDB's data is in the response: the UI then has to
 	// attribute it.
 	metadataSource := ""
-	if s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb && details.TvdbID != 0 {
+	if s.seriesNumbering(r.Context(), id, details.Keywords) == settingsapi.MetadataProviderTvdb && details.TvdbID != 0 {
 		if seasons, err := tvdb.GetSeasons(details.TvdbID); err == nil && len(seasons) > 0 {
 			details.Seasons = tvdbSeasons(seasons)
 			metadataSource = settingsapi.MetadataProviderTvdb
@@ -462,7 +472,7 @@ func (s *Server) handleTvSeasonDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if details, dErr := tmdb.GetTvDetails(id); dErr == nil &&
-		s.tvMetadataProvider(r.Context(), details.Keywords) == settingsapi.MetadataProviderTvdb &&
+		s.seriesNumbering(r.Context(), id, details.Keywords) == settingsapi.MetadataProviderTvdb &&
 		details.TvdbID != 0 {
 		if episodes, tErr := tvdb.GetSeasonEpisodes(details.TvdbID, seasonNumber); tErr == nil && len(episodes) > 0 {
 			out := tmdb.SeasonWithEpisodes{ID: details.TvdbID, MetadataSource: settingsapi.MetadataProviderTvdb}

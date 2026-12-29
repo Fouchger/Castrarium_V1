@@ -18,3 +18,10 @@ func SetEpisodeTVDB(ctx context.Context, pool *pgxpool.Pool, seasonID, episodeNu
 		seasonID, episodeNumber, tvdbID, absolute)
 	return err
 }
+
+// UseTVDBNumbering marks a series which has no episodes yet as TVDB numbered, and reports whether it did.
+func UseTVDBNumbering(ctx context.Context, pool *pgxpool.Pool, seriesID int) (bool, error) {
+	tag, err := pool.Exec(ctx, `UPDATE series_library SET numbering = 'tvdb' WHERE id = $1 AND tvdb_id > 0
+		AND NOT EXISTS (SELECT 1 FROM episode e JOIN season s ON s.id = e.season_id WHERE s.series_id = $1)`, seriesID)
+	return tag.RowsAffected() == 1, err
+}
