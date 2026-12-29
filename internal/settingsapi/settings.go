@@ -63,6 +63,7 @@ type Main struct {
 	Initialized            bool         `json:"initialized"`
 	ApplicationTitle       string       `json:"applicationTitle"`
 	ApplicationURL         string       `json:"applicationUrl"`
+	TrustedNetworks        string       `json:"trustedNetworks"` // reverse proxies, see Settings > General
 	HideAvailable          bool         `json:"hideAvailable"`
 	HideBlocklisted        bool         `json:"hideBlocklisted"`
 	HideRequested          bool         `json:"hideRequested"`

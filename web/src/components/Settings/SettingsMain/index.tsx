@@ -37,6 +37,9 @@ const messages = defineMessages('components.Settings.SettingsMain', {
   apikeyCopied: 'Copied API key to clipboard.',
   applicationTitle: 'Application Title',
   applicationurl: 'Application URL',
+  trustedNetworks: 'Trusted Networks',
+  trustedNetworksTip:
+    'Addresses or CIDR ranges of your reverse proxies, separated by commas. The client address they report is used for sign-in limits and logs.',
   discoverRegion: 'Discover Region',
   discoverRegionTip: 'Filter content by regional availability',
   originallanguage: 'Discover Language',
@@ -167,6 +170,7 @@ const SettingsMain = () => {
           initialValues={{
             applicationTitle: data?.applicationTitle,
             applicationUrl: data?.applicationUrl,
+            trustedNetworks: data?.trustedNetworks,
             hideAvailable: data?.hideAvailable,
             hideBlocklisted: data?.hideBlocklisted,
             hideRequested: data?.hideRequested,
@@ -191,6 +195,7 @@ const SettingsMain = () => {
               await axios.post('/api/v1/settings/main', {
                 applicationTitle: values.applicationTitle,
                 applicationUrl: values.applicationUrl,
+                trustedNetworks: values.trustedNetworks,
                 hideAvailable: values.hideAvailable,
                 hideBlocklisted: values.hideBlocklisted,
                 hideRequested: values.hideRequested,
@@ -310,6 +315,24 @@ const SettingsMain = () => {
                       typeof errors.applicationUrl === 'string' && (
                         <div className="error">{errors.applicationUrl}</div>
                       )}
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label htmlFor="trustedNetworks" className="text-label">
+                    {intl.formatMessage(messages.trustedNetworks)}
+                    <span className="label-tip">
+                      {intl.formatMessage(messages.trustedNetworksTip)}
+                    </span>
+                  </label>
+                  <div className="form-input-area">
+                    <div className="form-input-field">
+                      <Field
+                        id="trustedNetworks"
+                        name="trustedNetworks"
+                        type="text"
+                        placeholder="172.18.0.0/16, 10.0.0.1"
+                      />
+                    </div>
                   </div>
                 </div>
                 <div className="form-row">
