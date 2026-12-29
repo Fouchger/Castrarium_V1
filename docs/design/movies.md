@@ -47,7 +47,7 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 | Edit: monitored, availability, profile, path, root folder with "move files", tags | Partial | `EditMovie.tsx`; confirm path move | #743 |
 | Mass edit: monitored, profile, availability, root folder (move), tags add/remove/replace | Have | `PUT /api/v1/movies/editor` | |
 | Mass rename, mass delete (with files, with exclusion) | Have | | |
-| Delete one movie: delete files, add exclusion | Partial | Rules and confirmation in 3.6 | #631 |
+| Delete one movie: delete files, add exclusion | Partial | Refuses a folder holding another title or a root folder (#766); rules and confirmation in 3.6 | |
 | Detail page: status, dates, path, size, files, extras, titles, history, search, previous/next | Partial | `components/LibraryMovie`; no extra files or titles tabs | |
 | Compare and delete a duplicate copy found by Library Import | Partial | Must use the recycle bin | #619 |
 
@@ -76,7 +76,7 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 | Edit and delete movie files ("Manage files") | Have | | |
 | Manual import from the movie's folder | Have | | |
 | Manual import from any folder, a queued download or an unmanaged download | Build | Shared with series, 3.5 | #622, #601 |
-| Naming formats and tokens (3.4) | Partial | `internal/naming`; verify every token with Radarr's tests | #636 |
+| Naming formats and tokens (3.4) | Partial | `internal/naming`; verify every token with Radarr's tests | |
 | Rename files: preview and run | Have | | |
 | Rename or move movie folders in bulk | Build | Radarr `RenameMovieFolderCommand` | #743 |
 | Recycle bin and its clean-up, permissions, file date, hardlinks, free space, import script, extra files | Have | `internal/mediamanage` | #620 |

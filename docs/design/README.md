@@ -105,6 +105,11 @@ Made by #777 so that the whole design works together. Approving its pull request
 Settled: qBittorrent only runs behind Gluetun; Castrarium sends no analytics or error reports
 ([platform](platform.md)).
 
+### State of the code
+
+`Have`, `Partial` and `Build` describe `dev` at `adb00ac` (29 December 2026). The developer
+[briefs](../team/README.md) carry the live status of each issue.
+
 ### Facts to check before building
 
 Still unconfirmed: TVDB's price and terms for this app; Hardcover's policy pages and its view on pasted tokens;

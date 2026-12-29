@@ -22,15 +22,15 @@ payloads (section 3.6) and use the same queue.
 
 | Agent | State | Work |
 |---|---|---|
-| Discord | Partial | Embed with link, fields and footer; translated; per-user locale; admin mentions (#688) |
-| Email (SMTP) | Partial | HTML templates for request, issue, reset password, generated password and test, in our colours (#742); PGP; public logo; admin recipients (#688) |
+| Discord | Partial | Embed with link, fields and footer; translated; per-user locale; request alerts differ from Seerr (#784) |
+| Email (SMTP) | Partial | HTML templates for request, issue, reset password, generated password and test, in our colours (#742); PGP; public logo; admin recipients |
 | Gotify | Partial | Click-through extras, locale |
 | ntfy | Partial | Poster attachment, click link, locale |
-| Pushbullet | Partial | Admins' own devices (#688) |
-| Pushover | Partial | Poster, HTML, priority, link, sound list, admins (#688) |
+| Pushbullet | Partial | Request alerts differ from Seerr (#784) |
+| Pushover | Partial | Poster, HTML, priority, link, sound list |
 | Slack | Partial | Blocks with fields, poster and button |
-| Telegram | Partial | Poster, link, admins' own chats (#688) |
-| Web Push | Build | VAPID keys, service worker, subscriptions (#697, #712) |
+| Telegram | Partial | Poster, link, admins' own chats |
+| Web Push | Build | VAPID keys, service worker, subscriptions (#697, #712). The controls are hidden until then (#780) |
 | Webhook | Partial | All template variables (3.5) |
 | Test button per agent, system and per user | Partial | |
 
@@ -38,7 +38,7 @@ payloads (section 3.6) and use the same queue.
 
 | Event | Bit | State |
 |---|---|---|
-| Request pending approval | 2 | Have (admins not alerted: #688) |
+| Request pending approval | 2 | Have (#775) |
 | Request approved | 4 | Have |
 | Available | 8 | Have |
 | Request failed | 16 | Build (#742) |
@@ -47,7 +47,7 @@ payloads (section 3.6) and use the same queue.
 | Automatically approved | 128 | Have |
 | Issue reported / comment / resolved / reopened | 256 / 512 / 1024 / 2048 | Build (#689) |
 | Automatically requested from watchlist | 4096 | Build (#696) |
-| Choosing no types sends nothing | | Build: today it sends everything (#692) |
+| Choosing no types sends nothing | | Have (#778) |
 
 Music and book requests ([requests-and-users.md](requests-and-users.md)) use the same events and bits.
 

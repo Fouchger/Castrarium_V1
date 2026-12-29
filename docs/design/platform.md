@@ -39,7 +39,7 @@ Status is today's code against this design.
 | Health count badge in the sidebar | Build | | #740 |
 | Scheduled tasks: interval, last run, last duration, next run, run now | Partial | `internal/jobs`, in memory; shows next run and running only | #571, #740 |
 | Command queue: queued, started, ended, duration, cancel | Build | | #740 |
-| Backups: scheduled, manual, pre-update; restore; upload; download; delete | Build | Nothing | #718 |
+| Backups: scheduled, manual, pre-update; restore; upload; download; delete | Partial | Database and `.env`: manual, weekly and pre-migration backups, restore through the API and a `restore` command (#783, `internal/backup`, `docs/backup.md`). No Backup page or upload | #718 |
 | Updates: release list with changes, installed versions, install | Partial | Commit comparison and Update All on Settings > Docker | #565, #567, #740 |
 | Automatic update | Build | Through the controller (3.12) | #565 |
 | Events: log table with level filter, details, clear | Partial | Settings > Logs reads one JSON file | #740 |
@@ -280,7 +280,7 @@ There is no periodic "search all missing"; upstream relies on RSS. The "Search m
 | `ApplicationUpdateCheck` | 6 h | Sonarr | on page load | 3.12 |
 | `Housekeeping` | 24 h | Sonarr | none | 3.8 |
 | `CleanUpRecycleBin` | 24 h | Sonarr | 24 h | download-pipeline |
-| `Backup` | 7 days | Sonarr | none (#718) | 3.9 |
+| `Backup` | 7 days | Sonarr | 7 days (#783) | 3.9 |
 | `MessagingCleanup`, `ClearExpiredCache` | 5 min | Sonarr | in-memory sweep | |
 
 RSS sync is scheduled per library. The interval (`rssSyncInterval`, minimum 10, 0 off) is edited under Settings >
@@ -448,7 +448,8 @@ Upstream checks not built: `DownloadClientSortingCheck` (Usenet client sorting) 
 - **Automatic updates** (off by default): after `ApplicationUpdateCheck`, the worker starts the same install
   when no download is importing and no command is running. Major versions are never automatic.
 - A PostgreSQL major change is dump, new data folder, restore, keeping the old folder. If that cannot be done the
-  update is refused before anything is replaced (#717).
+  update is refused before anything is replaced. `install.sh` does this today through `scripts/upgrade-postgres.sh`
+  (#788); the in-app update does not yet replace the compose file.
 
 ### 3.13 Installation and configuration
 
@@ -566,7 +567,7 @@ Column types belong in [data-model.md](data-model.md).
 
 API keys (`api_key`) are defined in [api-and-urls](api-and-urls.md), section 2.1.
 
-Backups are read from the folder, not a table. `schema_migrations` gains `checksum` (#724): unique numbers checked
+Backups are read from the folder, not a table. `schema_migrations` has `checksum` (#779): unique numbers checked
 in CI, existing names kept, advisory lock while migrating. Controller operations are files, since the controller
 has no database.
 

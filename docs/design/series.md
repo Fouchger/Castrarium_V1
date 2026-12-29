@@ -20,8 +20,8 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 
 | Feature (Sonarr) | State | Notes | Issue |
 |---|---|---|---|
-| TVDB numbering, text and ids (tvdb, imdb, tmdb, tvmaze, tvrage) | Build | Library uses TMDB numbering today | #629, #636, #684, #753 step 3 |
-| Absolute and scene numbers, series type standard, daily, anime | Partial | Type stored; no numbers | #628 |
+| TVDB numbering, text and ids (tvdb, imdb, tmdb, tvmaze, tvrage) | Partial | TVDB and IMDb ids stored (#774). Episode matching (#786) and in-place renumbering (#797) exist but nothing calls them, so the library still uses TMDB numbering | #629, #684, #753 step 3 |
+| Absolute and scene numbers, series type standard, daily, anime | Partial | Type stored; `absolute_number` column added but not filled (#797); no scene numbers | #628, #629 |
 | Scene names and numbering (TheXEM) and user aliases | Build | 3.7 | #624 |
 | Refresh, scheduled and manual, including removed and renumbered episodes | Partial | Only adds and updates | #721 |
 | Status continuing, ended, upcoming, deleted; network, air time, finale markers | Partial | No air time or finales | |
@@ -30,7 +30,7 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 | Per-series metadata language | Build | 3.1 | |
 | Every Sonarr episode order (aired, DVD, absolute and the other TVDB season types) | Build | 3.1 | |
 | Lookup to add, including `tvdb:`, `tmdb:`, `imdb:` | Partial | TMDB search only | #743 |
-| Add: root folder, monitor, series type, season folder, profile, tags, search missing and cutoff unmet | Partial | Dialog sends little; API may pick a movie folder | #630, #743 |
+| Add: root folder, monitor, series type, season folder, profile, tags, search missing and cutoff unmet | Partial | Dialog and API take all of them, series root folders only (#768); Sonarr layout and an end-to-end test missing | #743 |
 
 ### 2.2 Library views and editing
 
@@ -64,9 +64,9 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 |---|---|---|---|
 | Stored episode file record (one file, several episodes) | Build | Today `episode.file_path`, `file_quality` | #626, #632 |
 | Episode file details: quality, languages, group, hash, release type, media info, edit, mass edit | Partial | Read on demand, not stored | |
-| Disk scan and Library Import | Partial | | #630, #634 |
+| Disk scan and Library Import | Partial | A recorded file keeps its episodes on rescan (#794) | #634 |
 | Manual import from any folder, download or unmanaged download | Build | | #601, #622 |
-| Naming formats, multi-episode styles | Partial | `internal/naming` | #636 |
+| Naming formats, multi-episode styles | Partial | `internal/naming`; `{TvdbId}` and `{ImdbId}` filled (#774); verify every token | |
 | Season folders and specials folder | Have | | |
 | Rename preview and run | Have | | |
 | Bulk series folder rename or move | Build | | #743 |
@@ -101,6 +101,7 @@ page's Attribution tab). Where it appears is set in [frontend.md](frontend.md) 2
 libraries: <https://github.com/thetvdb/v4-api>; support: <https://support.thetvdb.com/>. The terms
 forbid redistributing the data and excessive calls (no number is
 given), so responses are cached.
+Today the code carries Seerr's public TVDB key (`internal/tvdb/tvdb.go`), not the owner's.
 
 **Language.** Each series has a metadata language, chosen at add (default from settings) and editable. Titles and
 overviews are fetched in it, falling back to the original; titles in other languages are kept for matching.

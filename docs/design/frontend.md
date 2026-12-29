@@ -76,6 +76,9 @@ consider adding missing information or subscribing." and a direct link to TheTVD
 
 It cannot be switched off.
 
+Built for the title page, season list, request dialog, About and README (#795); the other rows apply when those pages
+show TVDB data.
+
 ## 3. Site map
 
 The sidebar. An entry shows only with its permission; a media type shows only when it has a root folder.
@@ -143,7 +146,7 @@ Rules: [requests-and-users](requests-and-users.md).
 | `/profile`, `/users/{id}` | Avatar, counts, quota, recent requests, watchlist | Own, or Manage Users | Partial |
 | `…/requests`, `…/watchlist` | Full lists | Own, or View Requests / View Watchlist | Partial |
 | `…/settings/{main,password,linked-accounts,permissions}` | Display name, email, locale, regions, quotas, watchlist sync; password; accounts; permission tree | Own; permissions Manage Users | Partial |
-| `…/settings/notifications/{email,webpush,discord,pushbullet,pushover,telegram}` | [notifications](notifications.md) | Own, or Manage Users | Have (Web Push #697) |
+| `…/settings/notifications/{email,webpush,discord,pushbullet,pushover,telegram}` | [notifications](notifications.md) | Own, or Manage Users | Have, except Web Push: hidden and its URLs redirected until it can be delivered (#780, #697) |
 | `/login`, `/login/plex/loading`, `/setup`, `/resetpassword[/{guid}]` | Local, Plex, Jellyfin, Emby, Quick Connect, OIDC | Public | Partial |
 
 ### 5.3 Libraries

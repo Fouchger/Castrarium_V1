@@ -60,7 +60,7 @@ Seerr feature left out is 4K (no duplicate 4K libraries).
 
 | Feature | State | Gap |
 |---|---|---|
-| Request a movie; request all or some seasons | Partial | #683, #684, #698, #720 |
+| Request a movie; request all or some seasons | Partial | #683, #684, #720 |
 | Partial series requests and special episodes settings | Build | #693 |
 | Approve, decline, delete | Have | |
 | Retry a failed request | Build | With #683 |
