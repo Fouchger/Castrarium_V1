@@ -3401,6 +3401,7 @@
   "components.TvDetails.watchlistError": "Something went wrong. Please try again.",
   "components.TvDetails.watchlistSuccess": "<strong>{title}</strong> added to watchlist successfully!",
   "components.TvDetails.watchtrailer": "Watch Trailer",
+  "components.TvdbAttribution.metadataprovided": "Metadata provided by TheTVDB. Please consider adding missing information or subscribing.",
   "components.UserList.accounttype": "Type",
   "components.UserList.admin": "Admin",
   "components.UserList.ascending": "ascending",

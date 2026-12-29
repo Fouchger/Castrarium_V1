@@ -26,6 +26,12 @@ Not run by `install.sh`, and not needed if your movies already live under the in
 
 [Target architecture](docs/design/target-architecture.md) (the agreed direction) · [Architecture](docs/architecture.md) (the code today) · [Development guide](docs/development.md) · [Media pipeline](docs/flowdiagrams/README.md) · [Testing](test/README.md)
 
+## Metadata
+
+[![TheTVDB](web/public/service_tvdb.svg)](https://thetvdb.com)
+
+Metadata provided by [TheTVDB](https://thetvdb.com). Please consider adding missing information or subscribing.
+
 ## Contributing
 
 See [Development Workflow](https://github.com/Fouchger/Castrarium/wiki/Development-Workflow) for the branching model, PR rules, and CI checks, and [Project Board](https://github.com/Fouchger/Castrarium/wiki/Project-Board) for how issues are tracked.

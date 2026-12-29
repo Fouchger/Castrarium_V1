@@ -1,6 +1,7 @@
 import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import TvdbAttribution from '@app/components/TvdbAttribution';
 import defineMessages from '@app/utils/defineMessages';
 import type React from 'react';
 import { FormattedRelativeTime, useIntl } from 'react-intl';
@@ -71,6 +72,10 @@ const SettingsAbout = () => {
     <>
       <div className="mb-6">
         <h3 className="heading">{intl.formatMessage(messages.about)}</h3>
+      </div>
+
+      <div className="mb-6">
+        <TvdbAttribution />
       </div>
 
       <div className="mb-6 rounded-lg bg-gray-100 p-4 dark:bg-gray-800">

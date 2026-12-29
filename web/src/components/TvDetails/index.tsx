@@ -17,6 +17,7 @@ import PersonCard from '@app/components/PersonCard';
 import RequestModal from '@app/components/RequestModal';
 import Slider from '@app/components/Slider';
 import Season from '@app/components/TvDetails/Season';
+import TvdbAttribution from '@app/components/TvdbAttribution';
 import useToasts from '@app/hooks/useToasts';
 import { Permission, useUser, UserType } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -145,6 +146,7 @@ interface TvDetailsType {
   genres: Genre[];
   networks: ProductionCompany[];
   seasons: { seasonNumber: number; episodeCount: number }[];
+  metadataSource?: 'tvdb';
   credits: { cast: Cast[]; crew: Crew[] };
   keywords: Keyword[];
   certification?: string;
@@ -561,6 +563,7 @@ const TvDetails = () => {
                           >
                             <DisclosurePanel className="w-full rounded-b-md border-b border-l border-r border-gray-700 px-4 pb-2">
                               <Season
+                                attributed={tv.metadataSource === 'tvdb'}
                                 tvId={tv.id}
                                 seasonNumber={season.seasonNumber}
                               />
@@ -573,6 +576,7 @@ const TvDetails = () => {
               </div>
             </>
           )}
+          {tv.metadataSource === 'tvdb' && <TvdbAttribution />}
         </div>
         <div className="media-overview-right">
           <div className="media-facts">
