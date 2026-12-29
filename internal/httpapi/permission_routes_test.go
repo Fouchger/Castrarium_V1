@@ -77,6 +77,7 @@ func TestAnonymousRequestsAreRefused(t *testing.T) {
 var adminAreas = []string{
 	"/api/v1/settings/",
 	"/api/v1/indexerproxy",
+	"/api/v1/system/",
 	"/api/v1/rootfolder",
 	"/api/v1/libraryimport",
 	webuiPrefix,

@@ -21,12 +21,13 @@ for _ in $(seq 60); do
   sleep 1
 done
 
+docker build -q -t castrarium-gotest - < "$REPO/test/Dockerfile" >/dev/null
+
 MSYS_NO_PATHCONV=1 docker run --rm --network "$ID" \
   -e TEST_DATABASE_URL="postgres://postgres:test@$ID-db:5432/postgres" \
   -v "$REPO:/src:ro" \
   -v castrarium-gomod-cache:/go/pkg/mod \
   -w /src \
-  golang:1.23-alpine sh -c '
-    apk add -q gcc musl-dev ffmpeg &&
+  castrarium-gotest sh -c '
     go vet ./... &&
     sh test/go_test.sh'

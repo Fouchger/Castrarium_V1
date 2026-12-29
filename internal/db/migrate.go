@@ -218,3 +218,20 @@ func appliedNames(ctx context.Context, pool *pgxpool.Pool) (map[string]string, e
 	}
 	return applied, nil
 }
+
+// SchemaState reports how many migrations the database has applied and how many
+// this binary would add. It refuses a database written by a newer version.
+func SchemaState(ctx context.Context, pool *pgxpool.Pool) (applied, pending int, err error) {
+	migrations, err := embeddedMigrations()
+	if err != nil {
+		return 0, 0, err
+	}
+	names, err := appliedNames(ctx, pool)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := checkKnown(names, migrations); err != nil {
+		return 0, 0, err
+	}
+	return len(names), len(migrations) - len(names), nil
+}
