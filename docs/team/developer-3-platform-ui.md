@@ -36,39 +36,9 @@ Can start now.
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
-| #718 | P1 | No database backup or restore | Partial (#783). Backup page and backup upload |
+| #718 | P1 | No database backup or restore | Partial (#783). Backup page and backup upload; the wiki pages for backups and the PostgreSQL upgrade are also owed |
 
-### 3.2. Container basics
-
-| Issue | Priority | Task | Status |
-|---|---|---|---|
-| #558 | P1 | Containers run as root with no PUID/PGID, so qBittorrent cannot write to /data | Open |
-| #559 | P1 | Next.js child is not supervised and the app container has no healthcheck | Open |
-| #562 | P1 | Production images build on end-of-life Go, Node and Alpine versions | Open |
-| #563 | P2 | Server has no graceful shutdown; updates and mount changes kill work in flight | Open |
-
-### 3.3. Compose correctness
-
-| Issue | Priority | Task | Status |
-|---|---|---|---|
-| #666 | P1 | An unset CASTRARIUM_HOST_DIR makes the app create downloaders on stray host folders | Open |
-| #670 | P1 | VPN passwords containing $ are silently corrupted by Compose interpolation | Open |
-| #676 | P2 | Separate library and download mounts defeat hardlinks and can hide paths from qBittorrent | Open |
-| #678 | P2 | Changing the WebUI or torrenting port breaks access to qBittorrent | Open |
-| #771 | P3 | Remove the unused Redis settings from the grabber service | Open |
-
-### 3.4. Docker access, secrets and VPN safety
-
-The design in #777 proposes a controller container for #557; agree it first.
-
-| Issue | Priority | Task | Status |
-|---|---|---|---|
-| #557 | P1 | Socket proxy still grants host root; compose comments claim the opposite | Open |
-| #677 | P2 | Every VPN, WebUI and Docker Hub secret is exposed to containers that do not need it | Open |
-| #680 | P2 | The UI can disable the VPN kill switch, and gluetun restarts strand qBittorrent | Open |
-| #569 | P2 | Flat network with fixed DB password lets any sidecar reach Postgres and Redis | Open |
-
-### 3.5. Sign-in security
+### 3.2. Sign-in security
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -78,7 +48,46 @@ The design in #777 proposes a controller container for #557; agree it first.
 | #583 | P2 | No CSRF protection beyond SameSite=Lax cookies | Open |
 | #584 | P2 | Rate limits collapse to one bucket behind a reverse proxy | Open |
 
-### 3.6. Source URLs and request screens
+### 3.3. Container basics
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #558 | P1 | Containers run as root with no PUID/PGID, so qBittorrent cannot write to /data | Open |
+| #559 | P1 | Next.js child is not supervised and the app container has no healthcheck | Open |
+| #562 | P1 | Production images build on end-of-life Go, Node and Alpine versions | Open |
+| #563 | P2 | Server has no graceful shutdown; updates and mount changes kill work in flight | Open |
+
+### 3.4. Compose correctness
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #666 | P1 | An unset CASTRARIUM_HOST_DIR makes the app create downloaders on stray host folders | Open |
+| #670 | P1 | VPN passwords containing $ are silently corrupted by Compose interpolation | Open |
+| #676 | P2 | Separate library and download mounts defeat hardlinks and can hide paths from qBittorrent | Open |
+| #678 | P2 | Changing the WebUI or torrenting port breaks access to qBittorrent | Open |
+| #771 | P3 | Remove the unused Redis settings from the grabber service | Open |
+
+### 3.5. Docker access, secrets and VPN safety
+
+The design (#803) proposes a controller container for #557. Do not build it until Fouchger says so. The other three can go ahead.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #557 | P1 | Socket proxy still grants host root; compose comments claim the opposite | Blocked: waits for the go-ahead to build the new design (#803, merged) |
+| #677 | P2 | Every VPN, WebUI and Docker Hub secret is exposed to containers that do not need it | Open |
+| #680 | P2 | The UI can disable the VPN kill switch, and gluetun restarts strand qBittorrent | Open |
+| #569 | P2 | Flat network with fixed DB password lets any sidecar reach Postgres and Redis | Open |
+
+### 3.6. Theme and shell
+
+Developers 1 and 2 need these for their screens.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #737 | P2 | Purple theme from Sonarr 5 colour tokens | Open |
+| #738 | P2 | Sonarr 5 application shell | Open |
+
+### 3.7. Source URLs and request screens
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -88,21 +97,21 @@ The design in #777 proposes a controller container for #557; agree it first.
 | #705 | P2 | Request button stays after a successful request from a detail page | Open |
 | #713 | P3 | Request modal lacks dialog semantics and keyboard handling | Open |
 
-### 3.7. Seerr Issues
+### 3.8. Seerr Issues
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
 | #689 | P1 | Seerr's Issues feature is absent | Open |
 
-### 3.8. Media server sync and search
+### 3.9. Media server sync and search
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
-| #690 | P1 | Jellyfin and Emby libraries are never synced on a schedule | Open |
+| #690 | P1 | Jellyfin and Emby libraries are never synced on a schedule | Open. You do the API clients; Developer 1 does the scheduled jobs. Use `Part of #690` |
 | #700 | P2 | Search drops people from results | Open |
 | #699 | P2 | Tag blocklist runs only on settings save and clears entries while rebuilding | Open |
 
-### 3.9. Accounts and permissions
+### 3.10. Accounts and permissions
 
 4K is out of scope: remove its permissions and controls.
 
@@ -113,7 +122,7 @@ The design in #777 proposes a controller container for #557; agree it first.
 | #581 | P2 | User management is missing quotas, import, linking and bulk edit | Open |
 | #695 | P2 | 4K requests, request editing and override rules are missing | Open |
 
-### 3.10. Secrets, logs and headers
+### 3.11. Secrets, logs and headers
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -122,9 +131,9 @@ The design in #777 proposes a controller container for #557; agree it first.
 | #590 | P3 | Any signed-in user can read the library and server file paths | Open |
 | #591 | P3 | No security headers on any page | Open |
 | #592 | P3 | API key handling is fail-open for bad X-API-User and not constant time | Open |
-| #589 | P2 | No automated test of the permission guard on each route | Open |
+| #589 | P2 | No automated test of the permission guard on each route | Partial (#776: unlisted public routes and open admin areas fail CI). Left: check the permission each route needs |
 
-### 3.11. Updates and releases
+### 3.12. Updates and releases
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
@@ -134,15 +143,6 @@ The design in #777 proposes a controller container for #557; agree it first.
 | #567 | P2 | No versioned image tags; update check and installer ignore the chosen channel | Open |
 | #568 | P2 | Images are amd64 only, so installation fails on ARM hosts | Open |
 | #573 | P2 | Workflows use an admin personal token that bypasses branch protection | Open |
-
-### 3.12. Theme and shell
-
-Developers 1 and 2 need these for their screens.
-
-| Issue | Priority | Task | Status |
-|---|---|---|---|
-| #737 | P2 | Purple theme from Sonarr 5 colour tokens | Open |
-| #738 | P2 | Sonarr 5 application shell | Open |
 
 ### 3.13. Restyle and frontend quality
 
@@ -190,8 +190,8 @@ Developers 1 and 2 add tests for their own packages in their batches.
 
 | Issue | Priority | Task | Status |
 |---|---|---|---|
-| #787 | P2 | Test the packages that still have little or no coverage | Open |
-| #701 | P2 | Request lifecycle, scanners and notification routing are largely untested | Open |
+| #787 | P2 | Test the packages that still have little or no coverage | Open. Your packages only: use `Part of #787` |
+| #701 | P2 | Request lifecycle, scanners and notification routing are largely untested | Open. Your packages only: use `Part of #701` |
 
 ### 3.19. VPN options
 
