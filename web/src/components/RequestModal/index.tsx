@@ -9,6 +9,7 @@ import Alert from '@app/components/Common/Alert';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
+import TvdbAttribution from '@app/components/TvdbAttribution';
 import { Permission, useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
 import defineMessages from '@app/utils/defineMessages';
@@ -27,6 +28,7 @@ interface TvDetails {
   name: string;
   backdropPath?: string;
   seasons: { seasonNumber: number; name: string; episodeCount: number }[];
+  metadataSource?: 'tvdb';
 }
 
 interface RequestModalProps {
@@ -197,6 +199,7 @@ const RequestModal = ({
                     </label>
                   ))}
               </div>
+              {tv.metadataSource === 'tvdb' && <TvdbAttribution />}
             </div>
           )}
 
