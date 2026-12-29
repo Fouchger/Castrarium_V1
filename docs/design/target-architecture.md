@@ -56,13 +56,14 @@ flowchart LR
   A --> C[cfsolver]
   W --> C
   W --> S[subtitles]
-  W --> X[scripts]
+  A --> X[scripts]
+  W --> X
   N --> X
   A --> Q[qBittorrent in gluetun]
   W --> Q
   A --> K[controller]
   W --> K
-  K --> X[socket-proxy]
+  K --> D[socket-proxy]
 ```
 
 **Where this changed the #728 design:**

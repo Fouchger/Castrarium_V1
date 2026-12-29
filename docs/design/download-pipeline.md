@@ -279,15 +279,18 @@ there and first removed from qBittorrent without its data; the files then go wit
 be reached, nothing is deleted.
 
 **Protected folders** are the download root and every save, incomplete, category and cross-seed link folder, the
-watch folders, `appdata`, `config`, the install folder, the scripts folder and the filesystem root. Paths are
-compared after symlinks are resolved, when saved and again at the moment of use.
+watch folders, `appdata`, `config`, the scripts folder and the install folder. The one part of the install folder that
+is not protected is what lies below its `data/` folder, where the default library folders are; `data/` itself is not
+available, because it holds the download root. Paths are compared after symlinks are resolved, when saved and again at
+the moment of use.
 
-- A root folder may not equal, contain or be inside a protected folder.
+- A root folder may not be the filesystem root, and may not equal, contain or be inside a protected folder.
 - A title's path, when set (screen, API, import), must be below a configured root folder. Radarr and Sonarr accept
   any path; here that folder is first added as a root folder.
 - "Delete with files" checks both again before it removes anything, and refuses a folder that is not below a root
-  folder or that equals, contains or is inside a protected folder.
-- The media recycle bin may not equal, contain or be inside a root folder or a protected folder. It is checked when
+  folder, is the filesystem root, or equals, contains or is inside a protected folder.
+- The media recycle bin may not be the filesystem root, and may not equal, contain or be inside a root folder or a
+  protected folder. It is checked when
   saved, at start and before each clean-up, and clean-up by age deletes only what Castrarium recorded putting there
   (`recycle_item`).
 - The qBittorrent maintenance recycle and orphaned folders of section 5.4 are the one exception: each is its own
