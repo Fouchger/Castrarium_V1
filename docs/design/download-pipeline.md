@@ -2,6 +2,9 @@
 
 Status: **agreed** (28 December 2026) · Issue: [#728](https://github.com/Fouchger/Castrarium/issues/728) · Review: [#555](https://github.com/Fouchger/Castrarium/issues/555) · Based on `dev` at `f18ce56`
 
+Amended by [#777](https://github.com/Fouchger/Castrarium/issues/777) (proposed until merged): the changes are listed in
+[the design index](README.md#changes-to-the-agreed-designs).
+
 Companion: [decision engine](decision-engine.md). Together they describe the rebuilt core. Indexers, naming,
 authentication and most of the UI are kept.
 
@@ -24,7 +27,7 @@ mostly inside HTTP handlers.
 
 1. **One record per download**, saved before anything is sent to qBittorrent, moved through explicit states until
    the file is in the library or the download has failed.
-2. **One path for movies and series.** They differ only in what a release maps to.
+2. **One path for every media type** (movies, series, music, books). They differ only in what a release maps to.
 3. **One way in.** Automatic search, RSS, interactive search, IRC and cross-seed all use the same decision and grab
    services.
 4. **Library files are the truth.** Request status, badges and media server state are derived from them.
@@ -33,11 +36,14 @@ mostly inside HTTP handlers.
 
 Not in scope: usenet, a second download client, 4K duplicate libraries. The interfaces leave room for them.
 
+The rest of this document is written with movies and series. [Music](music.md) and [books](books.md) use the same
+record, states, services and invariants; their mapping and import rules are in those documents.
+
 ## 3. Structure
 
 ```
 internal/core/
-  media/      what a release can be for: a movie, or one or more episodes
+  media/      what a release can be for: a movie, episodes, albums or a book
   release/    release name parser                     (decision-engine.md)
   decision/   matching, rules, ordering               (decision-engine.md)
   grab/       turn an approved release into a tracked download
@@ -91,7 +97,7 @@ Added to the existing schema. Existing library tables stay.
 CREATE TABLE download (
   id            BIGSERIAL PRIMARY KEY,
   info_hash     TEXT NOT NULL,              -- known before the torrent is added
-  media_type    TEXT NOT NULL,              -- 'movie' | 'series'
+  media_type    TEXT NOT NULL,              -- 'movie' | 'series' | 'music' | 'book' | 'none' (unmanaged, section 5.7)
   movie_id      INT REFERENCES movie_library(id) ON DELETE SET NULL,
   series_id     INT REFERENCES series_library(id) ON DELETE SET NULL,
   state         TEXT NOT NULL,              -- section 5
@@ -100,7 +106,7 @@ CREATE TABLE download (
   title         TEXT NOT NULL,              -- release title
   release       JSONB NOT NULL,             -- parsed release and indexer facts at grab time
   indexer_id    INT,
-  source        TEXT NOT NULL,              -- search | rss | interactive | push | adopted
+  source        TEXT NOT NULL,              -- search | rss | interactive | push | adopted | manual | filter
   kind          TEXT NOT NULL DEFAULT 'acquire',  -- acquire | cross_seed (section 5.6)
   content_path  TEXT,
   library_located BOOLEAN NOT NULL DEFAULT false, -- its data is in a library folder: never delete
@@ -135,6 +141,8 @@ CREATE TABLE event (id BIGSERIAL PRIMARY KEY, type TEXT, payload JSONB, created_
 CREATE TABLE event_delivery (event_id BIGINT, consumer TEXT, attempts INT, done_at TIMESTAMPTZ, next_attempt_at TIMESTAMPTZ);
 CREATE TABLE schedule (name TEXT PRIMARY KEY, last_run_at TIMESTAMPTZ, next_run_at TIMESTAMPTZ);
 ```
+
+The links a `music` or `book` download needs (artist, albums, book, format) are in [data-model.md](data-model.md).
 
 `download_history` remains the log shown to users and gains `download_id`. Nothing reads it to decide state.
 `release_blocklist` gains series support.
@@ -183,6 +191,13 @@ only the episodes it has not yet delivered.
 
 A crash between 5 and 7 is resolved by reconciliation: hash present means `downloading`; absent after a grace
 period means retry, then `failed` (#605). No step ever matches a torrent by name.
+
+**Adding a torrent never overwrites.** This holds for every add: automatic and manual grabs, `release/add`, a
+Grabber client action and cross-seed. Before the add, each path the torrent would write (in the save path and the
+incomplete folder) is checked. If a file is there, or another torrent in the client lists that path, the torrent is
+added into a new empty folder of its own, named by its info hash, or refused. A magnet's files are unknown before it
+is added, so a magnet always gets such a folder. `skip_hash_check` is refused when a file is already there. The only
+files a new torrent may share are the ones cross-seed has just linked or copied for it (section 5.6).
 
 ### 5.2 Tracking
 
@@ -241,13 +256,48 @@ all of these hold:
 - no other torrent in the client, in any category, uses any of the same files.
 
 It replaces the Grabber's share-limit engine and gives the rules an API and UI (#667, #668). qBittorrent's own
-global and category share actions are set to stop, never "remove with files".
+global and category share actions are set to stop, never "remove with files". An unmanaged download (section 5.7)
+and a cross-seed have nothing to import, so for them "after import" means "after the download is complete".
+
+The qbit_manage recycle bin and orphaned-file handling ([grabber.md](grabber.md)) are built under these limits:
+they act only on files that are under the download root, in no root folder and referenced by no torrent in
+qBittorrent and no unfinished download, only after a minimum age, and never while qBittorrent is unreachable. Orphaned files are reported by
+default; moving them to an orphaned folder, and deleting them after a set number of days, is opted into.
 
 ### 5.5 Removing a title or its files
 
 All removal goes through `library`: in-flight downloads for it are set to `ignored` (and removed from the client
-if the user asks), history is kept, only files recorded for that title are deleted, and folders are removed only
-when empty (#630, #631, #633).
+if the user asks) and history is kept (#630, #631, #633). Removing files one at a time, and every automatic removal,
+deletes only files recorded for that title, and folders only when empty.
+
+When a person removes a title **with its files**, the whole title folder goes, as in Radarr and Sonarr (to the
+recycle bin when one is set). This never happens when the folder is a root folder or holds another title (#766), and
+the confirmation lists what will go. A caller of a source application's API
+who asks to delete files is answered as that application answers, with no list; the same refusals and the recycle
+bin still apply. A torrent whose data is inside the folder (`library_located` or not) is named
+there and first removed from qBittorrent without its data; the files then go with the folder. If qBittorrent cannot
+be reached, nothing is deleted.
+
+**Protected folders** are the download root and every save, incomplete, category and cross-seed link folder, the
+watch folders, `appdata`, `config`, the scripts folder and the install folder. The one part of the install folder that
+is not protected is what lies below its `data/` folder, where the default library folders are; `data/` itself is not
+available, because it holds the download root. Paths are compared after symlinks are resolved, when saved and again at
+the moment of use.
+
+- A root folder may not be the filesystem root, and may not equal, contain or be inside a protected folder.
+- A title's path, when set (screen, API, import), must be below a configured root folder. Radarr and Sonarr accept
+  any path; here that folder is first added as a root folder.
+- "Delete with files" checks both again before it removes anything, and refuses a folder that is not below a root
+  folder, is the filesystem root, or equals, contains or is inside a protected folder.
+- The media recycle bin may not be the filesystem root, and may not equal, contain or be inside a root folder or a
+  protected folder. It is checked when
+  saved, at start and before each clean-up, and clean-up by age deletes only what Castrarium recorded putting there
+  (`recycle_item`).
+- The qBittorrent maintenance recycle and orphaned folders of section 5.4 are the one exception: each is its own
+  folder strictly inside the download root, holding no torrent's data.
+
+An existing setup that breaks a rule raises a health error, and the deletion or clean-up it affects is refused
+until it is fixed.
 
 ### 5.6 Cross-seed
 
@@ -256,8 +306,20 @@ Cross-seed is not a grab: the title is already owned, so it does not go through 
 - Compare the candidate's **file list** (names and sizes) with the existing data, as cross-seed does. Size alone is
   not enough (#669).
 - Link the matching files into a separate link folder. Never point a new torrent at another torrent's files.
-- Add it stopped, recheck, and start only at 100%. Otherwise remove the torrent and its links.
-- Record it with `kind = cross_seed`. It is never imported.
+- Add it stopped, recheck, and start only at 100%. Otherwise remove the torrent and its links. cross-seed's two
+  exceptions (skipping the recheck, and partial or season-pack matches) are kept, but then every file the new torrent
+  may write to is a copy, never a link ([grabber.md](grabber.md), section 3.4). "May write to" means every file
+  touching any piece the recheck did not pass, whether the file is missing or merely differs.
+- Record it with `kind = cross_seed`. No file is imported: the record moves to `imported` when the recheck reaches
+  100%, and emits no library events.
+
+### 5.7 Unmanaged downloads
+
+A grab that matches nothing in the library (from the indexer search page, or a Grabber filter action that adds to
+the client) is recorded with `media_type = none`, in its own category. It is tracked and seeding rules apply, but it
+is never imported. The user can adopt it into a title, which makes it an ordinary download at `import_pending`
+(or `downloading`). One that nobody adopts moves to `imported` when it completes, so seeding rules and removal apply
+as for any other; it emits no library events.
 
 ## 6. Handover to requests, media servers and notifications
 
@@ -275,18 +337,36 @@ the library files and active downloads: pending, approved, processing, partially
 deleted. It runs on every event above and on a nightly sweep, and is the only writer of `media.status` (#685,
 #686, #719). Media server scans record "seen on the server" separately and never overwrite library truth.
 
-Movies and series reach this through one `library` interface, so a consumer does not care which it is.
+Every media type reaches this through one `library` interface, so a consumer does not care which it is.
+
+Two additions, both as Seerr behaves. A title that is **not** in our library but is on the media server counts as
+available. A manual "mark available, processing, pending or unknown" is stored as `status_override` and holds until
+the next file change for that title. Neither makes a media server scan change library truth.
 
 ## 7. Safety invariants
 
 Each has a test that must pass before the old code is removed.
 
-1. Castrarium never writes, renames or moves anything inside a torrent's save path.
-2. Torrent data is deleted only through qBittorrent, only under the download root, and only after import or when the
-   user removes a download that was never imported.
+1. Castrarium never writes, renames or moves anything inside a torrent's save path, and never writes into a file a
+   torrent is seeding. No torrent is added where it could write into an existing file (section 5.1). When tags or metadata are written, import copies instead of hardlinking; rewriting a
+   hardlinked library file writes a new file and replaces the library link. An import script is handed a copy, never
+   the seeding file. (The orphaned-file handling of section
+   5.4 touches only files no torrent refers to.) One exception: a category rule the user turns on may have
+   qBittorrent move a torrent whose files are in no root folder and are shared with no other torrent or unfinished
+   download, to a folder outside every root folder.
+2. Torrent data is deleted only through qBittorrent, only under the download root, and only after import (or
+   completion, for unmanaged and cross-seed records) or when the user removes a download that was never imported.
+   A rule the user turns on may also remove a never-imported download whose tracker reports it unregistered; it is
+   then marked `failed` and searched for again.
+   The same applies to a failed or stalled download when the user turns on "Remove failed" or the stall limit. Two cases are not deletions through qBittorrent: recycled and
+   orphaned files (section 5.4, under its limits) and a person removing a title with its files (section 5.5).
 3. A library file is removed only after its replacement is in place.
 4. A file referenced by more than one episode is removed only when all of them are replaced (#626).
-5. Only allowed video and subtitle extensions are imported (#611).
+5. Only the extensions allowed for the media type are imported (#611): video and subtitles for movies and series;
+   audio, artwork, lyrics and cue sheets for music; ebook and audiobook formats, artwork, `.opf` and `.cue` for books.
+   For movies and series, "Import Extra Files" also imports the extensions the user lists, exactly as Radarr and Sonarr
+   do ([movies](movies.md), extra files). An extra file is never treated as the movie or episode: it replaces no media
+   file and marks nothing as downloaded.
 6. The root folder must exist and be the expected mount before anything is written (#616).
 7. Replaced files go to the recycle bin when one is set.
 

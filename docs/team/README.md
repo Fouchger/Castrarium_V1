@@ -1,6 +1,7 @@
 # Team plan and control rules
 
-Three developers build the [target architecture](../design/target-architecture.md). Read this page, then your own
+Three developers build the [target architecture](../design/target-architecture.md). Read this page, the
+[design index](../design/README.md) with the documents for your area, then your own
 brief. If a brief and the design disagree, the design wins: raise it.
 
 | Developer | Owns | Brief |
@@ -90,7 +91,7 @@ Finished means every row is true on a clean install.
 | Only qBittorrent, Gluetun, PostgreSQL 19, Redis and the socket proxy run unmodified | 3 | #566, #575, #717 | Compose files match the design's container table, versions pinned |
 | `app` serves the web and API; `worker` does all background work; `grabber` only pushes | 1, 3 | #735, #736, #602, #760 | No scheduled work in `app`; no grabbing or importing in `grabber` |
 | State in Postgres only; Redis loses nothing | 1 | #571, #735, #761 | Flushing Redis loses no job or download |
-| Only `app` reaches Docker; VPN checked through Gluetun | 1, 3 | #557, #735 | Worker and grabber have no Docker access |
+| Only `controller` reaches Docker; VPN checked through Gluetun | 1, 3 | #557, #735 | App, worker and grabber have no Docker access |
 | Seerr: discover, search, requests, issues, watchlist, quotas | 3 | #689, #694, #696, #741 | Seerr comparison table has no gap |
 | Seerr: users, sign-in, permissions, media server sync | 3 | #576, #690 | Sub-issues closed |
 | Request status and notifications | 1 | #683, #686, #742, #761 | Request reaches available end to end |
