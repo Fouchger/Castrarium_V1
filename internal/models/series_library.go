@@ -36,4 +36,6 @@ type SeriesLibraryEntry struct {
 	// TvdbID and ImdbID are 0 and "" until the metadata has given them.
 	TvdbID int    `json:"tvdbId,omitempty"`
 	ImdbID string `json:"imdbId,omitempty"`
+	// Numbering is the source of the episode numbers: "tmdb" or "tvdb".
+	Numbering string `json:"numbering,omitempty"`
 }

@@ -29,6 +29,7 @@ import {
   ArrowsPointingOutIcon,
   ClockIcon,
   DocumentDuplicateIcon,
+  HashtagIcon,
   MagnifyingGlassIcon,
   PencilSquareIcon,
   TrashIcon,
@@ -49,11 +50,12 @@ import {
   type EpisodeTab,
 } from './Dialogs';
 import messages from './messages';
+import RenumberDialog from './RenumberDialog';
 import Season, { progressColour, type EpisodeColumns } from './Season';
 import type { Episode, SeriesDetail } from './types';
 
 type Open =
-  | { name: 'edit' | 'delete' | 'monitoring' | 'columns' }
+  | { name: 'edit' | 'delete' | 'monitoring' | 'columns' | 'renumber' }
   | { name: 'rename' | 'manage' | 'history'; season?: number }
   | { name: 'interactive'; season: number }
   | { name: 'episode'; episode: Episode; tab: EpisodeTab };
@@ -233,6 +235,13 @@ const SeriesDetails = () => {
               disabled={!episodes.length}
               onClick={() => setOpen({ name: 'history' })}
             />
+            {series.numbering !== 'tvdb' && !!series.tvdbId && (
+              <ToolbarButton
+                label={t('tvdbnumbering')}
+                icon={HashtagIcon}
+                onClick={() => setOpen({ name: 'renumber' })}
+              />
+            )}
             {separator}
             <ToolbarButton
               label={t('episodemonitoring')}
@@ -485,6 +494,9 @@ const SeriesDetails = () => {
           onClose={close}
           onDone={done}
         />
+      )}
+      {open?.name === 'renumber' && (
+        <RenumberDialog seriesId={series.id} onClose={close} onDone={done} />
       )}
       {open?.name === 'manage' && (
         <ManageEpisodesDialog
