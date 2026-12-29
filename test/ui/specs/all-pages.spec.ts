@@ -14,7 +14,7 @@ const pages = [
   '/downloaders/gluetun', '/downloaders/qbittorrent', '/downloaders/dockerhub',
   '/settings/main', '/settings/users', '/settings/ui', '/settings/plex', '/settings/metadata', '/settings/docker',
   '/settings/external-folders', '/settings/rootfolders', '/settings/profiles', '/settings/mediamanagement', '/settings/connect', '/settings/jobs', '/settings/logs',
-  '/settings/about',
+  '/settings/about', '/system/backups', '/system/backup',
   ...['discord', 'email', 'gotify', 'ntfy', 'pushbullet', 'pushover', 'slack', 'telegram', 'webhook',
     'webpush'].map((c) => `/settings/notifications/${c}`),
   ...['main', 'password', 'permissions', 'linked-accounts', 'notifications/discord',

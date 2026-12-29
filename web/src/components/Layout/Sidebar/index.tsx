@@ -7,6 +7,7 @@ import { Transition, TransitionChild } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
   FolderOpenIcon,
+  ArchiveBoxIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
   BellAlertIcon,
@@ -18,6 +19,7 @@ import {
   ClockIcon,
   CloudArrowDownIcon,
   CogIcon,
+  ComputerDesktopIcon,
   CpuChipIcon,
   DocumentTextIcon,
   EyeSlashIcon,
@@ -95,6 +97,8 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settingsprofiles: 'Profiles',
   settingsmediamanagement: 'Media Management',
   settingsconnect: 'Connect',
+  system: 'System',
+  systembackups: 'Backups',
 });
 
 interface SidebarProps {
@@ -384,6 +388,18 @@ const settingsGroupLinks: SidebarLinkProps[] = [
   },
 ];
 
+// Sonarr's System menu. Status, Tasks, Updates, Events and Log files join it
+// as they are built (#740).
+const systemGroupLinks: SidebarLinkProps[] = [
+  {
+    href: '/system/backups',
+    messagesKey: 'systembackups',
+    svgIcon: <ArchiveBoxIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/system\/backups?/,
+    requiredPermission: Permission.ADMIN,
+  },
+];
+
 interface SidebarGroup {
   key: string;
   titleKey: keyof typeof menuMessages;
@@ -524,6 +540,12 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     icon: <CogIcon className="mr-3 h-6 w-6" />,
     links: filterLinks(settingsGroupLinks, hasPermission),
   };
+  const systemGroup: SidebarGroup = {
+    key: 'system',
+    titleKey: 'system',
+    icon: <ComputerDesktopIcon className="mr-3 h-6 w-6" />,
+    links: filterLinks(systemGroupLinks, hasPermission),
+  };
   const visibleTopLevelLinks = filterLinks(topLevelLinks, hasPermission);
   const topLevelLink = (messagesKey: SidebarLinkProps['messagesKey']) =>
     visibleTopLevelLinks.find((link) => link.messagesKey === messagesKey);
@@ -546,6 +568,7 @@ const Sidebar = ({ open, setClosed, pendingRequestsCount }: SidebarProps) => {
     groupItem(seriesGroup),
     linkItem('users'),
     groupItem(settingsGroup),
+    groupItem(systemGroup),
     linkItem('docker'),
   ].filter((item): item is NavItem => item !== null);
 

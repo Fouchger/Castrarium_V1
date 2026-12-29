@@ -182,6 +182,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 			r.Post("/", s.handleCreateBackup)
 			r.Get("/{type}/{name}", s.handleDownloadBackup)
 			r.Delete("/{type}/{name}", s.handleDeleteBackup)
+			r.Post("/restore/upload", s.handleRestoreUpload)
 			r.Post("/restore/{type}/{name}", s.handleRestoreBackup)
 		})
 
