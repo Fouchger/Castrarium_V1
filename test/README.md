@@ -48,6 +48,12 @@ Baseline: API 278 passed, 0 failed, 6 skipped; UI 125 passed.
 The UI run can fail on `/settings/about` when GitHub rate-limits the release
 lookup. That is a real app bug ([#292](https://github.com/Fouchger/Castrarium/issues/292)).
 
+## PostgreSQL major upgrade
+
+`sudo bash test/upgrade_postgres_test.sh` runs `scripts/upgrade-postgres.sh` against real `postgres:18` and
+`postgres:19` containers: success, a second run, a downgrade and a failed restore. It needs Linux, root and Docker.
+CI runs it in the `postgres major upgrade` job.
+
 ## API suite against a running instance
 
 Requires `bash` and `curl` (JSON is read with `grep`).
