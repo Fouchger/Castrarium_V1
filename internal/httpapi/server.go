@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Fouchger/Castrarium/internal/auth"
+	"github.com/Fouchger/Castrarium/internal/backup"
 	"github.com/Fouchger/Castrarium/internal/dockerctl"
 	"github.com/Fouchger/Castrarium/internal/jobqueue"
 	"github.com/Fouchger/Castrarium/internal/models"
@@ -24,8 +25,9 @@ type Server struct {
 	// Queue is #244's job queue, used here only to enqueue #246's
 	// automatic search (handleAutoSearchMovie) — nil is handled the same
 	// as any other dependency not being ready yet.
-	Queue  *jobqueue.Queue
-	limits authLimits
+	Queue   *jobqueue.Queue
+	Backups *backup.Service
+	limits  authLimits
 }
 
 func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue *jobqueue.Queue) http.Handler {
@@ -35,6 +37,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 		OMDbAPIKey: omdbAPIKey,
 		NextProxy:  httputil.NewSingleHostReverseProxy(nextURL),
 		Queue:      queue,
+		Backups:    backup.New(pool),
 		limits:     newAuthLimits(),
 	}
 
@@ -170,6 +173,16 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 				r.Use(auth.RequirePermission(models.PermissionAdmin))
 				s.registerNotificationRoutes(r)
 			})
+		})
+
+		// System > Backup.
+		r.Route("/system/backup", func(r chi.Router) {
+			r.Use(auth.RequirePermission(models.PermissionAdmin))
+			r.Get("/", s.handleListBackups)
+			r.Post("/", s.handleCreateBackup)
+			r.Get("/{type}/{name}", s.handleDownloadBackup)
+			r.Delete("/{type}/{name}", s.handleDeleteBackup)
+			r.Post("/restore/{type}/{name}", s.handleRestoreBackup)
 		})
 
 		r.Route("/auth", func(r chi.Router) {
