@@ -15,115 +15,205 @@ Read first: [team rules and coverage](README.md), [target architecture](../desig
 - the wiki and `docs/` describe what changed;
 - CI passes, Fouchger approves, the board is up to date.
 
+## Done
+
+| Issue | Task | Pull request |
+|---|---|---|
+| #596 | Grabber no longer takes the app's jobs | #756 |
+| #594 | Imported torrents stay in place | #752 |
+| #758 | Cross-seed injection off | #765 |
+| #626 | Multi-episode files are kept | #763 |
+| #631 | Shared series folders are never deleted | #766 |
+| #630 | Add Series folders and options | #768 |
+| #688 | Request alerts reach approvers | #775 |
+| #692 | No types ticked sends nothing | #778 |
+| #698 | Available movies are refused | #782 |
+
 ## Your work, in order
 
-Work top to bottom. Within a phase take P0, then P1, P2, P3. If an issue is blocked, say why on it and take the next.
+Status on 29 December 2026. Each batch below is **one branch and one pull request** ([rule 1](README.md#rules-for-everyone)).
+Take the batches top to bottom. If a batch is blocked, take the next one which is not.
 
-### Phase A: stop data loss
+### 1.1. Core foundation
 
-Start now, in this order. This is all of step 0 in the pipeline design. Done when tests for its safety invariants 1, 2, 4 and 5 pass and cross-seed injection is off.
+Start here: everything from step 5 waits on it. Backup (#783) and migration protection (#779) are merged.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #596 | P0 | Grabber takes the app's search and grab jobs off the shared queue and fails them |
-| #611 | P0 | Executable or archive downloads are imported and delete the existing movie |
-| #758 | P0 | Step 0: turn cross-seed injection off until the new cross-seed path exists |
-| #626 | P0 | Upgrading one episode deletes a multi-episode file that holds others |
-| #635 | P2 | Existing files without quality tags are treated as Unknown and replaced |
-| #631 | P1 | Deleting a series with files can remove folders shared with other series |
-| #630 | P1 | Add Series from the library files shows into the first folder of any type |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #734 | P0 | Core skeleton, download tables and DownloadClient interface | Open. No longer blocked |
+| #571 | P2 | Scheduler is in memory, so daily jobs may never run | Open. No longer blocked |
 
-### Phase B: core foundation
+### 1.2. Series folder safety
 
-Needs #718 and #724 from Developer 3. Done when migrations apply to a copy of a real database.
+Can start now. Both use the shared-folder check from #766 and #768.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #734 | P0 | Core skeleton, download tables and DownloadClient interface |
-| #571 | P2 | Scheduler is in memory, so daily jobs may never run |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #773 | P2 | Library Import can rename a series folder when keeping a movie version | Open |
+| #781 | P2 | Approving a series request fails silently when its folder is in use | Open |
 
-### Phase C: grab, track and import (pipeline steps 5)
+### 1.3. Request handling
 
-Includes the end-to-end test with a real qBittorrent container. Done when folder, season pack, restart and crash tests pass and the worker runs all background work.
+Can start now.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #595 | P0 | Grabs without a captured torrent hash are never imported and are re-grabbed |
-| #597 | P1 | No failed or stalled download handling for movies or series |
-| #599 | P1 | Duplicate-grab guard is racy and unaware of season packs |
-| #600 | P1 | A rejected qBittorrent add is recorded as a successful grab |
-| #601 | P1 | Import has no checks and no manual import: wrong or junk files are accepted |
-| #603 | P1 | Queue page shows raw torrents only, with no status, errors or actions |
-| #604 | P2 | Import is not idempotent: a failed recategorise re-imports every 2 minutes |
-| #605 | P2 | Crash or disconnect between adding the torrent and writing history orphans it |
-| #606 | P2 | Season pack is marked imported even when nothing was imported |
-| #610 | P0 | Movie downloads that are a folder are never imported |
-| #616 | P1 | Import replaces the current file without checking it is an upgrade or the root exists |
-| #617 | P1 | Two movies with the same folder name overwrite each other's files |
-| #618 | P1 | Disk scan cannot see file types that import accepts, causing redownload loops |
-| #619 | P2 | Deleting a duplicate copy bypasses the recycle bin |
-| #620 | P2 | Permission or extras errors fail an import after the file has been replaced |
-| #627 | P1 | Import never checks that the downloaded file is the episode that was grabbed |
-| #632 | P2 | Multi-episode download marks only the first episode as downloaded |
-| #633 | P2 | Removing a series strands its downloads and erases its history |
-| #634 | P2 | Library import loses the Monitor choice on restart or a TMDB failure |
-| #638 | P2 | Series grab and import pipeline has no tests |
-| #723 | P2 | Several multi-step writes are not transactional |
-| #726 | P2 | N+1 queries, whole-library loads and unindexed torrent hash lookups |
-| #735 | P1 | Worker process: run tracking, import and scheduling outside the app |
-| #759 | P1 | Backfill and adoption of existing downloads into the new download table |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #720 | P2 | Concurrent requests create duplicate requests or return HTTP 500 | Open |
+| #691 | P2 | Requesting an unmonitored movie already in the library never searches | Open |
 
-### Phase D: request to available, events and notifications (step 6)
+### 1.4. Notifications and media server refresh
 
-Done when a request reaches available end to end and every event survives a restart.
+Can start now.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #683 | P1 | Approved requests that fail to reach the library are lost, with no retry |
-| #685 | P1 | Availability is never re-checked against the media server |
-| #686 | P1 | A show with one episode is marked fully available and cannot be requested |
-| #691 | P2 | Requesting an unmonitored movie already in the library never searches |
-| #698 | P2 | Request API accepts an already available movie and downloads it again |
-| #719 | P1 | Removing library titles or files leaves requests and availability stale |
-| #720 | P2 | Concurrent requests create duplicate requests or return HTTP 500 |
-| #608 | P2 | Built-in media server refresh sends container paths and fails silently |
-| #688 | P1 | Admins never receive pending-request alerts on email or personal agents |
-| #692 | P2 | Selecting no notification types sends every type |
-| #697 | P2 | Web Push is offered in the UI but cannot work |
-| #742 | P2 | Seerr notification parity: email templates and media failed |
-| #761 | P1 | Persisted events and one request status calculation |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #784 | P2 | Pushbullet and Discord request alerts differ from Seerr | Open |
+| #608 | P2 | Built-in media server refresh sends container paths and fails silently | Open |
 
-### Phase E: downloaders, Grabber and cross-seed (steps 7 and 9)
+### 1.5. Share limits and qBittorrent
 
-Covers the autobrr, cross-seed and qbit_manage features. Done when no grab logic is outside `core` and invariant 2 holds with shared data.
+Can start now.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #602 | P1 | IRC instant-grab and indexer-search grabs are never imported |
-| #760 | P1 | release/push endpoint and the Grabber's retry queue |
-| #572 | P2 | Business logic lives in httpapi, and the grabber imports the HTTP layer |
-| #652 | P2 | Resolve two-step downloads in cross-seed injection |
-| #669 | P1 | Cross-seed injects on size alone and can re-download into the library |
-| #672 | P1 | Any user in an announce channel can make Castrarium download an arbitrary URL |
-| #667 | P1 | Share-limit rules cannot be created: no API and no UI |
-| #668 | P1 | Share-limit pause calls an endpoint that returns 404 on qBittorrent 5 |
-| #671 | P1 | The IRC client cannot reliably stay connected to real tracker networks |
-| #673 | P2 | qbit_manage features are largely not integrated |
-| #674 | P2 | autobrr filtering, actions and release history are largely not integrated |
-| #675 | P2 | The Grabber Torznab endpoint is too minimal for external clients |
-| #681 | P2 | The grabber engines have no tests |
-| #570 | P2 | IRC definitions and filters saved in the UI do nothing until grabber restarts |
-| #574 | P3 | Torznab URL shown in Grabber settings is not reachable from other machines |
-| #587 | P2 | Grabber logs write tracker passkeys from failed download URLs |
-| #588 | P2 | Installs seeded by older versions keep the qBittorrent login bypass |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #667 | P1 | Share-limit rules cannot be created: no API and no UI | Open |
+| #668 | P1 | Share-limit pause calls an endpoint that returns 404 on qBittorrent 5 | Open |
+| #588 | P2 | Installs seeded by older versions keep the qBittorrent login bypass | Open |
 
-### Phase F: subtitles
+### 1.6. IRC and Grabber safety
+
+Can start now.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #671 | P1 | The IRC client cannot reliably stay connected to real tracker networks | Open |
+| #672 | P1 | Any user in an announce channel can make Castrarium download an arbitrary URL | Open |
+| #570 | P2 | IRC definitions and filters saved in the UI do nothing until grabber restarts | Open |
+| #587 | P2 | Grabber logs write tracker passkeys from failed download URLs | Open |
+
+### 1.7. Grab and record
+
+Pipeline step 5. Includes the end-to-end test with a real qBittorrent.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #595 | P0 | Grabs without a captured torrent hash are never imported and are re-grabbed | Blocked: after #734 and the engine switch-over |
+| #599 | P1 | Duplicate-grab guard is racy and unaware of season packs | Blocked: after #734 and the engine switch-over |
+| #600 | P1 | A rejected qBittorrent add is recorded as a successful grab | Blocked: after #734 and the engine switch-over |
+| #605 | P2 | Crash or disconnect between adding the torrent and writing history orphans it | Blocked: after #734 and the engine switch-over |
+
+### 1.8. Track and queue
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #597 | P1 | No failed or stalled download handling for movies or series | Blocked: after #734 and the engine switch-over |
+| #603 | P1 | Queue page shows raw torrents only, with no status, errors or actions | Blocked: after #734 and the engine switch-over |
+| #604 | P2 | Import is not idempotent: a failed recategorise re-imports every 2 minutes | Blocked: after #734 and the engine switch-over |
+| #606 | P2 | Season pack is marked imported even when nothing was imported | Blocked: after #734 and the engine switch-over |
+
+### 1.9. Import checks
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #601 | P1 | Import has no checks and no manual import: wrong or junk files are accepted | Blocked: after #734 and the engine switch-over |
+| #616 | P1 | Import replaces the current file without checking it is an upgrade or the root exists | Open |
+| #627 | P1 | Import never checks that the downloaded file is the episode that was grabbed | Open |
+| #611 | P0 | Executable or archive downloads are imported and delete the existing movie | Partial (#762). Sample and ffprobe checks, blocklisting |
+| #635 | P2 | Existing files without quality tags are treated as Unknown and replaced | Partial (#764). ffprobe fallback, quality in the episode name format |
+
+### 1.10. Import file handling
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #610 | P0 | Movie downloads that are a folder are never imported | Open |
+| #617 | P1 | Two movies with the same folder name overwrite each other's files | Open |
+| #618 | P1 | Disk scan cannot see file types that import accepts, causing redownload loops | Open |
+| #619 | P2 | Deleting a duplicate copy bypasses the recycle bin | Open |
+| #620 | P2 | Permission or extras errors fail an import after the file has been replaced | Open |
+
+### 1.11. Library records
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #632 | P2 | Multi-episode download marks only the first episode as downloaded | Open |
+| #633 | P2 | Removing a series strands its downloads and erases its history | Open |
+| #634 | P2 | Library import loses the Monitor choice on restart or a TMDB failure | Open |
+| #723 | P2 | Several multi-step writes are not transactional | Open |
+| #726 | P2 | N+1 queries, whole-library loads and unindexed torrent hash lookups | Open |
+
+### 1.12. Worker and backfill
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #735 | P1 | Worker process: run tracking, import and scheduling outside the app | Blocked: after #734 |
+| #759 | P1 | Backfill and adoption of existing downloads into the new download table | Open |
+| #638 | P2 | Series grab and import pipeline has no tests | Open |
+
+### 1.13. Request to available
+
+Pipeline step 6.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #683 | P1 | Approved requests that fail to reach the library are lost, with no retry | Blocked: after the step 5 batches |
+| #719 | P1 | Removing library titles or files leaves requests and availability stale | Blocked: after the step 5 batches |
+| #685 | P1 | Availability is never re-checked against the media server | Blocked: after the step 5 batches |
+| #686 | P1 | A show with one episode is marked fully available and cannot be requested | Blocked: after the step 5 batches |
+
+### 1.14. Events and Seerr notifications
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #761 | P1 | Persisted events and one request status calculation | Open |
+| #742 | P2 | Seerr notification parity: email templates and media failed | Open |
+
+### 1.15. Cross-seed
+
+Pipeline step 9.
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #669 | P1 | Cross-seed injects on size alone and can re-download into the library | Open |
+| #652 | P2 | Resolve two-step downloads in cross-seed injection | Open |
+
+### 1.16. Grabber push
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #602 | P1 | IRC instant-grab and indexer-search grabs are never imported | Open |
+| #760 | P1 | release/push endpoint and the Grabber's retry queue | Open |
+| #572 | P2 | Business logic lives in httpapi, and the grabber imports the HTTP layer | Open |
+
+### 1.17. qbit_manage and autobrr features
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #673 | P2 | qbit_manage features are largely not integrated | Open |
+| #674 | P2 | autobrr filtering, actions and release history are largely not integrated | Open |
+
+### 1.18. Grabber for outside clients
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #675 | P2 | The Grabber Torznab endpoint is too minimal for external clients | Open |
+| #681 | P2 | The grabber engines have no tests | Open |
+| #574 | P3 | Torznab URL shown in Grabber settings is not reachable from other machines | Open |
+
+### 1.19. Web Push
+
+Needs the service worker (#712, Developer 3).
+
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #697 | P2 | Web Push is offered in the UI but cannot work | Partial (#780 hid the controls). Delivery waits for #712 |
+
+### 1.20. Subtitles
 
 Only after every P0 and P1 in all three briefs is closed. Design first.
 
-| Issue | Priority | Task |
-|---|---|---|
-| #748 | P3 | Subtitles module (Bazarr) |
+| Issue | Priority | Task | Status |
+|---|---|---|---|
+| #748 | P3 | Subtitles module (Bazarr) | Open |
 
 ## Review modules you close
 
@@ -137,5 +227,5 @@ Close each when all its sub-issues are closed and its comparison table has no op
 ## Start your session with
 
 > I am Developer 1. Read CLAUDE.md, docs/team/README.md, docs/team/developer-1-pipeline.md and docs/design/download-pipeline.md.
-> Then take my next unblocked issue: assign it to me, work in a new worktree and branch, write the tests first,
-> and open a pull request into dev.
+> Then take my next unblocked batch: assign its issues to me, work in one new worktree and branch, one commit per
+> issue with tests first, and open one pull request into dev which closes them all.
