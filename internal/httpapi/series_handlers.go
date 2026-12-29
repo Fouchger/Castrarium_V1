@@ -203,10 +203,20 @@ func (s *Server) applyAddOptions(ctx context.Context, series models.SeriesLibrar
 // phase; a show with many seasons means a correspondingly slower add
 // request, same tradeoff movie_library's own TMDB lookups already
 // accept). Best-effort per season: one season's TMDB lookup failing
-// doesn't fail the add or block the rest.
+// doesn't fail the add or block the rest. A TVDB numbered series reads
+// TVDB instead (see syncTVDBEpisodes).
 func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbID int, details tmdb.TvDetails) {
 	if err := db.SetSeriesRuntime(ctx, pool, seriesID, details.EpisodeRunTime); err != nil {
 		applog.Warnf("Series", "syncSeriesEpisodes: runtime of series %d: %v", seriesID, err)
+	}
+	numbering, tvdbID, err := db.SeriesNumbering(ctx, pool, seriesID)
+	if err != nil {
+		applog.Warnf("Series", "syncSeriesEpisodes: numbering of series %d: %v", seriesID, err)
+		return
+	}
+	if numbering == "tvdb" {
+		syncTVDBEpisodes(ctx, pool, seriesID, tvdbID)
+		return
 	}
 	for _, season := range details.Seasons {
 		seasonID, err := db.AddSeason(ctx, pool, seriesID, season.SeasonNumber)

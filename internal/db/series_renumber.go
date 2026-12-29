@@ -18,7 +18,7 @@ type EpisodeNumbering struct {
 // number, nothing changes and their ids are returned, for the user to resolve.
 //
 // A season made to receive episodes is monitored if any of them came from a monitored one, and a season which the move
-// leaves empty is removed.
+// leaves empty is removed. A renumbered series is marked as TVDB numbered, which its refresh then reads.
 func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []EpisodeNumbering) (blocked []int, err error) {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
@@ -104,6 +104,9 @@ func RenumberSeries(ctx context.Context, pool *pgxpool.Pool, seriesID int, to []
 	if _, err := tx.Exec(ctx, `
 		DELETE FROM season s WHERE s.id = ANY($1) AND NOT EXISTS (SELECT 1 FROM episode WHERE season_id = s.id)`,
 		left); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE series_library SET numbering = 'tvdb' WHERE id = $1`, seriesID); err != nil {
 		return nil, err
 	}
 	return nil, tx.Commit(ctx)
