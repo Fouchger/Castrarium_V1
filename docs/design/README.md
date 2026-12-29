@@ -97,6 +97,7 @@ Made by #777 so that the whole design works together. Approving its pull request
 | download-pipeline 5.1, invariant 1 | No add may write into an existing file; such a torrent gets its own folder or is refused | A different release with the same names would overwrite data |
 | download-pipeline 5.5 | Protected folders: title paths below a root folder; root folders and recycle bin never overlap download or app folders | Deletion or bin clean-up could reach seeding data |
 | download-pipeline 5.6 | Every file touching an unverified piece is copied, not linked | A same-size different file would be written through the link |
+| download-pipeline invariant 5 | "Import Extra Files" imports whatever extensions the user lists, for movies and series (owner decision, 29 December 2026) | As Radarr and Sonarr |
 
 ## Still open
 
@@ -105,7 +106,6 @@ Made by #777 so that the whole design works together. Approving its pull request
 | # | Question | Designed as | Recommendation |
 |---|---|---|---|
 | U3 | The owner has a TVDB project key. May released copies of Castrarium share it, or does each user bring their own? ([series](series.md)) | No key in the code or images; entered in settings, with an optional PIN | Do not ship it until TVDB agrees in writing: anyone could read it out of a public image |
-| U4 | Radarr and Sonarr can import other file types the user lists (such as `.nfo`) from a download. Invariant 5 allows only video and subtitles | Invariant 5 unchanged: they are not imported | Allow a fixed list of non-executable types (`.nfo`, `.jpg`, `.png`, `.txt`, `.xml`) while "Import extra files" is on |
 
 Settled: qBittorrent only runs behind Gluetun; Castrarium sends no analytics or error reports
 ([platform](platform.md)).

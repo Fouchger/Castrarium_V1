@@ -361,6 +361,9 @@ Each has a test that must pass before the old code is removed.
 4. A file referenced by more than one episode is removed only when all of them are replaced (#626).
 5. Only the extensions allowed for the media type are imported (#611): video and subtitles for movies and series;
    audio, artwork, lyrics and cue sheets for music; ebook and audiobook formats, artwork, `.opf` and `.cue` for books.
+   For movies and series, "Import Extra Files" also imports the extensions the user lists, exactly as Radarr and Sonarr
+   do ([movies](movies.md), extra files). An extra file is never treated as the movie or episode: it replaces no media
+   file and marks nothing as downloaded.
 6. The root folder must exist and be the expected mount before anything is written (#616).
 7. Replaced files go to the recycle bin when one is set.
 

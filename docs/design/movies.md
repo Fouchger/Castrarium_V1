@@ -80,7 +80,7 @@ Rows marked `Have` were checked by reading routes, tables and the main code path
 | Rename files: preview and run | Have | | |
 | Rename or move movie folders in bulk | Build | Radarr `RenameMovieFolderCommand` | #743 |
 | Recycle bin and its clean-up, permissions, file date, hardlinks, free space, import script | Have | `internal/mediamanage` | #620 |
-| Import extra files from a download (`extraFileExtensions`) | Partial | Video and subtitle types only (invariant 5, #762). Radarr and Sonarr also import types the user lists, such as `.nfo`: open decision U4 in the [index](README.md) | |
+| Import extra files from a download (`importExtraFiles`, `extraFileExtensions`), as below | Partial | Video and subtitle types only today (#762); every listed type is to be built | #620 |
 | Import existing extra and subtitle files found beside a movie, and track them | Build | | |
 | Metadata files (NFO, images): Kodi, Emby, Roksbox, WDTV | Build | 3.8 | #746 |
 
@@ -228,6 +228,16 @@ custom formats and rejections, all editable; move or copy/hardlink (never a move
 | Delete a title | Record removed; in-flight downloads become `ignored` (and leave the client if asked); history stays |
 | Delete a title "with files" | As Radarr: the whole title folder goes, to the recycle bin when set |
 | Recycle bin | `recycleBinCleanupDays` default 7; 0 keeps forever. Where it may be: [pipeline](download-pipeline.md) 5.5, protected folders |
+
+**Extra files** (movies and series, as Radarr and Sonarr).
+
+| Rule | Detail |
+|---|---|
+| Settings | Media Management, as theirs: "Import Extra Files" (off by default); when on, a text field of comma separated extensions (default `srt`, leading dots optional) with their help texts and examples |
+| Which files | Beside the imported video (and below it for a folder download) with a listed extension, whose name starts with the video's name or parses to the same movie, or the same season and episodes. One `.nfo` per import |
+| Types | Whatever the user lists, `.nfo` included. There is no other filter, as upstream |
+| `.nfo` | Renamed to `.nfo-orig` when a metadata writer needs the name, as upstream |
+| Tracking | Listed with the title's extra files, renamed and deleted with the video; a file they replace goes to the recycle bin |
 
 A title's path must be below a root folder, and root folders and the bin may not overlap the download or other
 protected folders ([pipeline](download-pipeline.md) 5.5).
