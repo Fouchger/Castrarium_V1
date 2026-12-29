@@ -27,12 +27,20 @@ test.describe('Movies module', () => {
   }
 });
 
+// A browser names its origin on every write, and the app requires it (#583);
+// Playwright's API client does not.
+const sameOrigin = { origin: new URL(process.env.CASTRARIUM_BASE_URL!).origin };
+
 // Radarr's Search Movie, Interactive Search and History buttons (#493, #494,
 // #497), with no indexer configured.
 test('movie page search and history buttons', async ({ page }) => {
   const api = page.request;
-  await api.post('/api/v1/rootfolder', { data: { path: '/data' } });
+  await api.post('/api/v1/rootfolder', {
+    headers: sameOrigin,
+    data: { path: '/data' },
+  });
   await api.post('/api/v1/movies', {
+    headers: sameOrigin,
     data: { tmdbId: 10378, rootFolder: '/data' },
   });
   const movies = await (await api.get('/api/v1/movies')).json();
@@ -59,8 +67,12 @@ test('movie page search and history buttons', async ({ page }) => {
 // so without one it is disabled (#495).
 test('movie page edit and delete dialogs', async ({ page }) => {
   const api = page.request;
-  await api.post('/api/v1/rootfolder', { data: { path: '/data' } });
+  await api.post('/api/v1/rootfolder', {
+    headers: sameOrigin,
+    data: { path: '/data' },
+  });
   await api.post('/api/v1/movies', {
+    headers: sameOrigin,
     data: { tmdbId: 45745, rootFolder: '/data' },
   });
   const movies = await (await api.get('/api/v1/movies')).json();

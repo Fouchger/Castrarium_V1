@@ -14,8 +14,7 @@ import (
 // interactiveLoginUpgrader upgrades the browser's connection at
 // GET /api/v1/indexer/interactive-login/{sessionId}/ws. CheckOrigin always
 // allows: this route sits behind auth.RequirePermission(PermissionAdmin)
-// in server.go, same as every other indexer-config endpoint, and the
-// browser only ever dials it same-origin from Castrarium's own frontend.
+// in server.go, and refuseCrossOrigin (csrf.go) has already checked the origin.
 var interactiveLoginUpgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
