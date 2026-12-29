@@ -81,6 +81,15 @@ the Application URL and email notifications are set up.
 | Movie and series automatic search (missing items and cutoff upgrades) | 1 hour |
 | Series refresh (new episodes of monitored series) | 12 hours |
 
+These are some of the jobs, with their built-in intervals. When each last ran is kept in the `schedule` table
+(`internal/core/sched`), so a restart does not postpone it: a job which fell due while the app was stopped runs
+within two minutes of the next start. A job seen for the first time waits one interval. An administrator can give a
+job a six-field cron schedule with `POST /api/v1/settings/jobs/{jobId}/schedule` (`{"schedule": "0 0 3 * * *"}`,
+empty to reset), at most once a minute.
+
+`internal/core` holds the download pipeline being built by the [pipeline design](design/download-pipeline.md); it
+never imports `internal/httpapi`.
+
 ### Authentication
 
 `auth.WithUser` accepts an `X-API-Key` header (the `API_KEY` environment value

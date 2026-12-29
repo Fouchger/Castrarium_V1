@@ -105,6 +105,7 @@ func New(pool *pgxpool.Pool, apiKey, omdbAPIKey string, nextURL *url.URL, queue 
 
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/jobs", s.handleGetJobs)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jobs/{jobId}/run", s.handleRunJob)
+			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/jobs/{jobId}/schedule", s.handleSetJobSchedule)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Get("/cache", s.handleGetCaches)
 			r.With(auth.RequirePermission(models.PermissionAdmin)).Post("/cache/{cacheId}/flush", s.handleFlushCache)
 

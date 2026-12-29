@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/Fouchger/Castrarium/internal/cache"
@@ -23,6 +25,32 @@ func (s *Server) handleRunJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job.RunNow()
+	writeJSON(w, http.StatusOK, job.Status())
+}
+
+// handleSetJobSchedule implements POST /api/v1/settings/jobs/{jobId}/schedule,
+// Seerr's route: {"schedule": "0 */5 * * * *"}. An empty schedule returns the
+// job to its built-in interval.
+func (s *Server) handleSetJobSchedule(w http.ResponseWriter, r *http.Request) {
+	job := jobs.ByID(chi.URLParam(r, "jobId"))
+	if job == nil {
+		writeError(w, http.StatusNotFound, "Unknown job.")
+		return
+	}
+	var body struct {
+		Schedule string `json:"schedule"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid request body.")
+		return
+	}
+	if err := job.SetSchedule(r.Context(), body.Schedule); errors.Is(err, jobs.ErrBadSchedule) {
+		writeError(w, http.StatusBadRequest, "Invalid schedule: use six cron fields, at most once a minute.")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, "Unable to save the schedule.")
+		return
+	}
 	writeJSON(w, http.StatusOK, job.Status())
 }
 

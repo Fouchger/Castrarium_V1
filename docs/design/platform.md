@@ -37,7 +37,7 @@ Status is today's code against this design.
 | Status: About (version, package version and author, runtime, database, migration, folders, mode, uptime) | Partial | `GET /api/v1/settings/about` has commit, data folder, time zone, counts, releases | #740 |
 | Status: More info links | Build | Castrarium repository, wiki, issues, discussions | #740 |
 | Health count badge in the sidebar | Build | | #740 |
-| Scheduled tasks: interval, last run, last duration, next run, run now | Partial | `internal/jobs`, in memory; shows next run and running only | #571, #740 |
+| Scheduled tasks: interval, last run, last duration, next run, run now | Partial | `internal/jobs`, persisted in `schedule` (#571), cron schedule through the API; no editing screen, shows next run and running only | #740 |
 | Command queue: queued, started, ended, duration, cancel | Build | | #740 |
 | Backups: scheduled, manual, pre-update; restore; upload; download; delete | Partial | Database and `.env`: manual, weekly and pre-migration backups, restore through the API and a `restore` command (#783, `internal/backup`, `docs/backup.md`). No Backup page or upload | #718 |
 | Updates: release list with changes, installed versions, install | Partial | Commit comparison and Update All on Settings > Docker | #565, #567, #740 |
