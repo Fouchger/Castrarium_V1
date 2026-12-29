@@ -7,14 +7,19 @@ import (
 
 	"github.com/Fouchger/Castrarium/internal/applog"
 	"github.com/Fouchger/Castrarium/internal/db"
+	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/Fouchger/Castrarium/internal/tvdb"
 )
 
-// tvdbEpisodes is changed by tests.
-var tvdbEpisodes = tvdb.GetEpisodes
+// tvdbEpisodes and tvDetails are changed by tests.
+var (
+	tvdbEpisodes = tvdb.GetEpisodes
+	tvDetails    = tmdb.GetTvDetails
+)
 
 // syncTVDBEpisodes brings the episodes of a TVDB numbered series up to date (#629). Rows are matched by season and
-// episode number, as in Sonarr's RefreshEpisodeService. A row TVDB no longer lists is kept. When TVDB cannot be read
+// episode number, as in Sonarr's RefreshEpisodeService, and rows TVDB no longer lists are removed (see
+// db.PruneEpisodes). When TVDB cannot be read
 // nothing changes: another source's numbers would overwrite these.
 func syncTVDBEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tvdbID int) {
 	episodes, err := tvdbEpisodes(tvdbID)
@@ -48,5 +53,16 @@ func syncTVDBEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tvdbID 
 		if err != nil {
 			applog.Warnf("Series", "syncTVDBEpisodes: add episode S%02dE%02d for series %d: %v", e.SeasonNumber, e.EpisodeNumber, seriesID, err)
 		}
+	}
+	var numbers []int
+	listed := map[int][]int{}
+	for key := range seen {
+		if listed[key[0]] == nil {
+			numbers = append(numbers, key[0])
+		}
+		listed[key[0]] = append(listed[key[0]], key[1])
+	}
+	if err := db.PruneEpisodes(ctx, pool, seriesID, numbers, listed); err != nil {
+		applog.Warnf("Series", "syncTVDBEpisodes: removing episodes of series %d: %v", seriesID, err)
 	}
 }

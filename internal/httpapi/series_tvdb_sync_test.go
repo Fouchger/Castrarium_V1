@@ -21,7 +21,7 @@ func TestRefreshOfARenumberedSeriesReadsTVDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.RenumberSeries(ctx, s.DB, series.ID,
-		[]db.EpisodeNumbering{{EpisodeID: first.ID, Season: 2, Number: 1, TvdbID: 10}}); err != nil {
+		[]db.EpisodeNumbering{{EpisodeID: first.ID, Season: 2, Number: 1, TvdbID: 10}}, false); err != nil {
 		t.Fatal(err)
 	}
 	previous := tvdbEpisodes

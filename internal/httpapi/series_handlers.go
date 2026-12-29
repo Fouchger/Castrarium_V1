@@ -19,6 +19,7 @@ import (
 	"github.com/Fouchger/Castrarium/internal/mediamanage"
 	"github.com/Fouchger/Castrarium/internal/models"
 	"github.com/Fouchger/Castrarium/internal/plexsync"
+	"github.com/Fouchger/Castrarium/internal/settingsapi"
 	"github.com/Fouchger/Castrarium/internal/tmdb"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -214,11 +215,25 @@ func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbI
 		applog.Warnf("Series", "syncSeriesEpisodes: numbering of series %d: %v", seriesID, err)
 		return
 	}
+	// A new series takes the numbering its title page showed (#684).
+	if numbering == "tmdb" && metadataProvider(ctx, pool, details.Keywords) == settingsapi.MetadataProviderTvdb {
+		used, err := db.UseTVDBNumbering(ctx, pool, seriesID)
+		if err != nil {
+			applog.Warnf("Series", "syncSeriesEpisodes: numbering of series %d: %v", seriesID, err)
+			return
+		}
+		if used {
+			numbering = "tvdb"
+		}
+	}
 	if numbering == "tvdb" {
 		syncTVDBEpisodes(ctx, pool, seriesID, tvdbID)
 		return
 	}
+	var seasons []int
+	listed := map[int][]int{}
 	for _, season := range details.Seasons {
+		seasons = append(seasons, season.SeasonNumber)
 		seasonID, err := db.AddSeason(ctx, pool, seriesID, season.SeasonNumber)
 		if err != nil {
 			applog.Warnf("Series", "syncSeriesEpisodes: add season %d for series %d: %v", season.SeasonNumber, seriesID, err)
@@ -230,10 +245,14 @@ func syncSeriesEpisodes(ctx context.Context, pool *pgxpool.Pool, seriesID, tmdbI
 			continue
 		}
 		for _, ep := range seasonDetails.Episodes {
+			listed[season.SeasonNumber] = append(listed[season.SeasonNumber], ep.EpisodeNumber)
 			if err := db.AddEpisode(ctx, pool, seasonID, ep.EpisodeNumber, ep.Name, ep.AirDate, ep.Overview, ep.Runtime); err != nil {
 				applog.Warnf("Series", "syncSeriesEpisodes: add episode S%02dE%02d for series %d: %v", season.SeasonNumber, ep.EpisodeNumber, seriesID, err)
 			}
 		}
+	}
+	if err := db.PruneEpisodes(ctx, pool, seriesID, seasons, listed); err != nil {
+		applog.Warnf("Series", "syncSeriesEpisodes: removing episodes of series %d: %v", seriesID, err)
 	}
 }
 
